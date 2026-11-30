@@ -1,5 +1,17 @@
 # Sürüm notları
 
+## 1.3.0 · 30 Kasım 2026 (güvenlik rolü denetimi)
+
+Güncellik Radarı: Tabular Editor 3 v28 (Kasım 2026) Best Practice Analyzer'a güvenlik kuralları ekledi. Measure Sieve aynı soruyu "temizlik" gözüyle soruyor: **bu rol gerçekten bir şeyi kısıtlıyor mu?**
+
+- **Boş rol:** ne satır filtresi (RLS) ne nesne güvenliği (OLS) var; üyesi bütün veriyi görür.
+- **Her zaman doğru filtre:** `TRUE()`, `1=1` gibi; satır süzmez.
+- **İlişkisiz tabloya filtre:** filtre ilişkiler üzerinden yayılır; ilişkisi olmayan tablodaki filtre olgu tablosunu süzmez.
+- **Read dışı izin:** Power BI rollerinde yalnız Read beklenir.
+- Bulgular üstteki bildirimlerde, devir belgesinin "Dikkat edilecekler" bölümünde ve MCP `modeli_tara` çıktısında görünür. PBIX, TMSL (`.bim`, PBIT) ve TMDL rol dosyaları okunur. Kullanım analizi değişmedi.
+- Testler: `.bim` ve TMDL modellerinde dört kural ve temiz roller (37 test).
+- Node 26 (CI).
+
 ## 1.2.1 · Kasım 2026 (Windows testi düzeltmeleri)
 
 Gerçek bir Power BI Desktop dosyasıyla (Store Sales örneği, PBIX ve PBIP) yapılan Windows testinde bulunanlar:

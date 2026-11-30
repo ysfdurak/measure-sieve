@@ -92,6 +92,10 @@ Uygulama hiçbir zaman dosyayı kendisi değiştirmez. Bu bilinçli: silme geri 
 - **Aynı formül**: Yorum ve boşluklar atılıp küçük harfe çevrilen formüller karşılaştırılır. `SUM(Satış[Tutar])` ile `sum( Satış[Tutar] )` aynı sayılır. Kafa karışıklığının en sık nedeni.
 - **Raporda olup modelde olmayan alan**: Silinmiş ya da adı değişmiş bir sütuna bakan görsel/filtre. Gerçek bir Microsoft örneğinde bile çıktı.
 - **Şifreli dosya**: Duyarlılık etiketli dosyaların ilk baytları ZIP değil; bunu tanıyıp açık bir mesaj veriyoruz.
+- **Güvenlik rolü denetimi (1.3.0)**: `roleAudit(model)` dört durumu bildirir: boş rol (RLS ve OLS yok), her zaman doğru filtre, ilişkisiz tabloya filtre, Read dışı izin. Mantık: etkisiz bir rol, kullanılmayan bir measure gibi "temizlenecek" bir nesnedir ama tehlikesi daha büyüktür; rapor paylaşılırken sessiz veri sızıntısı demektir. Okuyucular rol tanımını ayrıca (`roleDefs`) toplar; kullanım analizindeki `roles` listesi değişmedi. PBIX'te OLS değeri kesin bilinmediğinde OLS var sayılır, böylece yanlış "boş rol" uyarısı çıkmaz.
+  - **Şöyle daha iyi olur:** Rol üyeleri dosyada yok (Service'te atanır); "üyesi olmayan rol" denetimi ancak Service API ile yapılabilir.
+  - **Burada bir test daha yapalım:** Gerçek bir PBIX'te RLS rolü olan bir rapor (Windows testi) ile `.pbix` okuyucusundaki `ModelPermission` eşlemesini doğrula.
+  - Tabular Editor 3 v28'in "nesne başına bir dosya" TMDL düzeni doğrulanamadı (resmî örnek yok); örnek klasör bulununca okuyucu testi eklenecek.
 
 ## 8. Temizlenmiş kopya
 

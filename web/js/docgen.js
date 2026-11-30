@@ -6,7 +6,7 @@
 import { relationshipWarnings } from './lineage.js';
 import { relationshipLayout, relationshipSvg, DIAGRAM_CSS } from './diagram.js';
 import { docHead, sourceLabel, visualLabel, queryWhy, warningText, relText, pagesByReport } from './docview.js';
-import { listNames } from './i18n.js';
+import { listNames, noteText } from './i18n.js';
 
 const escH = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 /** Markdown metni: biçim karakterleri ve HTML kaçışlanır; tek satıra indirilir. */
@@ -25,6 +25,7 @@ export function handoverModel(t, R, L, EX, meta) {
   const watch = relationshipWarnings(R).map(w => warningText(t, R, w));
   if (R.hasReport && (unusedM || unusedC)) watch.push(t('hd.unused', { m: unusedM, c: unusedC }));
   if (R.duplicates.length) watch.push(t('hd.dups', { list: R.duplicates.map(g => g.map(i => R.nodes[i].name).join(' = ')).join('; ') }));
+  (R.roleFindings || []).forEach(f => { const n = noteText(t, { code: 'role.' + f.code, args: { role: f.role, table: f.table || '', value: f.value || '' } }); watch.push(n.title + '. ' + n.text); });
   if (R.missing.length) watch.push(t('hd.missing', { list: listNames(t, R.missing.map(m => (m.type === 'measure' ? m.name : `${m.table}[${m.name}]`)), 8) }));
   const byTable = new Map(); measures.forEach(n => { const k = n.table || ''; if (!byTable.has(k)) byTable.set(k, []); byTable.get(k).push(n); });
   return {
