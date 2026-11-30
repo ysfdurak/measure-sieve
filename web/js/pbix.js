@@ -227,7 +227,7 @@ export function modelFromMetadata(db) {
   const colType = c => c.Type != null ? c.Type : c.BindingType; // 1 veri, 2 hesaplanmış, 3 satır no, 4 hesaplanmış tablo sütunu
   const FSD = byId(rows('FormatStringDefinition')), DRD = byId(rows('DetailRowsDefinition'));
   const kpis = new Map(rows('KPI').map(k => [k.MeasureID, k]));
-  const out = { tables: [], relationships: [], roles: [], functions: [], expressions: [] };
+  const out = { tables: [], relationships: [], roles: [], roleDefs: [], functions: [], expressions: [] };
   const tbls = new Map();
   // SystemFlags bit 1: motorun iç tabloları (H$, R$, U$...). Bunlar kullanıcı nesnesi değildir, atlanır.
   [...T.values()].forEach(t => {
@@ -283,6 +283,13 @@ export function modelFromMetadata(db) {
   });
   const R = byId(rows('Role'));
   rows('TablePermission').forEach(tp => { if (!tp.FilterExpression) return; const r = R.get(tp.RoleID), t = T.get(tp.TableID); out.roles.push({ name: (r ? r.Name : '?') + ' › ' + (t ? t.Name : '?'), table: t ? t.Name : null, expr: tp.FilterExpression }); });
+  // Rol tanımları (denetim için). ModelPermission: 1 None, 2 Read, 3 ReadRefresh, 4 Refresh, 5 Administrator (TOM).
+  // OLS: sütun izni ya da varsayılan dışı MetadataPermission; değer kesin bilinmediğinde OLS var sayılır (yanlış "boş rol" uyarısı vermemek için).
+  const PERM = { 1: 'none', 2: 'read', 3: 'readRefresh', 4: 'refresh', 5: 'administrator' };
+  const colPerm = new Set(rows('ColumnPermission').map(c => c.TablePermissionID));
+  const tps = rows('TablePermission');
+  [...R.values()].forEach(r => out.roleDefs.push({ name: r.Name, permission: PERM[r.ModelPermission] || 'read',
+    tables: tps.filter(tp => tp.RoleID === r.ID).map(tp => ({ table: (T.get(tp.TableID) || {}).Name || '?', expr: tp.FilterExpression || '', ols: colPerm.has(tp.ID) || !!tp.MetadataPermission })) }));
   rows('Function').forEach(f => { if (f.Expression) out.functions.push({ name: f.Name, expr: f.Expression }); });
   return out;
 }

@@ -159,3 +159,50 @@ test('Belgele okuyucuları: M sorgusu, parametre, ilişki ayrıntısı, açıkla
     assert.deepEqual(r.relationships.map(x => [x.fromCard, x.toCard, x.crossFilter, x.active]), [['many', 'one', 'both', true]]);
   }
 });
+
+// ---- Güvenlik rolü denetimi (Güncellik Radarı 30.11.2026; TE3 v28 BPA güvenlik kurallarından esinlenildi) ----
+const rolModeli = {
+  model: {
+    tables: [
+      { name: 'Satış', columns: [{ name: 'Bölge', dataType: 'string' }, { name: 'Tutar', dataType: 'double' }], measures: [{ name: 'Toplam', expression: 'SUM(Satış[Tutar])' }] },
+      { name: 'Bölge', columns: [{ name: 'Ad', dataType: 'string' }] },
+      { name: 'Notlar', columns: [{ name: 'Metin', dataType: 'string' }] },
+    ],
+    relationships: [{ fromTable: 'Satış', fromColumn: 'Bölge', toTable: 'Bölge', toColumn: 'Ad' }],
+    roles: [
+      { name: 'Ege', modelPermission: 'read', tablePermissions: [{ name: 'Bölge', filterExpression: '[Ad] = "Ege"' }] },
+      { name: 'Herkes', modelPermission: 'read', tablePermissions: [] },
+      { name: 'Deneme', modelPermission: 'read', tablePermissions: [{ name: 'Bölge', filterExpression: 'TRUE()' }] },
+      { name: 'Notlar Gizli', modelPermission: 'read', tablePermissions: [{ name: 'Notlar', filterExpression: 'FALSE()' }] },
+      { name: 'Yönetici', modelPermission: 'administrator', tablePermissions: [{ name: 'Bölge', filterExpression: '[Ad] <> ""' }] },
+      { name: 'OLS', modelPermission: 'read', tablePermissions: [{ name: 'Satış', metadataPermission: 'none' }] },
+    ],
+  },
+};
+
+test('rol denetimi (.bim): boş rol, her zaman doğru, ilişkisiz tablo, Read dışı izin', async () => {
+  const [r] = await run([entry('Model.SemanticModel/model.bim', rolModeli)]);
+  const k = r.roleFindings.map(f => `${f.role}:${f.code}${f.table ? ':' + f.table : ''}`).sort();
+  assert.deepEqual(k, ['Deneme:alwaysTrue:Bölge', 'Herkes:noFilter', 'Notlar Gizli:isolated:Notlar', 'Yönetici:permission']);
+  assert.ok(!r.roleFindings.some(f => f.role === 'Ege'), 'doğru kurulmuş rol temiz');
+  assert.ok(!r.roleFindings.some(f => f.role === 'OLS'), 'yalnız OLS olan rol boş sayılmaz');
+  const t = makeT('tr');
+  assert.ok(r.notes.some(n => n.code === 'role.noFilter'), 'bulgu bildirim olarak görünür');
+  assert.match(t('n.role.noFilter', { role: 'Herkes' }), /Herkes" rolü bir şey kısıtlamıyor/);
+});
+
+test('rol denetimi (TMDL): rol dosyası, modelPermission ve columnPermission', async () => {
+  const tmdl = (p, s) => entry('M.SemanticModel/definition/' + p, s);
+  const [r] = await run([
+    tmdl('tables/Satış.tmdl', "table Satış\n\tcolumn Bölge\n\t\tdataType: string\n\tcolumn Tutar\n\t\tdataType: double\n\tmeasure Toplam = SUM(Satış[Tutar])\n"),
+    tmdl('tables/Bölge.tmdl', 'table Bölge\n\tcolumn Ad\n\t\tdataType: string\n'),
+    tmdl('relationships.tmdl', 'relationship r1\n\tfromColumn: Satış.Bölge\n\ttoColumn: Bölge.Ad\n'),
+    tmdl('roles/Ege.tmdl', 'role Ege\n\tmodelPermission: read\n\n\ttablePermission Bölge = [Ad] = "Ege"\n'),
+    tmdl('roles/Boş.tmdl', 'role Boş\n\tmodelPermission: read\n'),
+    tmdl('roles/Gizli Sütun.tmdl', "role 'Gizli Sütun'\n\tmodelPermission: read\n\n\ttablePermission Satış\n\n\t\tcolumnPermission Tutar\n\t\t\tmetadataPermission: none\n"),
+    tmdl('roles/Yenile.tmdl', 'role Yenile\n\tmodelPermission: readRefresh\n\n\ttablePermission Bölge = 1 = 1\n'),
+  ]);
+  const k = r.roleFindings.map(f => `${f.role}:${f.code}`).sort();
+  assert.deepEqual(k, ['Boş:noFilter', 'Yenile:alwaysTrue', 'Yenile:permission']);
+  assert.ok(r.roles.some(x => x.name === 'Ege › Bölge'), 'kullanım analizi için RLS ifadesi eskisi gibi okunur');
+});

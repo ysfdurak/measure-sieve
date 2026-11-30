@@ -121,7 +121,7 @@ export function normalizeDax(s) {
 /* ---------------------------------------------------------------- Model okuyucular */
 
 const AUTO_DATE = /^(LocalDateTable|DateTableTemplate)_/i;
-function emptyModel() { return { tables: [], relationships: [], roles: [], functions: [], expressions: [] }; }
+function emptyModel() { return { tables: [], relationships: [], roles: [], roleDefs: [], functions: [], expressions: [] }; }
 function newTable(name) {
   return { name, hidden: false, system: AUTO_DATE.test(name), dataCategory: '', calculated: false, expr: '', calcGroup: false, calcItems: [], columns: [], measures: [], hierarchies: [], queries: [], description: '' };
 }
@@ -163,6 +163,8 @@ export function modelFromBim(json) {
     crossFilter: r.crossFilteringBehavior === 'bothDirections' ? 'both' : 'single', fromCard: r.fromCardinality || 'many', toCard: r.toCardinality || 'one' }));
   (m.expressions || []).forEach(e => { if (e.kind === undefined || e.kind === 'm') out.expressions.push({ name: e.name, expr: joinExpr(e.expression), description: joinExpr(e.description) }); });
   (m.roles || []).forEach(r => (r.tablePermissions || []).forEach(tp => { if (tp.filterExpression) out.roles.push({ name: r.name + ' › ' + tp.name, table: tp.name, expr: joinExpr(tp.filterExpression) }); }));
+  (m.roles || []).forEach(r => out.roleDefs.push({ name: r.name, permission: r.modelPermission || 'read',
+    tables: (r.tablePermissions || []).map(tp => ({ table: tp.name, expr: joinExpr(tp.filterExpression), ols: !!(tp.metadataPermission && tp.metadataPermission !== 'default') || (tp.columnPermissions || []).length > 0 })) }));
   (m.functions || []).forEach(f => { if (f.expression) out.functions.push({ name: f.name, expr: joinExpr(f.expression) }); });
   return out;
 }
@@ -267,7 +269,18 @@ export function modelFromTmdl(files) {
   files.forEach(f => {
     const lines = f.text.replace(/\r/g, '').split('\n'), lp = f.path.toLowerCase(), base = f.path.split('/').pop();
     if (/(^|\/)roles\//.test(lp)) {
-      tmdlBlocks(lines, 1).forEach(b => { if (/^tablePermission\b/.test(b[0].trim())) { const o = tmdlObject(b, 1); out.roles.push({ name: base.replace(/\.tmdl$/i, '') + ' › ' + o.name, table: o.name, expr: o.expr }); } });
+      const def = { name: base.replace(/\.tmdl$/i, ''), permission: 'read', tables: [] };
+      const hdr = lines.find(l => /^role\s/.test(l) && indentOf(l) === 0);
+      if (hdr) def.name = tmdlName(hdr.trim().replace(/^role\s+/, '')).name;
+      const rp = tmdlProps(lines, 1); if (typeof rp.modelPermission === 'string') def.permission = rp.modelPermission;
+      tmdlBlocks(lines, 1).forEach(b => {
+        if (!/^tablePermission\b/.test(b[0].trim())) return;
+        const o = tmdlObject(b, 1), tp = tmdlProps(o.rest, 2);
+        const ols = (typeof tp.metadataPermission === 'string' && tp.metadataPermission !== 'default') || o.rest.some(l => /^columnPermission\b/.test(l.trim()));
+        def.tables.push({ table: o.name, expr: o.hasExpr ? o.expr : '', ols });
+        if (o.hasExpr && o.expr) out.roles.push({ name: base.replace(/\.tmdl$/i, '') + ' › ' + o.name, table: o.name, expr: o.expr });
+      });
+      out.roleDefs.push(def);
       return;
     }
     if (/(^|\/)functions\.tmdl$/.test(lp)) { out.functions.push({ name: base, expr: tmdlDaxLines(lines) }); return; }
@@ -756,10 +769,11 @@ export function analyze(project) {
   duplicates.forEach(g => g.forEach(id => { nodes[id].duplicates = g.filter(x => x !== id); }));
 
   const autoDate = tables.filter(t => t.system).length;
+  const roleFindings = roleAudit(model);
   return {
     label: project.label, source: project.source || null, hasModel, hasReport, nodes, items, tables, tableItems, duplicates, autoDate,
     reports: reports.map(r => ({ name: r.name, pages: r.pages, visuals: r.visuals })),
-    missing: [...missing.values()], notes: project.notes || [], binary: !!project.binary, live: !!project.live,
+    missing: [...missing.values()], notes: [...(project.notes || []), ...roleFindings.map(roleNote)], binary: !!project.binary, live: !!project.live, roleFindings,
     relationships: model ? model.relationships : [], roles: model ? model.roles : [], expressions: model ? (model.expressions || []) : []
   };
 }
@@ -771,6 +785,38 @@ function reviewReason(n) {
   if (n.textRefs.length) return { code: 'text', names: [...new Set(n.textRefs.map(t => t.name))] };
   return { code: 'none' };
 }
+
+/* ---------------------------------------------------------------- Güvenlik rolü denetimi */
+
+/** Her zaman doğru olan RLS filtresi: satır süzmez. */
+const ALWAYS_TRUE = /^(?:TRUE\s*\(\s*\)|TRUE|1\s*=\s*1|NOT\s*\(?\s*FALSE\s*\(\s*\)\s*\)?)$/i;
+
+/**
+ * Etkisiz ya da riskli güvenlik rolleri (Tabular Editor 3 v28'in Best Practice Analyzer güvenlik kurallarından esinlenildi):
+ *   noFilter    rolün hiç RLS filtresi ve OLS'si yok: üyesi bütün veriyi görür, rol bir şey kısıtlamaz
+ *   alwaysTrue  filtre her zaman doğru (TRUE(), 1=1): o tabloda satır süzülmez
+ *   isolated    filtrelenen tablonun hiç ilişkisi yok: filtre yalnız o tabloyu süzer, olgu tablosuna yayılmaz
+ *   permission  rolün izni Read değil (Power BI rollerinde Read dışı izin desteklenmez ya da gereksiz yetki verir)
+ * Model yoksa boş liste döner.
+ */
+export function roleAudit(model) {
+  if (!model || !(model.roleDefs || []).length) return [];
+  const linked = new Set(); (model.relationships || []).forEach(r => { linked.add(norm(r.fromTable)); linked.add(norm(r.toTable)); });
+  const multiTable = (model.tables || []).filter(t => !t.system).length > 1;
+  const out = [];
+  model.roleDefs.forEach(r => {
+    const perm = norm(r.permission || 'read');
+    if (perm && perm !== 'read' && perm !== 'none') out.push({ role: r.name, code: 'permission', value: r.permission });
+    const filters = r.tables.filter(x => x.expr && x.expr.trim());
+    if (perm !== 'none' && !filters.length && !r.tables.some(x => x.ols)) out.push({ role: r.name, code: 'noFilter' });
+    filters.forEach(x => {
+      if (ALWAYS_TRUE.test(x.expr.trim())) out.push({ role: r.name, code: 'alwaysTrue', table: x.table });
+      else if (multiTable && !linked.has(norm(x.table))) out.push({ role: r.name, code: 'isolated', table: x.table });
+    });
+  });
+  return out;
+}
+const roleNote = f => ({ code: 'role.' + f.code, args: { role: f.role, table: f.table || '', value: f.value || '' } });
 
 /* ---------------------------------------------------------------- Silme planı */
 
