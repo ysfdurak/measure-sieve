@@ -172,8 +172,11 @@ export function sourcesHtml(t, R, L) {
   const mcode = L.queries.filter(q => q.table).map(q => `<details class="mcode"><summary>${esc(q.table)} · ${esc(t('src.showM'))}</summary><pre class="dax">${esc(q.expr)}</pre></details>`).join('');
   return `<p class="muted">${esc(t('src.lead', { n: L.sources.length }))}</p>
     ${L.sources.length ? `<div class="tablewrap"><table class="dtable"><thead><tr><th>${esc(t('src.th.type'))}</th><th>${esc(t('src.th.loc'))}</th><th>${esc(t('src.th.tables'))}</th></tr></thead><tbody>${rows}</tbody></table></div>` : ''}
+    ${L.sources.some(s => SQL_SRC.test(s.type || '')) ? `<p class="muted fs13">${esc(t('src.sh'))} <a href="https://sorgu-haritasi.ysfdurak.com/" target="_blank" rel="noopener">${esc(t('src.shLink'))} ↗</a></p>` : ''}
     ${params}${otherHtml}${mcode ? `<div class="mcodes">${mcode}</div>` : ''}`;
 }
+// Veritabanı kaynağı varsa kardeş araç Sorgu Haritası'na bağlantı: SQL tarafındaki soy (yordam, görünüm, dbt) oradadır
+const SQL_SRC = /^(sql|oracle|postgresql|mysql|snowflake|bigquery|databricks|odbc|oledb)$/i;
 
 /* ---------------------------------------------------------------- Tablolar ve ilişkiler */
 
