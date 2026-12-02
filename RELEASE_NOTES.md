@@ -1,5 +1,14 @@
 # Sürüm notları
 
+## 1.3.1 · 2 Aralık 2026 (Sorgu Haritası ile ortak yapı)
+
+Measure Sieve'in Power BI okuyucusu ve "kullanılmıyor" kararı artık Sorgu Haritası'nda da kullanılıyor. Tek kaynak burası; Sorgu Haritası kopyayı `tools/ortak-esitle.mjs` ile alıyor ve kopya elle değişirse testi kırmızı yanıyor. İki aracı aynı dosyalarda karşılaştırırken bulunanlar:
+
+- **Alt klasördeki PBIR sayfası.** Power BI bazı sayfaları `pages/<sayfa>/<alt sayfa>/` altına koyuyor. Görseller okunuyordu ama sayfa adı "?" görünüyordu; artık adıyla görünüyor.
+- **Claude bağlantısında (MCP) klasör.** İçinde .pbit ya da .pbix olan bir klasör verilince bu dosyalar atlanıyor ve hata vermeden boş sonuç dönüyordu. Artık her biri ayrıca okunuyor.
+- **Kardeş araca bağlantı.** Belgele → Kaynaklar sekmesinde veritabanı kaynağı varsa Sorgu Haritası'na bağlantı görünür: SQL tarafındaki soy (yordam, görünüm, dbt) oradadır. Sorgu Haritası da kullanılmayan listesinin yanında "Measure Sieve'de temizle" bağlantısı veriyor.
+- **`readPbirTexts`.** PBIR okuyucusunun metin alan eşzamanlı çekirdeği (davranış aynı). Sorgu Haritası taramasını eşzamanlı yaptığı için gerekti.
+
 ## 1.3.0 · 30 Kasım 2026 (güvenlik rolü denetimi)
 
 Güncellik Radarı: Tabular Editor 3 v28 (Kasım 2026) Best Practice Analyzer'a güvenlik kuralları ekledi. Measure Sieve aynı soruyu "temizlik" gözüyle soruyor: **bu rol gerçekten bir şeyi kısıtlıyor mu?**

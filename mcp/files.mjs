@@ -53,8 +53,29 @@ export async function readPath(p) {
 }
 
 /** Bir ya da birden çok yolu okuyup analiz sonuçlarını döndürür. */
+// Klasörün içindeki .pbit/.pbix dosyaları (PBIP klasörü değil) ayrı ayrı okunur; yoksa klasör boş sonuç verirdi.
+async function packedIn(dir) {
+  const out = [];
+  async function rec(d) {
+    for (const x of await fs.readdir(d, { withFileTypes: true })) {
+      if (SKIP.has(x.name)) continue;
+      const full = path.join(d, x.name);
+      if (x.isDirectory()) { if (!/\.(semanticmodel|dataset|report)$/i.test(x.name)) await rec(full); }
+      else if (x.isFile() && /\.(pbit|pbix)$/i.test(x.name)) out.push(full);
+      if (out.length >= MAX_FILES) return;
+    }
+  }
+  await rec(dir); return out;
+}
+
 export async function analyzePaths(paths) {
   const extractions = [], errors = [];
+  const expanded = [];
+  for (const p of paths) {
+    expanded.push(p);
+    try { if ((await fs.stat(p)).isDirectory()) expanded.push(...await packedIn(p)); } catch (e) { /* readPath hatayı bildirir */ }
+  }
+  paths = expanded;
   for (const p of paths) {
     const r = await readPath(p);
     if (r.error) errors.push({ label: r.label, error: r.error });

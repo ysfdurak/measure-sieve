@@ -440,31 +440,39 @@ export function readLegacyReport(json, name) {
   });
   return rep;
 }
-/** Yeni rapor biçimi (PBIR): definition/pages/<sayfa>/visuals/<görsel>/visual.json */
-export async function readPbir(entries, name) {
-  const rep = newReport(name), pages = {}, lp = e => e.path.toLowerCase();
-  const get = async e => { try { return parseJson(decode(await e.read())); } catch (err) { return null; } };
-  for (const e of entries.filter(e => /\/pages\/[^/]+\/page\.json$/.test('/' + lp(e)))) {
-    const j = await get(e); if (!j) continue; rep.pages++;
-    const dir = e.path.replace(/page\.json$/i, '').toLowerCase(), st = pageStateOf(j, null);
+/** Yeni rapor biçimi (PBIR): definition/pages/<sayfa>/visuals/<görsel>/visual.json
+ *  readPbirTexts eşzamanlıdır ve metin alır: Sorgu Haritası aynı işlevi kendi (eşzamanlı) taramasında kullanır.
+ *  Sayfa bir alt klasörde de olabilir (pages/<sayfa>/<alt>/page.json); görsel kendi klasörünün sayfasına bağlanır. */
+const PBIR_FILE = /(\/pages\/.+\/page\.json|\/visuals\/[^/]+\/visual\.json|\/bookmarks\/[^/]+\.bookmark\.json|(^|\/)definition\/report\.json|(^|\/)reportextensions\.json)$/;
+export function readPbirTexts(files, name) {
+  const rep = newReport(name), pages = {}, lp = f => f.path.toLowerCase();
+  const get = f => { try { return parseJson(f.text); } catch (err) { return null; } };
+  for (const f of files.filter(f => /\/pages\/.+\/page\.json$/.test('/' + lp(f)))) {
+    const j = get(f); if (!j) continue; rep.pages++;
+    const dir = f.path.replace(/page\.json$/i, '').toLowerCase(), st = pageStateOf(j, null);
     pages[dir] = { name: j.displayName || j.name, state: st };
     const pc = { page: j.displayName || j.name, state: st, visual: null, kind: null };
     walk(j.filterConfig, { ...pc, kind: 'filter', visual: { type: 'pageFilter' } }, rep, {}); walk(j.objects, pc, rep, {}); walk(j.visualInteractions, pc, rep, {});
   }
-  for (const e of entries.filter(e => /\/visuals\/[^/]+\/visual\.json$/.test('/' + lp(e)))) {
-    const j = await get(e); if (!j) continue; if (!j.visualGroup) rep.visuals++;
-    const pdir = e.path.replace(/visuals\/[^/]+\/visual\.json$/i, '').toLowerCase(), p = pages[pdir] || { name: '?', state: 'normal' }, v = j.visual || {};
+  for (const f of files.filter(f => /\/visuals\/[^/]+\/visual\.json$/.test('/' + lp(f)))) {
+    const j = get(f); if (!j) continue; if (!j.visualGroup) rep.visuals++;
+    const pdir = f.path.replace(/visuals\/[^/]+\/visual\.json$/i, '').toLowerCase(), p = pages[pdir] || { name: '?', state: 'normal' }, v = j.visual || {};
     walk(j, { page: p.name, state: p.state, visual: visualInfo(v.visualType || (j.visualGroup ? 'group' : ''), v.visualContainerObjects, j.name), kind: null }, rep, {});
   }
-  for (const e of entries.filter(e => /\/bookmarks\/[^/]+\.bookmark\.json$/.test('/' + lp(e)))) {
-    const j = await get(e); if (!j) continue;
+  for (const f of files.filter(f => /\/bookmarks\/[^/]+\.bookmark\.json$/.test('/' + lp(f)))) {
+    const j = get(f); if (!j) continue;
     walk(j.explorationState || j, { page: null, state: 'normal', visual: j.displayName || j.name || '', kind: 'bookmark', locked: true }, rep, {});
   }
-  const main = entries.find(e => /(^|\/)definition\/report\.json$/.test(lp(e)));
-  if (main) { const j = await get(main); if (j) walk(j.filterConfig, { page: null, state: 'normal', visual: { type: 'reportFilter' }, kind: 'filter' }, rep, {}); }
-  const ext = entries.find(e => /(^|\/)reportextensions\.json$/.test(lp(e)));
-  if (ext) { const j = await get(ext); if (j) readExtensions(j, rep); }
+  const main = files.find(f => /(^|\/)definition\/report\.json$/.test(lp(f)));
+  if (main) { const j = get(main); if (j) walk(j.filterConfig, { page: null, state: 'normal', visual: { type: 'reportFilter' }, kind: 'filter' }, rep, {}); }
+  const ext = files.find(f => /(^|\/)reportextensions\.json$/.test(lp(f)));
+  if (ext) { const j = get(ext); if (j) readExtensions(j, rep); }
   return rep;
+}
+export async function readPbir(entries, name) {
+  const files = [];
+  for (const e of entries.filter(e => PBIR_FILE.test('/' + e.path.toLowerCase()))) { try { files.push({ path: e.path, text: decode(await e.read()) }); } catch (err) { /* okunamayan dosya atlanır */ } }
+  return readPbirTexts(files, name);
 }
 
 /* ---------------------------------------------------------------- Dosya grupları */

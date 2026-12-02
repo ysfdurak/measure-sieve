@@ -296,3 +296,24 @@ Web ve MCP aynı modülleri kullanır; bu yüzden MCP'nin `devir_belgesi` aracı
 
 - **26 Kasım 2026 · 1.2.0 (ek):** Devir belgesine devralan kontrol listesi.
 - **26 Kasım 2026 · 1.2.0:** Belgele modu; okuyucuya M, ilişki ayrıntısı ve açıklamalar; `soyagaci` ve `devir_belgesi` MCP araçları; kullanıcı gözüyle inceleme düzeltmeleri.
+
+## 15. Sorgu Haritası ile ortak yapı (1.3.1, Aralık 2026)
+
+**Ne oldu?** Sorgu Haritası 0.6.0'da Power BI'ı da okumaya başladı ve kendi "kullanılmayan ölçü" hesabını yazdı. Aynı işi yapan iki kod oluştu. İkisi aynı dosyada farklı sayı verirse ikisine de güvenilmez.
+
+**Karar.** Ürünler ayrı kaldı (Measure Sieve modeli temizler, Sorgu Haritası SQL'den rapora zinciri çizer). Power BI okuyucu ve "kullanılmıyor" kararı ortak oldu ve **kaynağı burası**:
+
+```
+measure-sieve/web/js/{pbix.js, xpress9.js, core.js}   ← tek kaynak (değişiklik burada yapılır)
+        │  node tools/ortak-esitle.mjs ../measure-sieve   (Sorgu Haritası deposunda)
+        ▼
+sorgu-haritasi/web/js/ortak/{…} + KAYNAK.json (commit ve SHA-256)
+        └─ test: kopya elle değişirse kırmızı · CI: Measure Sieve main'inden ayrışırsa uyarı
+```
+
+**Karşılaştırma ne buldu?** İki araç birbirinin bağımsız referansı oldu:
+- Sorgu Haritası alt klasördeki PBIR sayfalarını okumuyordu (5 sütun yanlışlıkla "kullanılmıyor").
+- Measure Sieve aynı sayfaların adını "?" gösteriyordu; MCP'de klasördeki .pbit/.pbix atlanıyordu.
+- Hiyerarşi düzeyi, tablo anahtarı ve tablosuz sütun başvurusunda Measure Sieve haklıydı. Bu yüzden karar motoru da ortak yapıldı, Sorgu Haritası kendi hesabını bıraktı.
+
+**Ders.** "Aynı işi yapan iki araç" bir risk gibi görünür ama karşılaştırılınca iki yönlü bir test olur. Farkı bulunca kimin haklı olduğuna dosyanın kendisine bakarak karar verilir, sonra tek kaynağa geçilir.
