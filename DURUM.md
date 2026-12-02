@@ -5,8 +5,8 @@ Her sürümde ya da doğrulamada güncellenir; `tools/durum-kontrol.mjs` CI'da t
 
 | Alan | Değer |
 |---|---|
-| **Sürüm** | 1.3.0 |
-| **Son doğrulama** | 2026-12-01 · GitHub proje denetim kaydı (GH-001…038) gözden geçirmesi, CI yeşil |
+| **Sürüm** | 1.3.1 |
+| **Son doğrulama** | 2026-12-02 · Sorgu Haritası ile aynı gerçek dosyalarda (PBIP, PBIR, .pbit, 7 Microsoft .pbix) karşılaştırma: ölçü listeleri birebir aynı; alt klasördeki PBIR sayfa adı ve MCP klasöründeki .pbit/.pbix düzeltildi; CI yeşil |
 | **Test** | `npm test` (bağımlılık zinciri ve güvenliği) |
 | **Demo** | https://measure-sieve.ysfdurak.com/ |
 | **Yayın** | Cloudflare Workers (statik varlık, `cf-derleme.yml`) |
