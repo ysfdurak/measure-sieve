@@ -12,7 +12,7 @@ Power BI modelleri zamanla denenmiş ama kullanılmamış measure'larla, hiç g�
 
 | Dosya | Ne olduğu | Bizim okuduğumuz |
 |---|---|---|
-| PBIX | ZIP. İçinde `DataModel` (sıkıştırılmış ikili model, veri dahil) ve `Report/Layout` (rapor) | Yalnızca rapor. Model ikili ve özel sıkıştırmalı (XPress9), tarayıcıda açılamıyor |
+| PBIX | ZIP. İçinde `DataModel` (sıkıştırılmış ikili model, veri dahil) ve `Report/Layout` (rapor) | Model + rapor. Model ikili ve Xpress9 ile sıkıştırılmış; tarayıcıda açılıyor (aşağıda dört adım). Veri satırları okunmaz, dosyaya yazılmaz |
 | PBIT | ZIP. Veri yok; model `DataModelSchema` adlı JSON (TMSL biçimi) | Model + rapor |
 | PBIP | Klasör. `X.SemanticModel/` (model.bim ya da `definition/*.tmdl`) ve `X.Report/` (report.json ya da PBIR: sayfa/görsel başına JSON) | Model + rapor |
 

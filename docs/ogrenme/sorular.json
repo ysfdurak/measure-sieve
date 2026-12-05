@@ -1,0 +1,1033 @@
+{
+  "surum": 1,
+  "proje": "measure-sieve",
+  "ad": "Measure Sieve",
+  "depo": "https://github.com/ysfdurak/measure-sieve",
+  "aciklama": "Hâkimiyet Atölyesi soru bankası. Kaynak alıntısı dosyada aynen geçmelidir; tools/ogrenme-kontrol.mjs bunu denetler.",
+  "uniteler": [
+    {
+      "id": "u1",
+      "ad": "Problem ve konum"
+    },
+    {
+      "id": "u2",
+      "ad": "Power BI dosyaları ve okuma"
+    },
+    {
+      "id": "u3",
+      "ad": "Akış ve tek çekirdek"
+    },
+    {
+      "id": "u4",
+      "ad": "Bağımlılık grafiği"
+    },
+    {
+      "id": "u5",
+      "ad": "Tablolar, silme planı ve betik"
+    },
+    {
+      "id": "u6",
+      "ad": "Temizlenmiş kopya ve doğrulama"
+    },
+    {
+      "id": "u7",
+      "ad": "MCP ve güvenlik"
+    },
+    {
+      "id": "u8",
+      "ad": "Belgele modu"
+    },
+    {
+      "id": "u9",
+      "ad": "Sorgu Haritası ile ortak yapı"
+    }
+  ],
+  "sorular": [
+    {
+      "id": "ms-01",
+      "unite": "u1",
+      "tur": "yaz",
+      "soru": "Measure Sieve'i 30 saniyede, teknik terim kullanmadan anlat. Hangi sorunu çözüyor?",
+      "cevap": "Power BI modelleri zamanla denenip kullanılmayan measure'larla ve hiç görsele girmeyen sütunlarla dolar; model ağırlaşır, yeni gelenin kafası karışır. Measure Sieve modeli ve raporu okuyup her öğenin nerede kullanıldığını bir bağımlılık grafiğinde izler, hiçbir yere ulaşmayanları 'kullanılmıyor gibi' diye işaretler ve hangi sırayla silineceğini söyler. Belgele modu aynı grafiği ters yönde kullanıp 'bu model ne yapıyor?' sorusunu cevaplar ve devir belgesi üretir.",
+      "anahtar": [
+        "bağımlılık|grafik",
+        "kullanılmıyor gibi",
+        "sıra",
+        "Belgele|devir"
+      ],
+      "ipuclari": [
+        "docs/PROJE_REHBERI.md",
+        "Bölüm 1: Problem ve çözüm",
+        "Power BI modelleri zamanla…"
+      ],
+      "kaynak": [
+        {
+          "dosya": "docs/PROJE_REHBERI.md",
+          "alinti": "her öğenin nerede kullanıldığını bir bağımlılık grafiğinde"
+        }
+      ]
+    },
+    {
+      "id": "ms-02",
+      "unite": "u1",
+      "tur": "mulakatci",
+      "soru": "Measure Killer zaten var. Bunu neden yaptın?",
+      "cevap": "Kurulum istemiyor ve dosya bilgisayardan çıkmıyor; Türkçe; her sonucun nedenini cümleyle söylüyor; temizlenmiş kopyayı kendisi üretip doğruluyor; aynı analizi Claude'a MCP olarak açıyor.",
+      "anahtar": [
+        "kurulum",
+        "bilgisayardan çıkmıyor|cihazdan çıkmaz",
+        "neden",
+        "kopya|doğrul",
+        "MCP"
+      ],
+      "ipuclari": [
+        "docs/PROJE_REHBERI.md",
+        "Bölüm 13: Sık sorulabilecek sorular",
+        "Kurulum istemiyor…"
+      ],
+      "kaynak": [
+        {
+          "dosya": "docs/PROJE_REHBERI.md",
+          "alinti": "Measure Killer varken neden bu?"
+        }
+      ]
+    },
+    {
+      "id": "ms-03",
+      "unite": "u1",
+      "tur": "yaz",
+      "soru": "Uygulama neden 'kullanılmıyor' değil de 'kullanılmıyor gibi' diyor?",
+      "cevap": "Dosyada görünmeyen kullanımlar olabilir: aynı modeli kullanan ama yüklenmemiş başka raporlar, Excel pivotları, sayfalandırılmış raporlar, dışarıdan yazılan DAX sorguları. En sık yanlışın nedeni yüklenmemiş başka bir rapordur; o raporlar eklenince sonuç güncellenir.",
+      "anahtar": [
+        "yüklenme|başka rapor",
+        "Excel",
+        "sayfalandırılmış|dışarıdan"
+      ],
+      "ipuclari": [
+        "docs/PROJE_REHBERI.md",
+        "Bölüm 12: Bilinen sınırlar",
+        "Yüklenmeyen raporlar…"
+      ],
+      "kaynak": [
+        {
+          "dosya": "docs/PROJE_REHBERI.md",
+          "alinti": "Bu yüzden \"kullanılmıyor\" değil \"kullanılmıyor gibi\" diyoruz."
+        }
+      ]
+    },
+    {
+      "id": "ms-04",
+      "unite": "u2",
+      "tur": "yaz",
+      "soru": "PBIX, PBIT ve PBIP arasındaki fark nedir? Measure Sieve hangisinden neyi okuyabiliyor?",
+      "cevap": "PBIX bir ZIP; içinde veriyle birlikte sıkıştırılmış ikili model (DataModel) ve rapor var. PBIT de ZIP ama veri yok; model DataModelSchema adlı JSON (TMSL). PBIP bir klasör: model model.bim ya da TMDL dosyaları, rapor report.json ya da PBIR. Üçünden de model ve rapor okunur; PBIX'in modeli Xpress9 açılarak okunur, ama PBIX'e yazılmaz.",
+      "anahtar": [
+        "ZIP",
+        "veri yok|JSON|TMSL",
+        "klasör",
+        "TMDL|PBIR"
+      ],
+      "ipuclari": [
+        "docs/PROJE_REHBERI.md",
+        "Bölüm 2: Power BI dosyası içinde ne var?",
+        "Tablonun üç satırı: PBIX, PBIT, PBIP"
+      ],
+      "kaynak": [
+        {
+          "dosya": "docs/PROJE_REHBERI.md",
+          "alinti": "| PBIT | ZIP. Veri yok; model `DataModelSchema` adlı JSON (TMSL biçimi) | Model + rapor |"
+        },
+        {
+          "dosya": "docs/PROJE_REHBERI.md",
+          "alinti": "Model + rapor. Model ikili ve Xpress9 ile sıkıştırılmış"
+        }
+      ]
+    },
+    {
+      "id": "ms-05",
+      "unite": "u2",
+      "tur": "yaz",
+      "soru": "PBIX'in modelini tarayıcıda nasıl okuyorsun? Dört adımı say.",
+      "cevap": "1) DataModel dosyasını Xpress9 ile açıyorum: Microsoft'un MIT lisanslı C kodu WebAssembly'ye, oradan düz JavaScript'e derlendi. 2) Açılan veri bir ABF yedeği; başındaki XML içindekiler listesi metadata.sqlitedb'nin yerini söyler. 3) Model tanımını kütüphanesiz, yalnız okuyan 100 satırlık bir SQLite okuyucusuyla okuyorum. 4) Tabloları çekirdeğin anladığı şekle çeviriyorum. Veri satırları (VertiPaq) hiç açılmaz.",
+      "anahtar": [
+        "Xpress9",
+        "ABF",
+        "SQLite|metadata.sqlitedb",
+        "VertiPaq|veri satırları"
+      ],
+      "ipuclari": [
+        "web/js/pbix.js",
+        "Bölüm 2: \"PBIX'i nasıl okuyorsun?\"",
+        "Sıkıştırma → yedek → veritabanı → model"
+      ],
+      "kaynak": [
+        {
+          "dosya": "docs/PROJE_REHBERI.md",
+          "alinti": "**Xpress9 açma.**"
+        },
+        {
+          "dosya": "web/js/pbix.js",
+          "alinti": "metadata.sqlitedb"
+        }
+      ]
+    },
+    {
+      "id": "ms-06",
+      "unite": "u2",
+      "tur": "bosluk",
+      "soru": "PBIX okuyucusu 17 gerçek PBIX'te Python'daki ___ aracıyla birebir aynı sonucu verdi.",
+      "secenekler": [
+        "pbixray",
+        "Tabular Editor",
+        "DAX Studio",
+        "pandas"
+      ],
+      "cevap": "pbixray",
+      "anahtar": [
+        "pbixray"
+      ],
+      "ipuclari": [
+        "docs/PROJE_REHBERI.md",
+        "Bölüm 2, PBIX okuma adımlarının hemen altı",
+        "Python'da PBIX okuyan açık kaynak araç"
+      ],
+      "kaynak": [
+        {
+          "dosya": "docs/PROJE_REHBERI.md",
+          "alinti": "17 gerçek PBIX'te sonuç, Python'daki pbixray aracıyla birebir aynı çıktı."
+        }
+      ]
+    },
+    {
+      "id": "ms-07",
+      "unite": "u2",
+      "tur": "mulakatci",
+      "soru": "PBIX'i okuyabiliyorsun. Neden temizlenmiş PBIX yazmıyorsun?",
+      "cevap": "Okumak güvenli, yazmak değil. Modeli değiştirmek için veriyle birlikte yeniden sıkıştırmak gerekir ve Microsoft bunu desteklemiyor. Bozulursa kullanıcı verisini kaybeder. Bu yüzden PBIP'e kaydetmeyi ya da Tabular Editor'u öneriyorum; temizlenmiş kopya PBIT ve PBIP için üretiliyor.",
+      "anahtar": [
+        "veriyle|yeniden sıkıştır",
+        "desteklemiyor",
+        "bozul|kaybed",
+        "PBIP|Tabular Editor"
+      ],
+      "ipuclari": [
+        "docs/PROJE_REHBERI.md",
+        "Bölüm 2: \"PBIX'e neden yazmıyorsun?\"",
+        "Okumak güvenli, …"
+      ],
+      "kaynak": [
+        {
+          "dosya": "docs/PROJE_REHBERI.md",
+          "alinti": "Okumak güvenli, yazmak değil"
+        }
+      ]
+    },
+    {
+      "id": "ms-08",
+      "unite": "u2",
+      "tur": "yaz",
+      "soru": "TMDL nedir, TMSL'den farkı ne, neden var? definition.pbir dosyası ne işe yarar?",
+      "cevap": "TMSL modeli tek büyük JSON olarak yazar. TMDL modeli girintili metin dosyalarına böler, her tablo bir dosya; Git'te değişikliği görmek kolay olsun diye. definition.pbir raporun hangi modele bağlı olduğunu yazar (byPath); çok modelli klasörlerde rapor-model eşleşmesi bununla yapılır.",
+      "anahtar": [
+        "JSON",
+        "metin",
+        "her tablo|tablo başına",
+        "Git",
+        "byPath|hangi modele"
+      ],
+      "ipuclari": [
+        "docs/PROJE_REHBERI.md",
+        "Bölüm 2, tablonun altındaki madde işaretleri",
+        "Biri tek dosya, biri çok dosya"
+      ],
+      "kaynak": [
+        {
+          "dosya": "docs/PROJE_REHBERI.md",
+          "alinti": "**TMDL**: modeli girintili metin dosyalarına böler"
+        }
+      ]
+    },
+    {
+      "id": "ms-09",
+      "unite": "u3",
+      "tur": "yaz",
+      "soru": "Bir dosya yüklenince sırayla hangi beş fonksiyon çalışır, her biri ne yapar?",
+      "cevap": "extractGroup (model ve raporu okur) → buildProjects (raporu modele bağlar) → analyze (bağımlılık grafiği ve durum) → removalPlan (silme sırası) → teScript (Tabular Editor betiği ve Power Query adımı). Hepsi web/js/core.js içinde.",
+      "anahtar": [
+        "extractGroup",
+        "buildProjects",
+        "analyze",
+        "removalPlan",
+        "teScript"
+      ],
+      "ipuclari": [
+        "web/js/core.js",
+        "Bölüm 3: Akış",
+        "oku → bağla → analiz → sırala → betik"
+      ],
+      "kaynak": [
+        {
+          "dosya": "web/js/core.js",
+          "alinti": "function extractGroup"
+        },
+        {
+          "dosya": "web/js/core.js",
+          "alinti": "function teScript"
+        }
+      ]
+    },
+    {
+      "id": "ms-10",
+      "unite": "u3",
+      "tur": "bozarak",
+      "soru": "core.js içine dosya seçiciden okuyan bir DOM kodu eklendiğini düşün. Ne bozulur?",
+      "cevap": "core.js bugün DOM'a, ağa ve diske dokunmuyor, yalnızca { path, read() } girişleri alıyor. Bu sayede tarayıcı, MCP sunucusu (diskten okuyan mcp/files.mjs) ve testler aynı çekirdeği kullanıyor. DOM kodu girerse MCP ve Node testleri çekirdeği çalıştıramaz; 'tek çekirdek, iki arayüz' bozulur ve web ile MCP farklı sonuç verebilir.",
+      "anahtar": [
+        "MCP",
+        "test",
+        "tek çekirdek|aynı çekirdek",
+        "path, read|giriş"
+      ],
+      "ipuclari": [
+        "web/js/core.js",
+        "Bölüm 3, akış şemasının altı",
+        "Üç ayrı kullanıcısı var"
+      ],
+      "kaynak": [
+        {
+          "dosya": "docs/PROJE_REHBERI.md",
+          "alinti": "Buna **\"tek çekirdek, iki arayüz\"** diyoruz"
+        }
+      ]
+    },
+    {
+      "id": "ms-11",
+      "unite": "u3",
+      "tur": "bosluk",
+      "soru": "core.js girişleri yalnızca ___ biçiminde alır; dosyanın nereden geldiğini bilmez.",
+      "secenekler": [
+        "{ path, read() }",
+        "File nesnesi",
+        "ZIP arabelleği",
+        "URL listesi"
+      ],
+      "cevap": "{ path, read() }",
+      "anahtar": [
+        "path",
+        "read"
+      ],
+      "ipuclari": [
+        "docs/PROJE_REHBERI.md",
+        "Bölüm 3",
+        "Bir yol ve bir okuma fonksiyonu"
+      ],
+      "kaynak": [
+        {
+          "dosya": "docs/PROJE_REHBERI.md",
+          "alinti": "sadece \"giriş\" listesi alır: `{ path, read() }`"
+        }
+      ]
+    },
+    {
+      "id": "ms-12",
+      "unite": "u4",
+      "tur": "yaz",
+      "soru": "Grafikte 'kesin kullanılan' kök noktalar nelerdir? Rapordan ve modelden ikişer örnek ver.",
+      "cevap": "Rapordan: görsel alanı, rapor/sayfa/görsel filtresi, koşullu biçimlendirme, dinamik başlık, görsel hesaplama, grup/küme. Modelden yapısal kullanımlar: ilişki anahtarları, güvenlik rolü (RLS) filtreleri, hesaplama grupları, tablo anahtarı.",
+      "anahtar": [
+        "görsel",
+        "filtre",
+        "koşullu",
+        "ilişki",
+        "RLS|güvenlik rolü",
+        "hesaplama grubu|hesaplama grupları"
+      ],
+      "ipuclari": [
+        "docs/PROJE_REHBERI.md",
+        "Bölüm 4: **Kök** noktalar",
+        "İki liste var: rapor ve yapısal"
+      ],
+      "kaynak": [
+        {
+          "dosya": "docs/PROJE_REHBERI.md",
+          "alinti": "**Kök** (kesin kullanılan) noktalar:"
+        }
+      ]
+    },
+    {
+      "id": "ms-13",
+      "unite": "u4",
+      "tur": "yaz",
+      "soru": "'Kullanılmıyor gibi', 'Zincirleme' ve 'Kontrol et' arasındaki fark nedir? Birer örnek ver.",
+      "cevap": "Kökten yayılınca ulaşılamayanlar üçe ayrılır. Kimse kullanmıyorsa 'Kullanılmıyor gibi'. Yalnızca kullanılmayan öğeler kullanıyorsa 'Zincirleme' (Eski Hedef yalnız kullanılmayan Hedefe Uzaklık'ta geçiyor). Yalnızca gizli sayfada, yer iminde ya da metin içinde geçiyorsa 'Kontrol et', çünkü gizli sayfa araç ipucu da olabilir unutulmuş taslak da; dosyadan anlaşılmaz, karar kullanıcının.",
+      "anahtar": [
+        "kimse",
+        "yalnızca kullanılmayan|zincir",
+        "gizli sayfa|yer imi",
+        "karar kullanıcı"
+      ],
+      "ipuclari": [
+        "docs/PROJE_REHBERI.md",
+        "Bölüm 4, graf taramasının altı",
+        "Eski Hedef örneği"
+      ],
+      "kaynak": [
+        {
+          "dosya": "docs/PROJE_REHBERI.md",
+          "alinti": "Yalnızca kullanılmayanlar kullanıyorsa → **Zincirleme**"
+        }
+      ]
+    },
+    {
+      "id": "ms-14",
+      "unite": "u4",
+      "tur": "mulakatci",
+      "soru": "Bir measure görselde yoksa kullanılmıyordur. Neden bu kadar karmaşık bir grafik kurdun?",
+      "cevap": "Görselde olmayan bir measure başka bir measure'ın içinde, koşullu biçimlendirmede ya da güvenlik rolünde kullanılıyor olabilir. Yalnız görsele bakıp silersen o görsel ya da kural bozulur. Grafik bu zinciri yakalar.",
+      "anahtar": [
+        "başka bir measure|measure'ın içinde",
+        "koşullu",
+        "güvenlik rolü|RLS",
+        "bozul"
+      ],
+      "ipuclari": [
+        "docs/PROJE_REHBERI.md",
+        "Bölüm 4: \"Neden sadece görsellere bakmıyorsun?\"",
+        "Üç gizli kullanım yeri"
+      ],
+      "kaynak": [
+        {
+          "dosya": "docs/PROJE_REHBERI.md",
+          "alinti": "Görselde olmayan bir measure başka bir measure'ın içinde"
+        }
+      ]
+    },
+    {
+      "id": "ms-15",
+      "unite": "u4",
+      "tur": "bozarak",
+      "soru": "tokenizeDax tırnak içindeki metni ve yorum satırlarını da başvuru saymaya başlarsa sonuç nasıl bozulur?",
+      "cevap": "\"Hedef [Eski Hedef]\" gibi bir metinde ya da -- yorumda geçen ad gerçek başvuru gibi sayılır. Aslında kullanılmayan measure 'kullanılıyor' görünür ve temizlik listesinden kaçar. Hata güvenli yönde (silinmesi gereken kalır) ama aracın asıl işini zayıflatır.",
+      "anahtar": [
+        "kullanılıyor görün",
+        "kaç|listeye girmez|silinmez",
+        "yorum|metin"
+      ],
+      "ipuclari": [
+        "web/js/core.js → tokenizeDax",
+        "Bölüm 4: DAX okuyucu",
+        "Hangi iki yerdeki [Ad] sayılmıyor?"
+      ],
+      "kaynak": [
+        {
+          "dosya": "web/js/core.js",
+          "alinti": "function tokenizeDax"
+        },
+        {
+          "dosya": "docs/PROJE_REHBERI.md",
+          "alinti": "başvuru **sayılmaz**"
+        }
+      ]
+    },
+    {
+      "id": "ms-16",
+      "unite": "u4",
+      "tur": "senaryo",
+      "soru": "SUMX(Satış, [Tutar]) formülünde [Tutar] tablo adı olmadan yazılmış. Modelde Tutar adlı measure yok ama iki ayrı tabloda Tutar sütunu var. Araç ne yapar, neden?",
+      "cevap": "Tek başına [Ad] için önce measure aranır, bulunamazsa sütun. Belirsizse aynı adlı bütün sütunlar kullanılıyor sayılır. Bilerek ihtiyatlı: yanlışlıkla 'silinebilir' demektense bir sütunu fazladan tutmak daha ucuz.",
+      "anahtar": [
+        "önce measure",
+        "sütun",
+        "tüm|hepsi|bütün",
+        "ihtiyatlı|yanlışlıkla"
+      ],
+      "ipuclari": [
+        "docs/PROJE_REHBERI.md",
+        "Bölüm 4: DAX okuyucu, ikinci madde",
+        "Yanlış hangi yönde yapılmalı?"
+      ],
+      "kaynak": [
+        {
+          "dosya": "docs/PROJE_REHBERI.md",
+          "alinti": "Belirsizse aynı adlı tüm sütunlar kullanılıyor sayılır"
+        }
+      ]
+    },
+    {
+      "id": "ms-17",
+      "unite": "u4",
+      "tur": "senaryo",
+      "soru": "'Ay No' sütunu hiçbir görselde yok ama 'Ay Adı' görselde. Ay No neden silinmemeli, grafik bunu nasıl biliyor?",
+      "cevap": "Ay Adı, Ay No'ya göre sıralanıyor. Sıralama sütunu grafikte bir kenar olarak eklenir (Ay Adı → Ay No). Ay Adı kullanıldığı için tarama Ay No'ya da ulaşır; silinirse ay adları alfabetik sıralanır.",
+      "anahtar": [
+        "sırala",
+        "kenar|bağ",
+        "ulaş|kullanılıyor"
+      ],
+      "ipuclari": [
+        "docs/PROJE_REHBERI.md",
+        "Bölüm 4: kenar türleri",
+        "Ocak, Şubat… hangi sırayla dizilir?"
+      ],
+      "kaynak": [
+        {
+          "dosya": "docs/PROJE_REHBERI.md",
+          "alinti": "**Sıralama sütunu**"
+        }
+      ]
+    },
+    {
+      "id": "ms-18",
+      "unite": "u5",
+      "tur": "yaz",
+      "soru": "Bir tablo ne zaman silme adayı olur? İlişki anahtarları neden sayılmaz, istisna nedir?",
+      "cevap": "İçindeki hiçbir measure ya da sütun içerik olarak kullanılmıyorsa aday olur. İlişki anahtarları sayılsaydı ilişkisi olan her tablo kullanılıyor görünürdü. İstisna köprü tablo: iki kullanılan tabloyu birbirine bağlıyorsa silinmez. Otomatik tarih tabloları (LocalDateTable_…) listelenmez, yalnız sayıları not edilir.",
+      "anahtar": [
+        "içerik",
+        "ilişki",
+        "köprü",
+        "LocalDateTable|otomatik tarih"
+      ],
+      "ipuclari": [
+        "docs/PROJE_REHBERI.md",
+        "Bölüm 5: Tablolar",
+        "İki tablonun arasında duran tablo"
+      ],
+      "kaynak": [
+        {
+          "dosya": "docs/PROJE_REHBERI.md",
+          "alinti": "İstisna: iki kullanılan tabloyu birbirine bağlayan **köprü tablo** silinmez."
+        }
+      ]
+    },
+    {
+      "id": "ms-19",
+      "unite": "u5",
+      "tur": "yaz",
+      "soru": "removalPlan seçilen öğeleri hangi sırayla dizer, neden? Bir örnekle anlat.",
+      "cevap": "Topolojik sırayla: bir öğeyi kullanan öğe ondan önce silinir. Hedefe Uzaklık, Eski Hedef'i kullandığı için önce Hedefe Uzaklık, sonra Eski Hedef. Seçim başka bir öğeyi bozacaksa uyarır: 'Toplam Maliyet silinirse Brüt Kâr bozulur'.",
+      "anahtar": [
+        "topolojik",
+        "kullanan önce|önce silinir",
+        "uyar"
+      ],
+      "ipuclari": [
+        "web/js/core.js → removalPlan",
+        "Bölüm 6: Silme planı",
+        "Hedefe Uzaklık ve Eski Hedef"
+      ],
+      "kaynak": [
+        {
+          "dosya": "web/js/core.js",
+          "alinti": "function removalPlan"
+        },
+        {
+          "dosya": "docs/PROJE_REHBERI.md",
+          "alinti": "seçilen öğeleri **topolojik sırayla** dizer"
+        }
+      ]
+    },
+    {
+      "id": "ms-20",
+      "unite": "u5",
+      "tur": "senaryo",
+      "soru": "Kullanılmayan bir veri sütununu Tabular Editor betiğiyle yalnızca modelden sildin. Sonraki yenilemede ne olur, araç bunun için ne üretiyor?",
+      "cevap": "Power Query sorgusu sütunu hâlâ getirir; model yenilenince sorun çıkar ya da sütun boşuna yüklenir. Doğru yer Power Query olduğu için araç veri sütunları için Table.RemoveColumns adımı üretir; betik yalnız measure, hesaplanmış sütun ve tabloları siler.",
+      "anahtar": [
+        "Power Query",
+        "Table.RemoveColumns",
+        "hâlâ getirir|sorgu getirir"
+      ],
+      "ipuclari": [
+        "web/js/core.js",
+        "Bölüm 6: teScript iki çıktı üretir",
+        "Veri nereden geliyor?"
+      ],
+      "kaynak": [
+        {
+          "dosya": "web/js/core.js",
+          "alinti": "Table.RemoveColumns"
+        },
+        {
+          "dosya": "docs/PROJE_REHBERI.md",
+          "alinti": "Veri sütununu sadece modelden silersen sorgu hâlâ onu getirir"
+        }
+      ]
+    },
+    {
+      "id": "ms-21",
+      "unite": "u5",
+      "tur": "mulakatci",
+      "soru": "Silinecekleri biliyorsun. Neden bir tuşla silmiyor da betik veriyorsun?",
+      "cevap": "Silme geri dönüşü zor bir işlem; son karar ve son tuş kullanıcıda olmalı. Uygulama asıl dosyayı hiçbir zaman değiştirmez: betik verir ya da aslına dokunmadan temizlenmiş bir kopya üretip doğrular. Betik çalıştırmadan önce kopya almak her ekranda hatırlatılır.",
+      "anahtar": [
+        "geri dönüş|geri alın",
+        "kullanıcı",
+        "kopya",
+        "asl|değiştirmez"
+      ],
+      "ipuclari": [
+        "docs/PROJE_REHBERI.md",
+        "Bölüm 6'nın son paragrafı",
+        "Bilinçli bir karar"
+      ],
+      "kaynak": [
+        {
+          "dosya": "docs/PROJE_REHBERI.md",
+          "alinti": "Uygulama hiçbir zaman dosyayı kendisi değiştirmez."
+        }
+      ]
+    },
+    {
+      "id": "ms-22",
+      "unite": "u6",
+      "tur": "yaz",
+      "soru": "cleanupPlan neyi otomatik kaldırır, neyi asla kaldırmaz? Kontrol neden 'sonuç değişmeyene kadar' tekrarlanır?",
+      "cevap": "Yalnızca model measure'ları, hesaplanmış sütunlar ve hesaplanmış tablolar otomatik kaldırılır. Raporda (gizli sayfa ve yer imi dahil), güvenlik rolünde ya da ilişkide kullanılan, ya da kalan bir öğenin kullandığı öğe kaldırılmaz. Atlanan bir öğe başka öğeleri de kullanıyor olabileceği için kontrol, sonuç değişmeyene kadar tekrarlanır.",
+      "anahtar": [
+        "hesaplanmış",
+        "gizli sayfa|yer imi",
+        "güvenlik rolü|ilişki",
+        "atlanan|tekrar"
+      ],
+      "ipuclari": [
+        "web/js/clean.js → cleanupPlan",
+        "Bölüm 8: Temizlenmiş kopya",
+        "Bir öğeyi tutmak başkalarını da tutturur"
+      ],
+      "kaynak": [
+        {
+          "dosya": "web/js/clean.js",
+          "alinti": "function cleanupPlan"
+        },
+        {
+          "dosya": "docs/PROJE_REHBERI.md",
+          "alinti": "bu kontrol, sonuç değişmeyene kadar tekrarlanır"
+        }
+      ]
+    },
+    {
+      "id": "ms-23",
+      "unite": "u6",
+      "tur": "yaz",
+      "soru": "verifyCopy kopyayı yeniden okuyup beş şeyi kontrol eder. Beşini say.",
+      "cevap": "1) Seçilen öğeler kopyada yok. 2) Başka hiçbir öğe kaybolmadı. 3) Raporun bütün alanları hâlâ modelde var. 4) Kalan formüllerde yeni kırık başvuru yok. 5) Önce kullanılan her öğe hâlâ kullanılıyor.",
+      "anahtar": [
+        "seçilen",
+        "başka|kaybol",
+        "rapor",
+        "kırık",
+        "hâlâ kullanılıyor"
+      ],
+      "ipuclari": [
+        "web/js/clean.js → verifyCopy",
+        "Bölüm 8: Yapısal doğrulama",
+        "Silinen, kalan, rapor, formül, kullanım"
+      ],
+      "kaynak": [
+        {
+          "dosya": "web/js/clean.js",
+          "alinti": "function verifyCopy"
+        },
+        {
+          "dosya": "docs/PROJE_REHBERI.md",
+          "alinti": "Kopya baştan, aslıyla aynı okuyucuyla taranır"
+        }
+      ]
+    },
+    {
+      "id": "ms-24",
+      "unite": "u6",
+      "tur": "bosluk",
+      "soru": "Temizlenmiş PBIT'te model dosyası aynı karakter kodlamasıyla, yani ___ olarak geri yazılır.",
+      "secenekler": [
+        "UTF-16",
+        "UTF-8",
+        "ASCII",
+        "Windows-1254"
+      ],
+      "cevap": "UTF-16",
+      "anahtar": [
+        "UTF-16"
+      ],
+      "ipuclari": [
+        "docs/PROJE_REHBERI.md",
+        "Bölüm 8, TMSL maddesi",
+        "UTF-8 değil"
+      ],
+      "kaynak": [
+        {
+          "dosya": "docs/PROJE_REHBERI.md",
+          "alinti": "PBIT'teki dosya aynı karakter kodlamasıyla (UTF-16) geri yazılır."
+        }
+      ]
+    },
+    {
+      "id": "ms-25",
+      "unite": "u6",
+      "tur": "yaz",
+      "soru": "Yapısal doğrulama ile sayısal doğrulama arasındaki fark nedir? Sayısal doğrulama nasıl çalışıyor?",
+      "cevap": "Yapısal doğrulama 'bir şey kırılmadı' der ama rakamları görmez. Rakam için veriyle çalışan bir motor gerekir, tarayıcıda yok. MCP sunucusu açık Power BI Desktop'ın motoruna bağlanır; her görselin alanlarından SUMMARIZECOLUMNS ile en fazla 500 satırlık bir sorgu ve her measure'ın toplamını çalıştırır, temizlikten önce ve sonra karşılaştırır. Yalnız EVALUATE gönderilir, model değişmez; görsel ve sayfa filtreleri uygulanmaz.",
+      "anahtar": [
+        "rakam",
+        "Desktop",
+        "SUMMARIZECOLUMNS",
+        "500",
+        "EVALUATE",
+        "önce|sonra"
+      ],
+      "ipuclari": [
+        "mcp/desktop.mjs",
+        "Bölüm 9: Sayısal doğrulama",
+        "Yapısal: kırık mı? Sayısal: aynı mı?"
+      ],
+      "kaynak": [
+        {
+          "dosya": "mcp/desktop.mjs",
+          "alinti": "Yalnızca EVALUATE sorguları gönderilir; model değişmez."
+        },
+        {
+          "dosya": "docs/PROJE_REHBERI.md",
+          "alinti": "`SUMMARIZECOLUMNS` ile sütunlar ve measure'lar, en fazla 500 satır"
+        }
+      ]
+    },
+    {
+      "id": "ms-26",
+      "unite": "u6",
+      "tur": "mulakatci",
+      "soru": "Silinenler hiçbir görsele ulaşmıyorsa rakam zaten değişmez. Sayısal doğrulama gereksiz değil mi?",
+      "cevap": "Beklenen, değişmemesi. Bu adım bunu varsaymak yerine kanıtlar. Yüklenmemiş bir rapor ya da gözden kaçan bir yapı varsa burada yakalanır. Dürüst sınır: yalnız Windows'ta, Desktop açıkken çalışır ve gerçek bir Desktop'la henüz uçtan uca denenmedi.",
+      "anahtar": [
+        "varsay|kanıt",
+        "gözden kaçan|yüklenmemiş",
+        "Windows|Desktop"
+      ],
+      "ipuclari": [
+        "docs/PROJE_REHBERI.md",
+        "Bölüm 9'un son sorusu",
+        "Beklenen ile kanıtlanan"
+      ],
+      "kaynak": [
+        {
+          "dosya": "docs/PROJE_REHBERI.md",
+          "alinti": "Bu adım bunu varsaymak yerine kanıtlar."
+        }
+      ]
+    },
+    {
+      "id": "ms-27",
+      "unite": "u7",
+      "tur": "yaz",
+      "soru": "Measure Sieve'in MCP sunucusu neden yerelde (stdio) çalışıyor, diğer projeler gibi VPS'te değil?",
+      "cevap": "Power BI dosyaları şirket verisi taşıyabilir. Sunucu kullanıcının bilgisayarında çalışır, ağa çıkmaz; bu yüzden VPS gerekmez. Ayrıca sayısal doğrulama için kullanıcının bilgisayarındaki Power BI Desktop'a bağlanması gerekir.",
+      "anahtar": [
+        "şirket verisi",
+        "bilgisayar|yerel",
+        "ağa çıkmaz",
+        "Desktop"
+      ],
+      "ipuclari": [
+        "mcp/server.mjs",
+        "Bölüm 10: MCP sunucusu",
+        "Dosyalar nerede duruyor?"
+      ],
+      "kaynak": [
+        {
+          "dosya": "mcp/server.mjs",
+          "alinti": "Measure Sieve MCP sunucusu (stdio, salt okunur)"
+        },
+        {
+          "dosya": "docs/PROJE_REHBERI.md",
+          "alinti": "Sunucu kullanıcının bilgisayarında çalışır, ağa çıkmaz. VPS gerekmez."
+        }
+      ]
+    },
+    {
+      "id": "ms-28",
+      "unite": "u7",
+      "tur": "senaryo",
+      "soru": "Claude, MCP üzerinden C:\\Users\\Ali\\Masaüstü\\rapor.pbit dosyasının üzerine temizlenmiş hâli yazmak istiyor. Klasör başlatırken izin verilenler arasında. Ne olur?",
+      "cevap": "Yazmaz. Tek yazan araç (temiz_kopya_olustur) yeni bir kopya oluşturur, var olan dosyanın üzerine yazmaz. Yapay zekânın asıl dosyayı değiştirmesi istenmiyor. Ayrıca yalnızca başlatırken verilen klasörlerin altı okunup yazılabilir; mcp.test.mjs hem izinli klasör dışını hem üzerine yazmayı reddettiğini doğrular.",
+      "anahtar": [
+        "yeni kopya|kopya",
+        "üzerine yazmaz|üzerine yazma",
+        "izinli klasör|klasör"
+      ],
+      "ipuclari": [
+        "mcp/server.mjs",
+        "Bölüm 10: \"Neden yazma sınırlı?\"",
+        "Tek yazan araç"
+      ],
+      "kaynak": [
+        {
+          "dosya": "docs/PROJE_REHBERI.md",
+          "alinti": "Tek yazan araç yeni bir kopya oluşturur, var olan dosyanın üzerine yazmaz."
+        }
+      ]
+    },
+    {
+      "id": "ms-29",
+      "unite": "u7",
+      "tur": "mulakatci",
+      "soru": "Dosyadaki measure adına biri <script> yazmış olabilir. Güvenliği nasıl sağladın?",
+      "cevap": "Dosyadan gelen her ad ve formül ekrana basılmadan kaçışlanıyor. İndirilen devir belgesi HTML'inde betik yok ve CSP her şeyi yasaklıyor (default-src 'none'). Adlarına <script> ve onerror konmuş bir dosyayla denedim; ne sayfada ne indirilen HTML'de ne Markdown'da bir şey çalıştı. Sayfa güvenlik başlıkları başka sitelere bağlantıyı da engelliyor.",
+      "anahtar": [
+        "kaçış",
+        "CSP|default-src",
+        "onerror|<script>",
+        "denedim|test"
+      ],
+      "ipuclari": [
+        "web/js/docgen.js",
+        "Bölüm 14: Mülakat soruları",
+        "Üç katman: kaçış, CSP, deneme"
+      ],
+      "kaynak": [
+        {
+          "dosya": "web/js/docgen.js",
+          "alinti": "default-src 'none'"
+        },
+        {
+          "dosya": "docs/PROJE_REHBERI.md",
+          "alinti": "Adlarına `<script>` ve `onerror` konmuş bir dosyayla denedim"
+        }
+      ]
+    },
+    {
+      "id": "ms-30",
+      "unite": "u7",
+      "tur": "bosluk",
+      "soru": "MCP sunucusu Claude'a ___ araç açar; bunlardan yalnız biri dosya yazar.",
+      "secenekler": [
+        "9",
+        "5",
+        "12",
+        "3"
+      ],
+      "cevap": "9",
+      "anahtar": [
+        "9|dokuz"
+      ],
+      "ipuclari": [
+        "mcp/server.mjs",
+        "Bölüm 10, ilk paragraf",
+        "modeli_tara, oge_detayi, soyagaci…"
+      ],
+      "kaynak": [
+        {
+          "dosya": "docs/PROJE_REHBERI.md",
+          "alinti": "aynı çekirdeği Claude'a dokuz araçla açar"
+        }
+      ]
+    },
+    {
+      "id": "ms-31",
+      "unite": "u8",
+      "tur": "mulakatci",
+      "soru": "Belgeleme ayrı bir ürün olabilirdi. Neden Measure Sieve'in içinde bir mod?",
+      "cevap": "İki iş sahada aynı dosyada art arda yapılıyor ve kodun yaklaşık %70'i (okuyucular, bağımlılık grafiği, rapor kullanımı) ortak. Ayrı ürün kopya kod ve iki bakım demekti; portföyde de proje sayısını şişirmiş gibi okunurdu. Tek derin araç iki ince araçtan güçlü durur.",
+      "anahtar": [
+        "aynı dosya",
+        "%70|ortak",
+        "kopya kod|iki bakım",
+        "derin"
+      ],
+      "ipuclari": [
+        "docs/PROJE_REHBERI.md",
+        "Bölüm 14: Kararlar ve nedenleri",
+        "Kodun ne kadarı ortak?"
+      ],
+      "kaynak": [
+        {
+          "dosya": "docs/PROJE_REHBERI.md",
+          "alinti": "kodun yaklaşık %70'i"
+        }
+      ]
+    },
+    {
+      "id": "ms-32",
+      "unite": "u8",
+      "tur": "mulakatci",
+      "soru": "Bir tablonun verisinin nereden geldiğini M kodundan nasıl buluyorsun? Kodu çalıştırıyor musun?",
+      "cevap": "Çalıştırmıyorum, metin olarak okuyorum; dosya içindeki kod hiçbir zaman yürütülmez. Önce yorumları atıp metinleri maskeliyorum, sonra 25 bilinen bağlayıcı kalıbını (Excel, CSV, SQL, SharePoint, web…) arıyorum ve argümanları parantez derinliğine göre ayırıyorum. Argüman parametreyse değerini parametre sorgusundan alıyorum. Tanımadığım bağlayıcıyı tahmin etmiyorum, adıyla bildiriyorum.",
+      "anahtar": [
+        "çalıştırmıyor|yürütülmez",
+        "metin",
+        "maskel",
+        "bağlayıcı",
+        "parametre",
+        "tahmin etmiyor"
+      ],
+      "ipuclari": [
+        "web/js/lineage.js → sourcesOfM",
+        "Bölüm 14: Kod turu ve Mülakat soruları",
+        "Güvenlik: dosyadaki kod"
+      ],
+      "kaynak": [
+        {
+          "dosya": "web/js/lineage.js",
+          "alinti": "function sourcesOfM"
+        },
+        {
+          "dosya": "docs/PROJE_REHBERI.md",
+          "alinti": "Hayır, çalıştırmıyorum; metin olarak okuyorum."
+        }
+      ]
+    },
+    {
+      "id": "ms-33",
+      "unite": "u8",
+      "tur": "senaryo",
+      "soru": "Örnek raporda 'Mağaza' tablosunun sorgusunda Csv.Document(Dosya) geçiyor ama araç kaynağı CSV değil SharePoint gösteriyor. Hata mı?",
+      "cevap": "Hata değil. Dosya, aynı sorgunun önceki adımı ve SharePoint'ten gelen dosyayı tutuyor. Önceki adımı okuyan bağlayıcı yeni bir kaynak sayılmaz. Bu kural örnek raporda yakalanan gerçek bir hatadan çıktı.",
+      "anahtar": [
+        "önceki adım",
+        "SharePoint",
+        "yeni kaynak sayılmaz|kaynak sayılmaz"
+      ],
+      "ipuclari": [
+        "web/js/lineage.js",
+        "Bölüm 14: Kendini test et, soru 1",
+        "Dosya değişkeni nereden geliyor?"
+      ],
+      "kaynak": [
+        {
+          "dosya": "docs/PROJE_REHBERI.md",
+          "alinti": "Önceki adımı okuyan bağlayıcı yeni kaynak sayılmaz."
+        }
+      ]
+    },
+    {
+      "id": "ms-34",
+      "unite": "u8",
+      "tur": "bozarak",
+      "soru": "explain.js'te tanınmayan bir DAX parçası görülünce NOPE atıp açıklamayı boş bırakmak yerine 'bilinmeyen işlem' yazıp devam etseydik ne olurdu?",
+      "cevap": "Kapsama artardı ama yarım ya da yanlış cümleler çıkardı; devir belgesini okuyan kişi yanlış açıklamaya güvenirdi. Tasarım gereği emin olunmayan formül açıklanmaz: gerçek 733 measure'da %77 kapsama, 46 örneklemde sıfır yanlış. VAR/RETURN, RANKX, TREATAS gibi formüller bilerek açıklanmaz.",
+      "anahtar": [
+        "yanlış",
+        "güven",
+        "emin olmadığı|emin olunmayan",
+        "%77|kapsama"
+      ],
+      "ipuclari": [
+        "web/js/explain.js",
+        "Bölüm 14: Kod turu, explain.js maddesi",
+        "Kapsama mı doğruluk mu?"
+      ],
+      "kaynak": [
+        {
+          "dosya": "web/js/explain.js",
+          "alinti": "NOPE"
+        },
+        {
+          "dosya": "docs/PROJE_REHBERI.md",
+          "alinti": "Herhangi bir düğüm tanınmazsa `NOPE` atılır ve **hiç açıklama üretilmez**."
+        }
+      ]
+    },
+    {
+      "id": "ms-35",
+      "unite": "u8",
+      "tur": "bosluk",
+      "soru": "Otomatik açıklama gerçek dosyalardaki 733 measure'ın %___'ini açıkladı; 46 örneklemde yanlış bulunmadı.",
+      "secenekler": [
+        "77",
+        "93",
+        "62",
+        "100"
+      ],
+      "cevap": "77",
+      "anahtar": [
+        "77"
+      ],
+      "ipuclari": [
+        "docs/PROJE_REHBERI.md",
+        "Bölüm 14: Testler (örneklem)",
+        "Dörtte üçten biraz fazla"
+      ],
+      "kaynak": [
+        {
+          "dosya": "docs/PROJE_REHBERI.md",
+          "alinti": "%77 açıklamalı; 46 örneklemde yanlış yok"
+        }
+      ]
+    },
+    {
+      "id": "ms-36",
+      "unite": "u8",
+      "tur": "yaz",
+      "soru": "İlişki diyagramını hangi kurala göre yerleştiriyorsun? Neden kütüphane kullanmadın?",
+      "cevap": "İlişkilerde 'çok' tarafında olan tablolar olgu sayılır ve ortaya konur; boyutlar olgulardan uzaklığa (BFS) göre sağa ve sola dağıtılır, kar tanesi boyutları bir sütun dışarıda. Filtre yönü ok, pasif ilişki kesik çizgi, riskli ilişki turuncu. Kütüphane yok çünkü sitenin 'dış bağımlılık yok' ilkesi ve CSP buna izin vermiyor; 40 tabloya kadar basit yerleşim yetiyor, fazlasında liste gösteriliyor.",
+      "anahtar": [
+        "çok tarafı|olgu",
+        "BFS|uzaklık",
+        "CSP|dış bağımlılık",
+        "40"
+      ],
+      "ipuclari": [
+        "web/js/diagram.js",
+        "Bölüm 14: Kod turu, diagram.js maddesi",
+        "Olgular ortada"
+      ],
+      "kaynak": [
+        {
+          "dosya": "docs/PROJE_REHBERI.md",
+          "alinti": "Olgu tablosu = ilişkilerde \"çok\" tarafında olan."
+        }
+      ]
+    },
+    {
+      "id": "ms-37",
+      "unite": "u8",
+      "tur": "senaryo",
+      "soru": "Windows testinde başlıksız iki kart görsel tek görsel gibi birleşti. Neden oldu, testler neden yakalamadı, doğrusu ne?",
+      "cevap": "visualKey görseli 'rapor + sayfa + tür + başlık' ile tanıyordu; başlıksız iki kart aynı anahtarı aldı. Test verisinde her görselin başlığı olduğu için hiçbir test yakalamadı. Doğrusu, rapordaki benzersiz adı (visual.json içindeki name, eski biçimde config.name) kullanmak. Ders: gerçek dosya, sentetik test verisinin bulamadığını bulur.",
+      "anahtar": [
+        "başlık",
+        "aynı anahtar",
+        "test verisi",
+        "benzersiz ad|name"
+      ],
+      "ipuclari": [
+        "web/js/lineage.js → visualKey",
+        "Bölüm 14: Windows testinden ders (1.2.1)",
+        "Anahtarın parçalarından biri boş"
+      ],
+      "kaynak": [
+        {
+          "dosya": "web/js/lineage.js",
+          "alinti": "export const visualKey"
+        },
+        {
+          "dosya": "docs/PROJE_REHBERI.md",
+          "alinti": "**Anahtar seçimi gizli bir hataydı.**"
+        }
+      ]
+    },
+    {
+      "id": "ms-38",
+      "unite": "u9",
+      "tur": "yaz",
+      "soru": "Measure Sieve ile Sorgu Haritası'nın ortak Power BI okuyucusu var. Tek kaynak hangisi, kopya nasıl eşitleniyor, karşılaştırma ne buldu?",
+      "cevap": "Tek kaynak Measure Sieve (web/js/pbix.js, xpress9.js, core.js); değişiklik burada yapılır. Sorgu Haritası deposunda tools/ortak-esitle.mjs kopyayı alır ve KAYNAK.json'a commit ile SHA-256 yazar; kopya elle değişirse test kırmızı olur, Measure Sieve main'inden ayrışırsa CI uyarır. Karşılaştırma iki yönlü test oldu: Sorgu Haritası alt klasördeki PBIR sayfalarını okumuyordu, Measure Sieve de sayfa adlarını '?' gösteriyordu ve MCP'de klasördeki .pbit/.pbix'i atlıyordu.",
+      "anahtar": [
+        "Measure Sieve|tek kaynak",
+        "ortak-esitle|eşitle",
+        "SHA-256",
+        "iki yönlü|karşılaştır"
+      ],
+      "ipuclari": [
+        "docs/PROJE_REHBERI.md",
+        "Bölüm 15: Sorgu Haritası ile ortak yapı",
+        "KAYNAK.json"
+      ],
+      "kaynak": [
+        {
+          "dosya": "docs/PROJE_REHBERI.md",
+          "alinti": "Power BI okuyucu ve \"kullanılmıyor\" kararı ortak oldu ve **kaynağı burası**"
+        }
+      ]
+    }
+  ]
+}
