@@ -268,3 +268,9 @@ ul.plain code { font: 13px var(--f-mono); background: var(--code); padding: 1px 
   .pill { grid-column: 2; justify-self: start }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; scroll-behavior: auto !important } }
+
+/* Açılışta örnek model arka planda incelenir; sonuç kutusu dolana kadar yeri ayrılır ki
+   altındaki liste aşağı kaymasın (CLS). Değerler örnek modelin sonuç yüksekliğidir; ilk çizimden sonra kalkar. */
+html:not(.hazir) .verdict { min-height: 326px }
+@media (max-width: 880px) { html:not(.hazir) .verdict { min-height: 318px } }
+@media (max-width: 600px) { html:not(.hazir) .verdict { min-height: 457px } }
