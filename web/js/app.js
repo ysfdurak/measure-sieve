@@ -502,6 +502,7 @@ async function loadSample() {
   state.sample = true; state.loadNotes = [];
   state.extractions = [await extractGroup({ label: sampleName(lang), kind: 'zip', entries: sampleEntries(lang) })];
   setProjects(state.extractions); render();
+  document.documentElement.classList.add('hazir');
 }
 applyStatic();
 loadSample();
