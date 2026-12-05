@@ -19,3 +19,5 @@ jobs:
         env: { MEASURE_SIEVE_PWSH: pwsh }
       - name: Tek dosyalık sürüm derlenir
         run: node tools/build-artifact.mjs
+      - name: Öğrenme soru bankası kaynakları yerinde
+        run: node tools/ogrenme-kontrol.mjs
