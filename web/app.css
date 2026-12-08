@@ -274,3 +274,7 @@ ul.plain code { font: 13px var(--f-mono); background: var(--code); padding: 1px 
 html:not(.hazir) .verdict { min-height: 326px }
 @media (max-width: 880px) { html:not(.hazir) .verdict { min-height: 318px } }
 @media (max-width: 600px) { html:not(.hazir) .verdict { min-height: 457px } }
+
+/* Ortak arayüz: başlık bağlantıları telefonda rahat dokunulsun (ysfdurak.com docs/ORTAK_ARAYUZ.md; ajan telefon personası 32 px altını bulgu sayar) */
+.bar a, .bar button { display: inline-flex; align-items: center; min-height: 32px }
+@media (pointer: coarse) { .bar a, .bar button { min-height: 44px } }
