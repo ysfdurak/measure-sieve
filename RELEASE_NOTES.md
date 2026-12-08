@@ -1,5 +1,10 @@
 # Sürüm notları
 
+## 1.3.2 · 8 Aralık 2026 (ortak sözlük)
+
+- **"Ölçü".** Türkçe arayüzde "measure" yerine Power BI'ın Türkçe arayüzündeki terim "ölçü" kullanılıyor. Aynı okuyucuyu kullanan Sorgu Haritası ve Kesit Power BI zaten "ölçü" diyordu; iki araç arasında geçen kullanıcı aynı şeye iki ad görüyordu. Arama motoru açıklamasında "ölçü (measure)" birlikte geçer. İngilizce arayüz değişmedi; ürün adı Measure Sieve olarak kalır.
+- **"Kaynak kod".** Depo bağlantısı bütün portföyde aynı adla görünür (ysfdurak.com `docs/ORTAK_ARAYUZ.md`).
+
 ## 1.3.1 · 2 Aralık 2026 (Sorgu Haritası ile ortak yapı)
 
 Measure Sieve'in Power BI okuyucusu ve "kullanılmıyor" kararı artık Sorgu Haritası'nda da kullanılıyor. Tek kaynak burası; Sorgu Haritası kopyayı `tools/ortak-esitle.mjs` ile alıyor ve kopya elle değişirse testi kırmızı yanıyor. İki aracı aynı dosyalarda karşılaştırırken bulunanlar:

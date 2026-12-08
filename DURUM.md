@@ -5,8 +5,8 @@ Her sürümde ya da doğrulamada güncellenir; `tools/durum-kontrol.mjs` CI'da t
 
 | Alan | Değer |
 |---|---|
-| **Sürüm** | 1.3.1 |
-| **Son doğrulama** | 2026-12-02 · Sorgu Haritası ile aynı gerçek dosyalarda (PBIP, PBIR, .pbit, 7 Microsoft .pbix) karşılaştırma: ölçü listeleri birebir aynı; alt klasördeki PBIR sayfa adı ve MCP klasöründeki .pbit/.pbix düzeltildi; CI yeşil |
+| **Sürüm** | 1.3.2 |
+| **Son doğrulama** | 2026-12-08 · Türkçe arayüzde 'measure' yerine Power BI'ın Türkçe terimi 'ölçü' (Sorgu Haritası ve Kesit Power BI ile aynı sözlük); 'Kaynak kod' ortak adı; 43 test geçti, tarayıcıda Türkçe ekran okundu · önceki: 2026-12-02 · Sorgu Haritası ile aynı gerçek dosyalarda (PBIP, PBIR, .pbit, 7 Microsoft .pbix) karşılaştırma: ölçü listeleri birebir aynı; alt klasördeki PBIR sayfa adı ve MCP klasöründeki .pbit/.pbix düzeltildi; CI yeşil |
 | **Test** | `npm test` (bağımlılık zinciri ve güvenliği) |
 | **Demo** | https://measure-sieve.ysfdurak.com/ |
 | **Yayın** | Cloudflare Workers (statik varlık, `cf-derleme.yml`) |
