@@ -152,3 +152,13 @@ Released under [PolyForm Shield 1.0.0](LICENSE.md). The source is available, but
 **Running it inside your organisation:** the browser version needs no server; publish the `web/` folder on any internal web server (IIS, nginx, Apache). Power BI files stay in the user's browser. The MCP server runs on each user's own computer and makes no network calls.
 
 If your organisation uses it, I would be glad to hear from you: I can help with setup and discuss your needs. Contact: contact@ysfdurak.com
+
+## Kurumda kurulum
+
+Tarayıcıda çalışır; kurum ağındaki herhangi bir web sunucusuna (IIS, nginx) kopyalanması yeter, sunucu programı ya da
+veritabanı gerekmez. Kurum paketinde kullanım ölçümü yoktur. Adımlar ve BT için "veri nerede, dışarıya ne gider"
+tablosu: [KURULUM.md](KURULUM.md) · paketler: [Sürümler](https://github.com/ysfdurak/measure-sieve/releases).
+Kurumunuzda kullanıyorsanız haber verirseniz sevinirim: iletisim@ysfdurak.com
+
+**Organisation install:** runs in the browser; copy the release package to any internal web server. See
+[KURULUM.md](KURULUM.md) (English summary at the end).
