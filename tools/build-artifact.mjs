@@ -27,7 +27,8 @@ function wrap(file, src) {
 const html = await web('index.html');
 const body = /<body>([\s\S]*)<\/body>/.exec(html)[1]
   .replace(/<!--ZIP-->[\s\S]*?<!--\/ZIP-->/, '<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>')
-  .replace(/<script type="module" src="js\/app\.js"><\/script>/, () => '');
+  .replace(/<script type="module" src="js\/app\.js"><\/script>/, () => '')
+  .replace(/<script src="geri-bildirim\.js"[^>]*><\/script>\n?/, '');   // artifact sürümünde ayrı dosya yok
 const js = [];
 for (const f of ORDER) js.push(`// ---- ${f}\n` + wrap(f, await web('js/' + f)));
 // Yazı tipleri depodaki dosyalardan, data: adresi olarak gömülür (dış istek yok)
