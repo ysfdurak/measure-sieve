@@ -114,3 +114,25 @@ test('Windows bulguları: başlıksız iki kart ayrı görsel, grup ve metin kut
   assert.match(sourceLabel(t, L.sources[0]).loc, /^\. \(bu bilgisayardaki yerel sunucu\)$/);
   assert.equal(sourceLabel(t, { type: 'sql', location: 'srv01' }).loc, 'srv01', 'gerçek sunucu adı olduğu gibi');
 });
+
+test('Aynı kelime her ekranda aynı sayı: "görsel" Temizle, Belgele ve Sayfalar\'da tutarlı (hata defteri: "Aynı kelime iki ekranda farklı sayılıyordu")', async () => {
+  const { docHead, pagesHtml } = await import('../web/js/docview.js');
+  const { makeT } = await import('../web/js/i18n.js');
+  const t = makeT('tr');
+  const bim = { model: { tables: [{ name: 'Satış', columns: [{ name: 'Tutar' }], measures: [{ name: 'Ciro', expression: 'SUM(Satış[Tutar])' }],
+    partitions: [{ name: 'Satış', source: { type: 'm', expression: 'let K = #table({"A"},{{1}}) in K' } }] }] } };
+  const kart = (n, m) => ({ config: JSON.stringify({ name: n, singleVisual: { visualType: 'card', prototypeQuery: { From: [{ Name: 's', Entity: 'Satış' }], Select: [{ Measure: { Expression: { SourceRef: { Source: 's' } }, Property: m }, Name: 'Satış.' + m }] } } }) });
+  const sus = (n, tur) => ({ config: JSON.stringify({ name: n, singleVisual: { visualType: tur } }) });
+  const layout = { sections: [
+    { name: 'a', displayName: 'Özet', visualContainers: [kart('k1', 'Ciro'), sus('m1', 'textbox'), sus('r1', 'image')] },
+    { name: 'b', displayName: 'Detay', visualContainers: [kart('k2', 'Ciro'), sus('s1', 'shape')] }] };
+  const g = await extractGroup({ label: 't', kind: 'folder', entries: [entry('M.SemanticModel/model.bim', bim), entry('M.Report/report.json', layout), entry('M.Report/definition.pbir', { datasetReference: { byPath: { path: '../M.SemanticModel' } } })] });
+  const res = analyze(buildProjects([g]).projects[0]), L = buildLineage(res);
+  const temizle = res.reports.reduce((a, r) => a + r.visuals, 0);                       // Temizle üst satırı (app.js → scope.files)
+  const belgele = docHead(t, res, L, 1, 1).match(/raporda (\d+) görsel(?: \(\+(\d+) metin kutusu)?/);
+  const sayfalar = Number(pagesHtml(t, res, L).match(/(\d+) görsel\./)[1]);
+  assert.ok(belgele, 'Belgele başlığı görsel sayısını söyler');
+  assert.equal(Number(belgele[1]), sayfalar, '"görsel" Belgele ile Sayfalar\'da aynı tanım: modelden veri kullanan');
+  assert.equal(Number(belgele[1]) + Number(belgele[2] || 0), temizle, 'Temizle\'nin toplamı ile fark adlandırılarak eşleşir');
+  assert.equal(Number(belgele[2]), 3, 'metin kutusu, resim ve şekil ayrı adla söylenir');
+});
