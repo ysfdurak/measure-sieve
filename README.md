@@ -5,7 +5,7 @@
 [![Live demo](https://img.shields.io/badge/live%20demo-try%20it-0f766e)](https://measure-sieve.ysfdurak.com/?lang=en)
 [![MCP server](https://img.shields.io/badge/MCP-server-6b46c1)](docs/MCP.md)
 [![Tests](https://github.com/ysfdurak/measure-sieve/actions/workflows/test.yml/badge.svg)](https://github.com/ysfdurak/measure-sieve/actions/workflows/test.yml)
-[![License](https://img.shields.io/badge/license-PolyForm%20Shield%201.0.0-555)](LICENSE.md)
+[![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
 
 ![Measure Sieve: unused measures with reasons, a safe removal order and a verified cleaned copy](docs/media/demo.gif)
 
@@ -133,11 +133,12 @@ Ayrıntılı anlatım: [docs/PROJE_REHBERI.md](docs/PROJE_REHBERI.md) · Desktop
 
 ## Lisans
 
-Bu proje [PolyForm Shield 1.0.0](LICENSE.md) lisansıyla yayınlanır. Kaynak kodu açıktır, ancak resmi anlamda bir "açık kaynak" lisansı değildir.
+Bu proje [Apache License 2.0](LICENSE) ile yayınlanır: açık kaynaktır.
 
-- **Serbest:** Kişiler, okullar ve şirketler kendi işlerinde ücretsiz kullanabilir, değiştirebilir ve kendi bilgisayarlarına ya da sunucularına kurabilir. İzin almak gerekmez.
-- **Yazılı izin gerekir:** Yazılımı satmak, adını değiştirip ürün gibi sunmak ya da bununla (ücretsiz olsa bile) rakip bir ürün veya hizmet sunmak.
+- **Serbest:** Kişiler, okullar ve şirketler ücretsiz kullanabilir, değiştirebilir, dağıtabilir ve kendi ürünlerinde kullanabilir. İzin almak gerekmez.
+- **Şartlar:** Dağıtılan kopyalarda lisans metni ve [NOTICE](NOTICE) dosyası korunur; değiştirilen dosyalarda değişiklik belirtilir. Lisans "Measure Sieve" adını ve logosunu kullanma hakkı vermez.
 - **Garanti yok:** Yazılım olduğu gibi sunulur. Bağlayıcı olan İngilizce lisans metnidir.
+- 1.3.2 ve önceki sürümler PolyForm Shield 1.0.0 ile yayınlanmıştı; o sürümler o lisansla kalır.
 - Üçüncü taraf bileşenler kendi lisanslarına tabidir: JSZip (MIT), Xpress9 çözücüsü (Microsoft, MIT). PBIX okuma mantığı pbixray (MIT) projesinden yararlanılarak yazılmıştır. Bkz. `web/vendor/README.md`.
 
 **Kurum içinde kullanım:** Tarayıcı sürümü sunucu gerektirmez; `web/` klasörünü kurumunuzun iç ağındaki herhangi bir web sunucusunda (IIS, nginx, Apache) yayınlamanız yeterlidir. Power BI dosyaları kullanıcının tarayıcısında kalır. MCP sunucusu her kullanıcının kendi bilgisayarında çalışır ve ağa çıkmaz.
@@ -162,11 +163,12 @@ Measure Sieve looks at a Power BI model in two ways. **Clean up** finds which me
 
 ### Licence
 
-Released under [PolyForm Shield 1.0.0](LICENSE.md). The source is available, but this is not an OSI "open source" licence.
+Released under the [Apache License 2.0](LICENSE): open source.
 
-- **Free:** individuals, schools and companies may use it in their own work, change it and run it on their own computers or servers. No permission needed.
-- **Needs written permission:** selling it, rebranding it as a product, or providing a product or service that competes with it (even free of charge).
-- **No warranty:** provided as is. The English licence text is binding.
+- **Free:** individuals, schools and companies may use it, change it, redistribute it and build it into their own products. No permission needed.
+- **Conditions:** keep the licence text and the [NOTICE](NOTICE) file in copies you distribute and mark files you change. The licence does not grant use of the "Measure Sieve" name or logo.
+- **No warranty:** provided as is.
+- Versions up to and including 1.3.2 were released under PolyForm Shield 1.0.0 and stay under that licence.
 
 **Running it inside your organisation:** the browser version needs no server; publish the `web/` folder on any internal web server (IIS, nginx, Apache). Power BI files stay in the user's browser. The MCP server runs on each user's own computer and makes no network calls.
 
