@@ -145,6 +145,8 @@ Bu proje [Apache License 2.0](LICENSE) ile yayınlanır: açık kaynaktır.
 
 Kurumunuzda kullanıyorsanız haber verirseniz sevinirim: kurulumda yardımcı olabilir, kurumunuza özel ihtiyaçları birlikte değerlendirebiliriz. İletişim: iletisim@ysfdurak.com
 
+Kullanıyorsanız iki dakikalık [kullanım notu](https://github.com/ysfdurak/measure-sieve/issues/new?template=1-kullanim.yml) bırakmanız neyin geliştirileceğini belirliyor.
+
 ---
 
 ## English
@@ -173,6 +175,8 @@ Released under the [Apache License 2.0](LICENSE): open source.
 **Running it inside your organisation:** the browser version needs no server; publish the `web/` folder on any internal web server (IIS, nginx, Apache). Power BI files stay in the user's browser. The MCP server runs on each user's own computer and makes no network calls.
 
 If your organisation uses it, I would be glad to hear from you: I can help with setup and discuss your needs. Contact: contact@ysfdurak.com
+
+Using it? A two-minute [usage note](https://github.com/ysfdurak/measure-sieve/issues/new?template=1-kullanim.yml) decides what gets improved next.
 
 ## Kurumda kurulum
 
