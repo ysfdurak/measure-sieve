@@ -1,5 +1,24 @@
 # Measure Sieve
 
+**Find and safely remove unused measures, columns and tables in Power BI, and document what the model does.** Reads PBIX, PBIT and PBIP in your browser. Your file never leaves your computer.
+
+[![Live demo](https://img.shields.io/badge/live%20demo-try%20it-0f766e)](https://measure-sieve.ysfdurak.com/?lang=en)
+[![MCP server](https://img.shields.io/badge/MCP-server-6b46c1)](docs/MCP.md)
+[![Tests](https://github.com/ysfdurak/measure-sieve/actions/workflows/test.yml/badge.svg)](https://github.com/ysfdurak/measure-sieve/actions/workflows/test.yml)
+[![License](https://img.shields.io/badge/license-PolyForm%20Shield%201.0.0-555)](LICENSE.md)
+
+![Measure Sieve: unused measures with reasons, a safe removal order and a verified cleaned copy](docs/media/demo.gif)
+
+| Where does this number come from? | Cleaned copy, verified |
+|---|---|
+| ![Data lineage](docs/media/lineage.webp) | ![Verification](docs/media/verify.webp) |
+
+**Clean up:** unused measures, columns and tables with the reason and a safe removal order, a cleaned copy (PBIT/PBIP) checked against the original, Tabular Editor script · **Document:** data lineage in both directions, relationship diagram, measure explanations, one-file handover document · **MCP:** ask Claude "which measures are unused?"
+
+**→ [Full description in English](#english)** · Türkçe açıklama aşağıda.
+
+---
+
 Power BI modelini iki açıdan ele alır:
 
 - **Temizle:** Hangi measure, sütun ve tabloların gerçekten kullanıldığını bulur. Kullanılmayanları nedenleriyle ve güvenli silme sırasıyla listeler, istersen bunları çıkarılmış bir kopya üretir ve kopyanın bozulmadığını doğrular.
