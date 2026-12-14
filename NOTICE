@@ -2,7 +2,8 @@ Measure Sieve
 Copyright 2026 Yusuf Durak (https://ysfdurak.com)
 
 Licensed under the Apache License, Version 2.0 (see LICENSE).
-Versions up to and including 1.3.2 were released under PolyForm Shield 1.0.0.
+Code and release packages published before 14 December 2026 were released under PolyForm Shield 1.0.0 and stay under that licence;
+everything published from 14 December 2026 on is Apache-2.0.
 
 Third-party components:
 - JSZip (MIT), the Xpress9 decompressor (Microsoft, MIT) and logic adapted from pbixray (MIT); see web/vendor/README.md.
