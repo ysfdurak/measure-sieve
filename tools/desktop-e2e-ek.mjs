@@ -28,8 +28,8 @@ const { readPath } = await imp('mcp/files.mjs');
 const core = await imp('web/js/core.js');
 const dsk = await imp('mcp/desktop.mjs');
 const req = createRequire(path.join(repo, 'mcp', 'package.json'));
-const { Client } = await import(pathToFileURL(req.resolve('@modelcontextprotocol/sdk/client/index.js')).href);
-const { StdioClientTransport } = await import(pathToFileURL(req.resolve('@modelcontextprotocol/sdk/client/stdio.js')).href);
+const { Client } = await import(pathToFileURL(req.resolve('@modelcontextprotocol/client')).href);
+const { StdioClientTransport } = await import(pathToFileURL(req.resolve('@modelcontextprotocol/client/stdio')).href);
 
 const argv = process.argv.slice(2);
 const arg = (n, d) => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : d; };

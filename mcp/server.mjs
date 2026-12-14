@@ -8,8 +8,8 @@
 import os from 'node:os';
 import path from 'node:path';
 import { promises as fs } from 'node:fs';
-import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
+import { McpServer } from '@modelcontextprotocol/server';
+import { StdioServerTransport } from '@modelcontextprotocol/server/stdio';
 import { z } from 'zod';
 import { analyzePaths, readPath } from './files.mjs';
 import { cleanupPlan, buildCleanFiles, verifyCopy, packCopy } from '../web/js/clean.js';
@@ -74,7 +74,7 @@ const server = new McpServer({ name: 'measure-sieve', version: '1.3.2' }, {
 server.registerTool('modeli_tara', {
   title: 'Modeli tara',
   description: 'Power BI modelini ve raporlarını tarar; kullanılmayan gibi görünen measure, sütun ve tabloları nedenleriyle listeler. Aynı formüllü measure\'ları ve raporda olup modelde olmayan alanları da bildirir.',
-  inputSchema: { yollar: PATHS, model: z.string().optional().describe('Klasörde birden çok model varsa hangisi (ör. Model01)'), dil: LANG, tumu: z.boolean().optional().describe('true: kullanılan öğeleri de listele') },
+  inputSchema: z.object({ yollar: PATHS, model: z.string().optional().describe('Klasörde birden çok model varsa hangisi (ör. Model01)'), dil: LANG, tumu: z.boolean().optional().describe('true: kullanılan öğeleri de listele') }),
   annotations: { readOnlyHint: true, openWorldHint: false }
 }, async ({ yollar, model, dil, tumu }) => {
   const t = makeT(dil || 'tr'), r = await load(yollar), out = errorNotes(t, r);
@@ -104,7 +104,7 @@ server.registerTool('modeli_tara', {
 server.registerTool('oge_detayi', {
   title: 'Öğe detayı',
   description: 'Tek bir measure, sütun ya da tablonun formülünü, raporda nerelerde kullanıldığını, onu kullanan ve onun kullandığı öğeleri gösterir.',
-  inputSchema: { yollar: PATHS, ad: z.string().describe('Öğe adı: "Toplam Satış", "Satış[Tutar]" ya da tablo adı'), model: z.string().optional(), dil: LANG },
+  inputSchema: z.object({ yollar: PATHS, ad: z.string().describe('Öğe adı: "Toplam Satış", "Satış[Tutar]" ya da tablo adı'), model: z.string().optional(), dil: LANG }),
   annotations: { readOnlyHint: true, openWorldHint: false }
 }, async ({ yollar, ad, model, dil }) => {
   const t = makeT(dil || 'tr'), r = await load(yollar), x = pickProject(r, model);
@@ -153,7 +153,7 @@ function findStart(x, L, t, ad) {
 server.registerTool('soyagaci', {
   title: 'Veri soyağacı',
   description: 'Bir measure, sütun, tablo, veri kaynağı ya da görsel için zinciri gösterir: kaynak → Power Query sorgusu → tablo → measure/sütun → rapor görseli. Görsel ve measure için "bu sayı nereden geliyor?", kaynak ve tablo için "bu değişirse ne etkilenir?" sorusunu cevaplar. Kaynaklar M kodundan okunur; kod çalıştırılmaz.',
-  inputSchema: { yollar: PATHS, ad: z.string().describe('Measure ("Toplam Satış"), sütun ("Satış[Tutar]"), tablo adı, kaynak konumunun bir parçası ("satis.xlsx") ya da görsel ("Genel Bakış › Ciro")'), model: z.string().optional(), dil: LANG },
+  inputSchema: z.object({ yollar: PATHS, ad: z.string().describe('Measure ("Toplam Satış"), sütun ("Satış[Tutar]"), tablo adı, kaynak konumunun bir parçası ("satis.xlsx") ya da görsel ("Genel Bakış › Ciro")'), model: z.string().optional(), dil: LANG }),
   annotations: { readOnlyHint: true, openWorldHint: false }
 }, async ({ yollar, ad, model, dil }) => {
   const t = makeT(dil || 'tr'), r = await load(yollar), x = pickProject(r, model);
@@ -181,9 +181,9 @@ server.registerTool('soyagaci', {
 server.registerTool('devir_belgesi', {
   title: 'Devir belgesi',
   description: 'Modeli devralacak kişi için Markdown devir belgesi üretir: veri kaynakları ve parametreler, tablolar ve ilişkiler, dikkat edilecekler (riskli ilişki, kullanılmayan öğeler, aynı formül), measure açıklamaları (modeldeki açıklama ya da formülden kural tabanlı), sayfa sayfa görseller ve güvenlik rolleri. Web sürümündeki "Markdown indir" ile aynı belgeyi verir.',
-  inputSchema: { yollar: PATHS, model: z.string().optional(), dil: LANG,
+  inputSchema: z.object({ yollar: PATHS, model: z.string().optional(), dil: LANG,
     hazirlayan: z.string().max(80).optional().describe('Belgede "Hazırlayan" satırı'), devralan: z.string().max(80).optional().describe('Belgede "Devralan" satırı'),
-    kaydet: z.string().optional().describe('İsteğe bağlı: belgenin yazılacağı .md yolu (izinli klasör içinde, var olan dosyanın üzerine yazılmaz)') },
+    kaydet: z.string().optional().describe('İsteğe bağlı: belgenin yazılacağı .md yolu (izinli klasör içinde, var olan dosyanın üzerine yazılmaz)') }),
   annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false }
 }, async ({ yollar, model, dil, hazirlayan, devralan, kaydet }) => {
   const lang = dil || 'tr', t = makeT(lang), r = await load(yollar), x = pickProject(r, model);
@@ -202,11 +202,11 @@ server.registerTool('devir_belgesi', {
 server.registerTool('silme_plani', {
   title: 'Silme planı',
   description: 'Seçilen öğeler (verilmezse tüm silme adayları) için güvenli silme sırasını, etkilerini, Tabular Editor C# betiğini ve Power Query adımını üretir. Hiçbir şeyi silmez.',
-  inputSchema: {
+  inputSchema: z.object({
     yollar: PATHS, model: z.string().optional(), dil: LANG,
     ogeler: z.array(z.string()).optional().describe('Silinecek öğeler: "Measure adı", "Tablo[Sütun]" ya da "\'Tablo\'". Boşsa adaylar kullanılır.'),
     kapsam: z.array(z.enum(['measure', 'sutun', 'tablo'])).optional().describe('ogeler boşsa hangi türlerin adayları alınsın (varsayılan: measure)')
-  },
+  }),
   annotations: { readOnlyHint: true, openWorldHint: false }
 }, async ({ yollar, model, dil, ogeler, kapsam }) => {
   const t = makeT(dil || 'tr'), r = await load(yollar), x = pickProject(r, model);
@@ -267,12 +267,12 @@ function selectionFrom(x, ogeler, kapsam, notFound) {
 server.registerTool('temiz_kopya_olustur', {
   title: 'Temizlenmiş kopya oluştur',
   description: 'Seçilen (ya da aday) measure\'ları, hesaplanmış sütun ve hesaplanmış tabloları çıkarılmış YENİ bir kopya yazar ve kopyayı yeniden tarayıp aslıyla karşılaştırır (yapısal doğrulama). Aslına dokunmaz, var olan dosyanın üzerine yazmaz. PBIT, PBIP klasörü ve model.bim için çalışır; PBIX için çalışmaz.',
-  inputSchema: {
+  inputSchema: z.object({
     yol: z.string().describe('PBIT dosyası, PBIP klasörü ya da model.bim'), model: z.string().optional(), dil: LANG,
     ogeler: z.array(z.string()).optional().describe('Kaldırılacak öğeler; boşsa adaylar'),
     kapsam: z.array(z.enum(['measure', 'sutun', 'tablo'])).optional().describe('ogeler boşsa hangi adaylar (varsayılan: measure)'),
     hedef: z.string().optional().describe('Kopyanın yolu (varsayılan: aslının yanında .temiz / -temiz)')
-  },
+  }),
   annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false }
 }, async ({ yol, model, dil, ogeler, kapsam, hedef }) => {
   const t = makeT(dil || 'tr'), real = await checkPath(yol);
@@ -326,7 +326,7 @@ const winOnly = 'Bu araç yalnızca Windows\'ta, Power BI Desktop açıkken çal
 server.registerTool('desktop_listele', {
   title: 'Açık Power BI Desktop pencereleri',
   description: 'Bu bilgisayarda açık Power BI Desktop pencerelerinin yerel motor portlarını listeler (sayısal doğrulama için).',
-  inputSchema: {}, annotations: { readOnlyHint: true, openWorldHint: false }
+  inputSchema: z.object({}), annotations: { readOnlyHint: true, openWorldHint: false }
 }, async () => {
   if (process.platform !== 'win32' && !process.env.MEASURE_SIEVE_MOCK) return text(winOnly);
   const ports = await findDesktopPorts();
@@ -337,7 +337,7 @@ server.registerTool('desktop_listele', {
 server.registerTool('degerleri_olc', {
   title: 'Değerleri ölç',
   description: 'Açık Power BI Desktop\'ta rapordaki görsellerin ve kullanılan measure\'ların değerlerini hesaplatıp kaydeder. Temizlikten ÖNCE çalıştır; temizlikten sonra degerleri_karsilastir ile karşılaştır. Yalnızca okur.',
-  inputSchema: { yollar: PATHS.describe('Görsellerin okunacağı rapor dosyası (Desktop\'ta açık olanın PBIX/PBIT/PBIP\'i)'), model: z.string().optional(), port: z.number().int().optional().describe('Boşsa açık Desktop\'lar arasından model tablolarına göre seçilir'), dil: LANG },
+  inputSchema: z.object({ yollar: PATHS.describe('Görsellerin okunacağı rapor dosyası (Desktop\'ta açık olanın PBIX/PBIT/PBIP\'i)'), model: z.string().optional(), port: z.number().int().optional().describe('Boşsa açık Desktop\'lar arasından model tablolarına göre seçilir'), dil: LANG }),
   annotations: { readOnlyHint: true, openWorldHint: false }
 }, async ({ yollar, model, port, dil }) => {
   if (process.platform !== 'win32' && !process.env.MEASURE_SIEVE_MOCK) return text(winOnly);
@@ -359,7 +359,7 @@ server.registerTool('degerleri_olc', {
 server.registerTool('degerleri_karsilastir', {
   title: 'Değerleri karşılaştır',
   description: 'degerleri_olc ile alınan ölçümdeki aynı sorguları açık Power BI Desktop\'ta yeniden çalıştırır ve sonuçları satır satır karşılaştırır. Yalnızca okur.',
-  inputSchema: { olcum: z.string().describe('degerleri_olc\'un verdiği kimlik (olcum-1) ya da dosya yolu'), port: z.number().int().optional().describe('Temizlenmiş dosyanın açık olduğu Desktop portu; boşsa ölçümdeki port') },
+  inputSchema: z.object({ olcum: z.string().describe('degerleri_olc\'un verdiği kimlik (olcum-1) ya da dosya yolu'), port: z.number().int().optional().describe('Temizlenmiş dosyanın açık olduğu Desktop portu; boşsa ölçümdeki port') }),
   annotations: { readOnlyHint: true, openWorldHint: false }
 }, async ({ olcum, port }) => {
   if (process.platform !== 'win32' && !process.env.MEASURE_SIEVE_MOCK) return text(winOnly);
