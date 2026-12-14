@@ -10,8 +10,8 @@ import { sampleEntries } from '../web/js/sample.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const req = createRequire(path.join(here, '../mcp/package.json'));
-const { Client } = await import(pathToFileURL(req.resolve('@modelcontextprotocol/sdk/client/index.js')).href);
-const { StdioClientTransport } = await import(pathToFileURL(req.resolve('@modelcontextprotocol/sdk/client/stdio.js')).href);
+const { Client } = await import(pathToFileURL(req.resolve('@modelcontextprotocol/client')).href);
+const { StdioClientTransport } = await import(pathToFileURL(req.resolve('@modelcontextprotocol/client/stdio')).href);
 const JSZip = (await import(pathToFileURL(req.resolve('jszip')).href)).default;
 
 test('MCP: araçlar listelenir ve örnek PBIT taranır', async () => {
