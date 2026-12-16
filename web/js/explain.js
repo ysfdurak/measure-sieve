@@ -3,6 +3,8 @@
 // karşılık geliyorsa okunur bir cümleye çevrilir. TEK BİR parça bile tanınmazsa açıklama ÜRETİLMEZ (null):
 // yanlış açıklama, açıklamasızlıktan daha zararlıdır.
 
+import { redactedView } from './redact.js';
+
 /* ---------------------------------------------------------------- Ayrıştırıcı */
 
 function lex(src) {
@@ -279,6 +281,7 @@ export function explainDax(expr, lang = 'tr', measureNames = new Set()) {
 
 /** Sonuçtaki her measure için açıklama: modeldeki açıklama (yazarın) önce gelir. */
 export function explainAll(res, lang = 'tr') {
+  res = redactedView(res); // açıklama formüldeki metni de anabilir
   const names = new Set(res.nodes.filter(n => n.kind === 'measure').map(n => n.name.toLowerCase()));
   const out = new Map();
   res.nodes.filter(n => n.kind === 'measure' && n.expr != null).forEach(n => {

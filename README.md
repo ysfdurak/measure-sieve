@@ -48,7 +48,7 @@ Power BI modelini iki açıdan ele alır:
 | Sayfalar | Sayfa sayfa görseller ve kullandıkları alanlar |
 | Devir belgesi | Kaynaklar, ilişkiler, ölçüler, sayfalar, bütün sütunlar ve hesaplama formülleri. Markdown ya da yazdırılabilir HTML (tarayıcıdan PDF). Betik içermez, açıldığında hiçbir yere bağlanmaz |
 
-Kaynaklar M kodundan metin olarak okunur; M kodu hiçbir zaman çalıştırılmaz. Parola ve anahtara benzeyen değerler ekranda, belgede ve MCP çıktısında *** ile gizlenir. Doğrudan açmak için: https://measure-sieve.ysfdurak.com/#belgele
+Kaynaklar M kodundan metin olarak okunur; M kodu hiçbir zaman çalıştırılmaz. Parola ve anahtara benzeyen değerler (parametre, adres, webhook, bağlantı dizesi, M kodu, DAX formülü, rol filtresi, açıklama) ekranda, belgede, Excel kopyasında ve MCP çıktısında *** ile gizlenir. Bu, ada ve biçime bakan bir tahmindir, her gizli değeri yakalamayabilir; belgeyi paylaşmadan önce gözden geçir. Tabular Editor betiği ve temizlenmiş kopya çalışır kalmak zorunda olduğu için maskelenmez. Doğrudan açmak için: https://measure-sieve.ysfdurak.com/#belgele
 
 ## Sonuç durumları
 

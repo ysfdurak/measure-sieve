@@ -6,6 +6,7 @@
 import { relationshipLayout, relationshipSvg, tableCounts, DIAGRAM_CSS } from './diagram.js';
 import { docHead, sourceLabel, visualLabel, queryWhy, queryLabel, relRows, relWarnLines, reportMeasureText, measureMoreLines, visualFields, pagesByReport, tableModes, usageLine, brokenLines } from './docview.js';
 import { noteText } from './i18n.js';
+import { redactedView } from './redact.js';
 
 const escH = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 /** Markdown metni: biçim karakterleri ve HTML kaçışlanır; tek satıra indirilir. */
@@ -14,6 +15,7 @@ const fence = code => { const n = Math.max(3, ...[...String(code).matchAll(/`+/g
 
 /** Belgenin içeriği: hem Markdown hem HTML aynı yapıdan üretilir (ikisi tutarlı kalsın). */
 export function handoverModel(t, R, L, EX, meta) {
+  R = redactedView(R);
   const tables = R.tables.filter(x => !x.system);
   const measures = R.nodes.filter(n => n.kind === 'measure' && n.origin === 'model');
   const tablesFed = s => [...new Set(s.queries.map(i => L.queries[i]).flatMap(q => (q.table ? [q.table] : L.queries.filter(x => x.table && x.refs.includes(q.name)).map(x => x.table))))];

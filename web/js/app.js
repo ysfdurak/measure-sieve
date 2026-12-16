@@ -1,13 +1,14 @@
 // Measure Sieve · tarayıcı arayüzü
 // Dosyaları okur, çekirdeğe (core.js) verir ve sonucu çizer. Hesap yapmaz; tüm kararlar çekirdekte.
-import { extractGroup, buildProjects, analyze, removalPlan, teScript, sniff, STATUS_ORDER, CANDIDATE, norm, nodeLabel, tokenizeDax, readZipEntry, entryLimit, LIMITS, foldName, tsvCell, newestProject, flatPartsLost } from './core.js';
+import { extractGroup, buildProjects, analyze, removalPlan, teScript, sniff, STATUS_ORDER, CANDIDATE, norm, nodeLabel, tokenizeDax, readZipEntry, entryLimit, LIMITS, foldName, newestProject, flatPartsLost } from './core.js';
 import { makeT, reasonText, noteText, usageText, listNames, LANGS } from './i18n.js';
 import { sampleEntries, sampleName } from './sample.js';
 import { cleanupPlan, buildCleanFiles, verifyCopy, packCopy } from './clean.js';
 import { buildLineage } from './lineage.js';
 import { explainAll } from './explain.js';
-import { docHeadHtml, docTabsHtml, docBodyHtml, exportHtml, defaultStart, DOC_TABS, sampleByStatus, cleanResultHtml, listed, sieveHtml, mapStep, docFileName, sameExtraction, missingNames } from './docview.js';
+import { docHeadHtml, docTabsHtml, docBodyHtml, exportHtml, defaultStart, DOC_TABS, sampleByStatus, cleanResultHtml, listed, sieveHtml, mapStep, docFileName, sameExtraction, missingNames, resultTsv, scriptWarning } from './docview.js';
 import { handoverMarkdown, handoverHtml } from './docgen.js';
+import { redactedView, redactSecrets } from './redact.js';
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -32,11 +33,12 @@ function applyStatic() {
 }
 
 /* ---------- Durum ---------- */
-const state = { extractions: [], projects: [], pi: 0, res: null, tab: 'measure', filter: 'all', q: '', open: new Set(), selected: new Set(), sample: true, loadNotes: [], busy: false, limit: PAGE,
+const state = { extractions: [], projects: [], pi: 0, res: null, view: null, // res: asıl sonuç (plan, betik, kopya) · view: maskelenmiş hâli (ekrana ve belgeye giden her şey)
+  tab: 'measure', filter: 'all', q: '', open: new Set(), selected: new Set(), sample: true, loadNotes: [], busy: false, limit: PAGE,
   mode: /^#(belgele|document)$/i.test(location.hash) ? 'doc' : 'clean', doc: { tab: 'lineage', start: null, q: '', by: '', to: '', msg: '' }, lin: null, ex: null };
 /** Soyağacı ve açıklamalar yalnız Belgele açılınca hesaplanır (Temizle'yi yavaşlatmasın). */
 function docData() {
-  const R = state.res; if (!R) return null;
+  const R = state.view; if (!R) return null;
   if (!state.lin) { state.lin = buildLineage(R); state.doc.start = defaultStart(R, state.lin); }
   if (!state.ex) state.ex = explainAll(R, lang);
   return { R, L: state.lin, EX: state.ex };
@@ -54,7 +56,7 @@ function setProjects(extractions, fresh = []) {
 function selectProject(i) {
   state.pi = i;
   const p = state.projects[i];
-  state.res = p ? analyze(p) : null; resetClean(); state.lin = null; state.ex = null; state.doc.q = ''; state.doc.msg = '';
+  state.res = p ? analyze(p) : null; state.view = redactedView(state.res); resetClean(); state.lin = null; state.ex = null; state.doc.q = ''; state.doc.msg = '';
   state.selected = new Set(); state.filter = 'all'; state.q = ''; state.limit = PAGE; $('#search').value = '';
   if (state.res) {
     state.res.items.filter(n => n.kind === 'measure' && CANDIDATE(n.status) && n.origin !== 'reportOnly').forEach(n => state.selected.add(key('node', n.id)));
@@ -135,7 +137,7 @@ function setBusy(b) {
 
 /* ---------- Seçiciler ---------- */
 const rowKey = x => x.nodes && Array.isArray(x.nodes) ? key('table', x.id) : key('node', x.id);
-function itemsOfTab() { const R = state.res; if (!R) return []; return state.tab === 'table' ? R.tableItems : R.items.filter(n => n.kind === state.tab); }
+function itemsOfTab() { const R = state.view; if (!R) return []; return state.tab === 'table' ? R.tableItems : R.items.filter(n => n.kind === state.tab); }
 function sorted() {
   return [...itemsOfTab()].sort((a, b) => STATUS_ORDER.indexOf(a.status) - STATUS_ORDER.indexOf(b.status) || (a.table || '').localeCompare(b.table || '', lang) || a.name.localeCompare(b.name, lang));
 }
@@ -143,7 +145,7 @@ const itemLabel = x => x.nodes && Array.isArray(x.nodes) ? x.name : (x.kind === 
 
 /* ---------- Çizim ---------- */
 function renderTabs() {
-  const R = state.res, c = k => !R ? 0 : (k === 'table' ? R.tableItems.length : R.items.filter(n => n.kind === k).length);
+  const R = state.view, c = k => !R ? 0 : (k === 'table' ? R.tableItems.length : R.items.filter(n => n.kind === k).length);
   $('#tabs').innerHTML = ['measure', 'column', 'table'].map(k => `<button class="tab" role="tab" type="button" id="tab-${esc(k)}" aria-controls="listPane" tabindex="${state.tab === k ? 0 : -1}" data-tab="${esc(k)}" aria-selected="${esc(state.tab === k)}">${esc(t('tab.' + k))}<b>${c(k)}</b></button>`).join('');
   $('#listPane').setAttribute('aria-labelledby', 'tab-' + state.tab);
   const mp = $('#modelpick'); mp.hidden = state.projects.length < 2;
@@ -152,7 +154,7 @@ function renderTabs() {
 const MAP_MAX = 600;
 const brokenNames = R => R.broken.map(b => `${b.from} → ${b.refs.join(', ')}`);
 function renderTop() {
-  const R = state.res;
+  const R = state.view;
   renderTabs();
   $('#reset').hidden = state.sample;
   $('#sources').innerHTML = state.sample ? `<span class="source sample">${esc(t('sample.badge'))}</span>` : state.extractions.map((x, i) => `<span class="source">${esc(x.label)}<button class="srcx" type="button" data-drop="${i}" title="${esc(t('chip.remove', { name: x.label }))}" aria-label="${esc(t('chip.remove', { name: x.label }))}">×</button></span>`).join('');
@@ -240,7 +242,7 @@ function detailHtml(x, R) {
   </div>`;
 }
 function renderList() {
-  const R = state.res;
+  const R = state.view;
   $('#selCand').textContent = t(state.q.trim() || state.filter !== 'all' ? 'selCandHits' : 'selCand');
   if (!R) { $('#list').innerHTML = ''; $('#more').innerHTML = ''; return; }
   const rows = listed(sorted(), state.filter, state.q);
@@ -276,7 +278,7 @@ function renderPanel() {
   const R = state.res, go = $('#toPanel');
   go.hidden = !R || !state.selected.size; go.textContent = t('panel.jump', { n: state.selected.size });
   if (!R) { $('#panel').innerHTML = `<h2>${esc(t('panel.title'))}</h2><p class="muted">${esc(t('panel.empty'))}</p>`; return; }
-  const plan = removalPlan(R, selection());
+  const plan = removalPlan(R, selection()), secret = plan.units.length ? scriptWarning(t, teScript(R, plan, t)) : '';
   const warn = plan.warnings.map(w => {
     if (w.code === 'breaks') return t('w.breaks', { label: esc(w.label), names: esc(listNames(t, w.names, 3)) });
     if (w.code === 'inReport') return t('w.inReport', { label: esc(w.label), n: w.n });
@@ -290,6 +292,7 @@ function renderPanel() {
       <ol class="order">${plan.labels.map(l => `<li>${esc(l)}</li>`).join('')}</ol>
       ${warn.length ? `<div class="impact warn"><b>${esc(t('panel.warn'))}</b><ul>${warn.slice(0, 6).map(w => `<li>${w}</li>`).join('')}</ul>${warn.length > 6 ? `<span>${esc(t('panel.more', { n: warn.length - 6 }))}</span>` : ''}</div>`
         : `<div class="impact"><b>${esc(t('panel.safe'))}</b><span>${esc(t('panel.safeSub'))}</span></div>`}
+      ${secret ? `<div class="impact warn" id="scriptSecret"><b>${esc(secret)}</b></div>` : ''}
       <div class="btns">
         <button class="btn primary" type="button" data-copy="script">${esc(t('btn.script'))}</button>
         ${hasData ? `<button class="btn" type="button" data-copy="pq">${esc(t('btn.pq'))}</button>` : ''}
@@ -339,7 +342,7 @@ async function buildClean() {
     const name = R.source.format === 'pbit' ? `${base}.${lang === 'tr' ? 'temiz' : 'clean'}.pbit` : `${base}-${lang === 'tr' ? 'temiz' : 'clean'}.zip`;
     const url = URL.createObjectURL(new Blob([bytes], { type: 'application/zip' }));
     state.clean = { plan, v, url, name, bytes };
-  } catch (e) { state.clean = { err: String(e && e.message || e) }; }
+  } catch (e) { state.clean = { err: redactSecrets(String(e && e.message || e), 'text') }; }
   renderPanel();
 }
 function renderMode() {
@@ -411,10 +414,7 @@ function outputs(kind) {
   if (kind === 'list') return plan.labels.map((l, i) => `${i + 1}. ${l}`).join('\n');
   if (kind === 'script') return teScript(R, plan, t).script;
   if (kind === 'pq') return teScript(R, plan, t).powerQuery;
-  const rows = [t('tsv.head')];
-  R.items.forEach(n => rows.push([t('kind.' + n.kind), n.table, n.name, t('st.' + n.status), reasonText(t, n.reason), n.usages.length + n.usedBy.size + n.structural.length, n.expr].map(tsvCell).join('\t')));
-  R.tableItems.forEach(x => rows.push([t('kind.table'), '', x.name, t('st.' + x.status), reasonText(t, x.reason), '', ''].map(tsvCell).join('\t')));
-  return rows.join('\n');
+  return resultTsv(t, R);
 }
 async function copyOut(kind) {
   const text = outputs(kind), out = $('#out'), msg = $('#copied');

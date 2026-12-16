@@ -23,7 +23,7 @@
 
 **Belgele ve dışa aktarma**
 
-- Parola ve anahtarlar (bağlantı dizesi, adres, parametre, M kodu) ekranda, devir belgesinde ve MCP çıktısında *** ile gizlenir.
+- Parola ve anahtara benzeyen değerler (bağlantı dizesi, adres, webhook adresi, parametre, M kodu, DAX formülü ve yorumu, rol filtresi, açıklama) ekranda, devir belgesinde, Excel kopyasında ve MCP çıktısında *** ile gizlenir. `AppKey`, `SubscriptionKey`, `Anahtar` gibi adlar tanınır; `CustomerKey`, `DateKey`, `KeyAccount`, `Anahtar Müşteri` okunur kalır. Kural ada ve biçime bakan bir tahmindir: belge paylaşılmadan önce gözden geçirilmeli. Betik ve temizlenmiş kopya maskelenmez; betikte gizliye benzeyen bir değer varsa uyarı çıkar.
 - Kaynaklar: parametre ve adımla kurulan konumlar, `RelativePath`, Fabric Warehouse ve Lakehouse, SAP HANA, DirectLake, eski tarz veri kaynağı, tarih parametreleri okunur; birleştirilen sorgunun kaynağı soyağacına girer. Web adresi "Dosya" yerine "Web / API".
 - Soyağacı ölçünün durduğu tabloyu değil kullandığını izler. Ölçü açıklamaları ve devir belgesi her ölçünün durumunu ve "… üzerinden" yolunu yazar; OLS roller bölümünde.
 - Excel kopyası formülün tırnağını ve satır sonunu korur.

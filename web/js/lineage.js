@@ -6,7 +6,8 @@
 // Kaynaklar M kodundan KURAL TABANLI çıkarılır. M kodu hiçbir zaman çalıştırılmaz; yalnızca metin olarak okunur.
 // Tanınmayan bağlayıcı tahmin edilmez, "unknown" olarak bildirilir.
 
-import { norm, stripM, scanM, redactSecrets, isSecretName, nodeLabel, MASK } from './core.js';
+import { norm, stripM, scanM, nodeLabel } from './core.js';
+import { redactSecrets, redactNamed, secretArguments, MASK } from './redact.js';
 
 /* ---------------------------------------------------------------- M metni */
 
@@ -61,7 +62,7 @@ function argValue(a, params, src = '', seen = new Set()) {
         if (r && r.value != null) { value += r.value; known = true; if (r.param) used.push(r.param); } else if (r && (r.ref || r.param)) { only = only || r.ref || r.param; value += `{${r.ref || r.param}}`; } else value += '{…}';
       } else {
         const p = params.get(norm(name));
-        if (p) { used.push(name); if (p.value == null) { only = only || name; value += `{${name}}`; } else { value += isSecretName(name) ? MASK : p.value; known = true; } }
+        if (p) { used.push(name); if (p.value == null) { only = only || name; value += `{${name}}`; } else { value += redactNamed(name, p.value); known = true; } }
         else {
           const at = seen.has(name) ? -1 : stepAt(src, name), r = at >= 0 ? argValue(stepExpr(src, at), params, src, new Set([...seen, name])) : null;
           if (r && r.value != null) { value += r.value; known = true; if (r.param) used.push(r.param); } else { only = only || name; value += `{${name}}`; }
@@ -215,17 +216,19 @@ export const visualKey = u => [u.report || '', u.page || '', u.visual && typeof 
  * Dönüş: { sources, queries, visuals, tableQueries, ... } ve iki yönlü izleme için dizinler.
  */
 export function buildLineage(res) {
-  const params = new Map(), shared = new Map();
+  const params = new Map(), shared = new Map(), inSecret = new Set();
+  // Adı masum ama gizli yerde kullanılan parametre: "?token=" & Deger
+  [...(res.expressions || []), ...res.tables.flatMap(t => t.queries || [])].forEach(e => secretArguments(e.expr).forEach(n => inSecret.add(norm(n))));
   (res.expressions || []).forEach(e => {
     const pv = parameterValue(e.expr);
-    if (pv) params.set(norm(e.name), { name: e.name, value: pv.value != null && isSecretName(e.name) ? MASK : redactSecrets(pv.value), description: e.description || '' });
+    if (pv) params.set(norm(e.name), { name: e.name, value: pv.value != null && inSecret.has(norm(e.name)) ? MASK : redactNamed(e.name, pv.value), description: redactSecrets(e.description || '', 'text') });
     else shared.set(norm(e.name), e);
   });
   const queryNames = new Set([...shared.keys(), ...params.keys()]), tableNames = new Set(res.tables.filter(t => (t.queries || []).length || (t.parts || []).length).map(t => t.name));
   const sources = [], sourceIdx = new Map();
   // Parola ve anahtarlar grafiğe hiç girmez: ekran, devir belgesi ve MCP çıktısı buradan beslenir
   const addSource = f0 => {
-    const f = { ...f0, location: redactSecrets(f0.location), database: redactSecrets(f0.database) };
+    const f = { ...f0, location: redactSecrets(f0.location, 'text'), database: redactSecrets(f0.database, 'text') };
     const loc = f.location != null ? f.location : (f.param ? '{' + f.param + '}' : '');
     const k = f.type + '|' + norm(loc) + '|' + norm(f.database || '');
     if (sourceIdx.has(k)) return sourceIdx.get(k);
@@ -236,7 +239,7 @@ export function buildLineage(res) {
   const mkQuery = (name, expr, table, extra = {}) => {
     const p = sourcesOfM(expr, params, queryNames, tableNames);
     p.refs = p.refs.filter(r => r !== table && r !== name);
-    const q = { id: queries.length, name, table, expr: redactSecrets(expr), isFunction: /^\s*\([^)]*\)\s*(as\s+[\w ]+)?=>/.test(stripMComments(expr)), mode: extra.mode || null, description: extra.description || '', sourceIds: [], refs: p.refs, external: p.external, params: p.params.map(k => params.get(k).name), unknown: p.unknown, direct: p.sources.length > 0 };
+    const q = { id: queries.length, name, table, expr: redactSecrets(expr, 'm', name), isFunction: /^\s*\([^)]*\)\s*(as\s+[\w ]+)?=>/.test(stripMComments(expr)), mode: extra.mode || null, description: redactSecrets(extra.description || '', 'text'), sourceIds: [], refs: p.refs, external: p.external, params: p.params.map(k => params.get(k).name), unknown: p.unknown, direct: p.sources.length > 0 };
     p.sources.forEach(f => { const id = addSource(f); if (!q.sourceIds.includes(id)) q.sourceIds.push(id); });
     queries.push(q); return q;
   };
@@ -272,7 +275,7 @@ export function buildLineage(res) {
     if (!visualIdx.has(k)) {
       const v = u.visual && typeof u.visual === 'object' ? u.visual : { type: 'visual', title: null };
       visualIdx.set(k, visuals.length);
-      visuals.push({ id: visuals.length, report: u.report, page: u.page, state: u.state, type: v.type, title: v.title, name: v.id || null, nodeIds: [], kinds: {} });
+      visuals.push({ id: visuals.length, report: u.report, page: u.page, state: u.state, type: v.type, title: redactSecrets(v.title, 'text'), name: v.id || null, nodeIds: [], kinds: {} });
     }
     const vis = visuals[visualIdx.get(k)];
     if (!vis.nodeIds.includes(n.id)) vis.nodeIds.push(n.id);
@@ -283,7 +286,7 @@ export function buildLineage(res) {
   (res.missing || []).forEach(m => m.where.forEach(u => {
     if (!LIVE_KINDS.has(u.kind) || !u.page || !u.visual || typeof u.visual !== 'object') return;
     const k = visualKey(u), label = m.type === 'measure' ? m.name : `${m.table}[${m.name}]`;
-    if (!visualIdx.has(k)) { visualIdx.set(k, visuals.length); visuals.push({ id: visuals.length, report: u.report, page: u.page, state: u.state, type: u.visual.type, title: u.visual.title, name: u.visual.id || null, nodeIds: [], kinds: {} }); }
+    if (!visualIdx.has(k)) { visualIdx.set(k, visuals.length); visuals.push({ id: visuals.length, report: u.report, page: u.page, state: u.state, type: u.visual.type, title: redactSecrets(u.visual.title, 'text'), name: u.visual.id || null, nodeIds: [], kinds: {} }); }
     const v = visuals[visualIdx.get(k)]; if (!ghost.has(v)) ghost.set(v, new Set()); ghost.get(v).add(label);
   }));
   visuals.forEach(v => { v.missing = [...(ghost.get(v) || [])]; });

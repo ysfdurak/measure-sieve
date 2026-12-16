@@ -225,49 +225,6 @@ export function scanM(expr) {
   return { refs, words };
 }
 
-/* ---------------------------------------------------------------- Gizli bilgi maskeleme */
-
-const SECRET_KEY = '(?:pwd|pass(?:word|wd|phrase)?|parola|[sş]ifre|secret|token|api[ _.-]?key|access[ _.-]?key|account[ _.-]?key|shared[ _.-]?access[ _.-]?(?:key|signature)|client[ _.-]?secret|credentials?|kimlik[ _.-]?bilgisi)';
-const SECRET_NAME = new RegExp(`${SECRET_KEY}|bearer|(?:^|[ _.-])key$`, 'i');
-export const MASK = '***';
-const CONN_OPEN = new RegExp(`${SECRET_KEY}\\s*=\\s*$`, 'iu');
-const CONN_SECRET = new RegExp(`(${SECRET_KEY}\\s*=\\s*)(?!"|\\*\\*\\*)('(?:[^']|'')*'|\\{[^}]*\\}|[^;&"'\\s)\\]}][^;&"'\\n)\\]}]*)`, 'giu');
-/** Adına bakarak parametrenin parola/anahtar taşıdığını tahmin eder (ApiKey, DB_Password, AccessToken…). */
-export const isSecretName = name => SECRET_NAME.test(String(name || ''));
-/**
- * Bağlantı dizesi, adres ve M kodundaki parola/anahtar değerlerini *** yapar. Gösterim ve belge içindir;
- * kuşkulu değer maskelenir. Anahtar adı görünür kalır ki neyin gizlendiği anlaşılsın.
- */
-export function redactSecrets(text) {
-  if (text == null) return text;
-  const inText = v => v
-    // Yetki başlığı: "Bearer …"
-    .replace(/\b(Bearer|Basic|Token|ApiKey)(\s+)[A-Za-z0-9+/_.~=-]{4,}/g, `$1$2${MASK}`)
-    // Adresteki anahtarlar: ?apikey=…&sig=…&key=…
-    .replace(/([?&](?:code|auth|signature|[\w.-]*(?:key|token|secret|password|pwd|sig))=)[^&"'\s#;]+/gi, `$1${MASK}`)
-    // Bağlantı dizesi: pwd=…;  Password='…'
-    .replace(CONN_SECRET, `$1${MASK}`)
-    // Adres içindeki kullanıcı:parola@
-    .replace(/(:\/\/[^/\s:@"]+:)[^@\s/"]+@/g, `$1${MASK}@`)
-    // Biçiminden tanınan anahtarlar
-    .replace(/\b(?:sk|pk|rk)[-_](?:live|test|proj|ant)[-_][\w-]{6,}|\bgh[pousr]_[A-Za-z0-9]{20,}|\bAKIA[0-9A-Z]{16}\b|\beyJ[\w-]{10,}\.[\w-]{10,}(?:\.[\w-]+)?/g, MASK);
-  const s = String(text), lit = [...s.matchAll(/"(?:[^"]|"")*"/g)];
-  if (!lit.length) return inText(s);
-  // M kodu: metin değerleri tek tek ele alınır; adım adları ve işlev çağrıları görünür kalır
-  let out = '', at = 0, name = '', prevText = '';
-  lit.forEach(m => {
-    const code = s.slice(at, m.index); out += code; at = m.index + m[0].length;
-    if (code.endsWith('#')) { out += m[0]; name = m[0].slice(1, -1); return; }               // #"ad" bir addır, metin değil
-    const asg = /([\p{L}_][\p{L}\p{N}_ .-]*)?\s*=\s*$/u.exec(code);                          // ApiKey = "…", [password="…"], #"x-api-key"="…"
-    const key = asg ? (asg[1] || (/^\s*=\s*$/.test(code) ? name : '')) : '';
-    const v = inText(m[0].slice(1, -1));
-    const cut = /&\s*$/.test(code) && CONN_OPEN.test(prevText); prevText = m[0].slice(1, -1);                 // "…;pwd=" & "değer"
-    out += '"' + (cut ? MASK : key && (isSecretName(key.trim()) || (/^authorization$/i.test(key.trim()) && v === m[0].slice(1, -1))) && v ? MASK : v) + '"';
-    name = '';
-  });
-  return out + s.slice(at);
-}
-
 /* ---------------------------------------------------------------- Model okuyucular */
 
 const AUTO_DATE = /^(LocalDateTable|DateTableTemplate)_/i;

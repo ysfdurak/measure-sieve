@@ -21,7 +21,8 @@ import { listNames } from '../web/js/i18n.js';
 import { makeT, reasonText, noteText, usageText } from '../web/js/i18n.js';
 import { buildLineage } from '../web/js/lineage.js';
 import { explainAll } from '../web/js/explain.js';
-import { chainFor, sourceLabel, visualLabel, queryLabel, missingNames } from '../web/js/docview.js';
+import { chainFor, sourceLabel, visualLabel, queryLabel, missingNames, scriptWarning } from '../web/js/docview.js';
+import { redactedView, redactSecrets } from '../web/js/redact.js';
 import { handoverMarkdown } from '../web/js/docgen.js';
 
 const args = process.argv.slice(2).filter(a => !a.startsWith('--'));
@@ -45,11 +46,15 @@ async function load(paths) {
   cache.set(stamp, r); if (cache.size > 8) cache.delete(cache.keys().next().value);
   return r;
 }
+/** Gösterilecek sonuç (maskelenmiş). Yalnız silme planı asıl sonucu kullanır: betik çalışabilmelidir. */
+const pickView = (r, model) => redactedView(pickProject(r, model));
 function pickProject(r, model) {
   if (!r.results.length) return null;
   if (model) { const m = r.results.find(x => norm(x.label) === norm(model)); if (m) return m; }
   return r.results.find(x => x.hasModel && x.hasReport) || r.results[0];
 }
+/** Dosyadan değil araçtan gelen serbest metin (motorun hata iletisi, ölçülen değer) de maskelenir. */
+const safe = s => redactSecrets(String(s == null ? '' : s), 'text');
 const text = s => ({ content: [{ type: 'text', text: s }] });
 const LANG = z.enum(['tr', 'en']).optional().describe('Yanıt dili / answer language (tr varsayılan)');
 const PATHS = z.array(z.string()).min(1).describe('PBIT/PBIX/ZIP dosyası, PBIP klasörü, model.bim veya .tmdl yolları. Aynı modele bağlı birden çok rapor verilebilir.');
@@ -80,7 +85,7 @@ server.registerTool('modeli_tara', {
   const t = makeT(dil || 'tr'), r = await load(yollar), out = errorNotes(t, r);
   if (!r.results.length) return text(out.join('\n') || 'Okunabilir model veya rapor bulunamadı.');
   if (r.results.length > 1) out.push(`Modeller / models: ${r.results.map(x => x.label).join(', ')}`);
-  const x = pickProject(r, model);
+  const x = pickView(r, model);
   out.push(...summary(t, x));
   x.notes.forEach(n => { const k = noteText(t, n); out.push(`! ${k.title}: ${k.text}`); });
   if (!x.hasModel && x.binary) { const k = noteText(t, { code: 'binary' }); out.push(`! ${k.title}: ${k.text}`); }
@@ -109,7 +114,7 @@ server.registerTool('oge_detayi', {
   inputSchema: z.object({ yollar: PATHS, ad: z.string().describe('Öğe adı: "Toplam Satış", "Satış[Tutar]" ya da tablo adı'), model: z.string().optional(), dil: LANG }),
   annotations: { readOnlyHint: true, openWorldHint: false }
 }, async ({ yollar, ad, model, dil }) => {
-  const t = makeT(dil || 'tr'), r = await load(yollar), x = pickProject(r, model);
+  const t = makeT(dil || 'tr'), r = await load(yollar), x = pickView(r, model);
   if (!x) return text(errorNotes(t, r).join('\n') || 'Model bulunamadı.');
   const m = /^'?(.*?)'?\[(.+)\]$/.exec(ad.trim());
   const tbName = m ? m[1] : null, nm = m ? m[2] : ad.trim().replace(/^\[|\]$/g, '');
@@ -163,7 +168,7 @@ server.registerTool('soyagaci', {
   inputSchema: z.object({ yollar: PATHS, ad: z.string().describe('Measure ("Toplam Satış"), sütun ("Satış[Tutar]"), tablo adı, kaynak konumunun bir parçası ("satis.xlsx") ya da görsel ("Genel Bakış › Ciro")'), model: z.string().optional(), dil: LANG }),
   annotations: { readOnlyHint: true, openWorldHint: false }
 }, async ({ yollar, ad, model, dil }) => {
-  const t = makeT(dil || 'tr'), r = await load(yollar), x = pickProject(r, model);
+  const t = makeT(dil || 'tr'), r = await load(yollar), x = pickView(r, model);
   if (!x) return text(errorNotes(t, r).join('\n') || 'Model bulunamadı.');
   if (!x.hasModel) return text(t('doc.noModel'));
   const L = buildLineage(x), start = findStart(x, L, t, ad);
@@ -189,13 +194,13 @@ server.registerTool('soyagaci', {
 
 server.registerTool('devir_belgesi', {
   title: 'Devir belgesi',
-  description: 'Modeli devralacak kişi için Markdown devir belgesi üretir: veri kaynakları ve parametreler, tablolar ve ilişkiler, dikkat edilecekler (riskli ilişki, kullanılmayan öğeler, aynı formül), measure açıklamaları (modeldeki açıklama ya da formülden kural tabanlı), sayfa sayfa görseller ve güvenlik rolleri. Web sürümündeki "Markdown indir" ile aynı belgeyi verir.',
+  description: 'Modeli devralacak kişi için Markdown devir belgesi üretir: veri kaynakları ve parametreler, tablolar ve ilişkiler, dikkat edilecekler (riskli ilişki, kullanılmayan öğeler, aynı formül), measure açıklamaları (modeldeki açıklama ya da formülden kural tabanlı), sayfa sayfa görseller ve güvenlik rolleri. Web sürümündeki "Markdown indir" ile aynı belgeyi verir. Parola ve anahtara benzeyen değerler *** ile gizlenir; bu bir tahmindir, paylaşmadan önce belge gözden geçirilmeli.',
   inputSchema: z.object({ yollar: PATHS, model: z.string().optional(), dil: LANG,
     hazirlayan: z.string().max(80).optional().describe('Belgede "Hazırlayan" satırı'), devralan: z.string().max(80).optional().describe('Belgede "Devralan" satırı'),
     kaydet: z.string().optional().describe('İsteğe bağlı: belgenin yazılacağı .md yolu (izinli klasör içinde, var olan dosyanın üzerine yazılmaz)') }),
   annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false }
 }, async ({ yollar, model, dil, hazirlayan, devralan, kaydet }) => {
-  const lang = dil || 'tr', t = makeT(lang), r = await load(yollar), x = pickProject(r, model);
+  const lang = dil || 'tr', t = makeT(lang), r = await load(yollar), x = pickView(r, model);
   if (!x) return text(errorNotes(t, r).join('\n') || 'Model bulunamadı.');
   if (!x.hasModel) return text(t('doc.noModel'));
   const L = buildLineage(x), EX = explainAll(x, lang);
@@ -243,6 +248,7 @@ server.registerTool('silme_plani', {
     plan.warnings.forEach(w => lines.push('- ' + strip(w.code === 'breaks' ? t('w.breaks', { label: w.label, names: w.names.join(', ') }) : w.code === 'inReport' ? t('w.inReport', { label: w.label, n: w.n }) : t('w.structural', { label: w.label, what: t('what.' + w.what) + (w.what !== 'relationship' && w.detail ? ` (${w.detail})` : '') }))));
   } else lines.push('', `${t('panel.safe')} ${t('panel.safeSub')}`);
   lines.push('', 'Tabular Editor (C# Script):', '```csharp', sc.script, '```');
+  const secret = scriptWarning(t, sc); if (secret) lines.push('', '! ' + secret);
   if (sc.powerQuery) lines.push('', 'Power Query:', '```powerquery', sc.powerQuery, '```');
   return text(lines.join('\n'));
 });
@@ -331,7 +337,7 @@ server.registerTool('temiz_kopya_olustur', {
   lines.push(`${!v.ok ? t('c.fail') : plan.skipped.length ? t('c.partial', { r: plan.removed.length, s: plan.skipped.length }) : t('c.ok')} → ${target}`, t('c.counts', { mb: k.before.measure, ma: k.after.measure, cb: k.before.column, ca: k.after.column, tb: k.before.table, ta: k.after.table }));
   v.checks.forEach(c => lines.push(`${c.ok ? '✓' : '✗'} ${t('chk.' + c.code, { n: c.n })}${c.ok ? '' : ': ' + c.items.join(', ')}${c.already && c.already.length ? ` (${t('chk.already', { names: listNames(t, c.already, 6) })})` : ''}`));
   if (!v.ok) lines.push(v.suspects.length ? t('c.failHelp', { names: v.suspects.join(', ') }) : t('c.failHelpAny'));
-  lines.push('', `Kaldırılan / removed (${plan.removed.length}): ${plan.removed.join(', ')}`);
+  lines.push(t('c.downloadNote'), '', `Kaldırılan / removed (${plan.removed.length}): ${plan.removed.join(', ')}`);
   if (plan.skipped.length) { lines.push('', t('c.skippedTitle', { n: plan.skipped.length }) + ':'); plan.skipped.slice(0, 60).forEach(s => lines.push(`- ${s.label}: ${t('sk.' + s.code, { detail: s.code === 'structural' ? t('what.' + s.detail) : s.detail })}`)); }
   if (v.ok) lines.push('', t('c.next'));
   return text(lines.join('\n'));
@@ -371,7 +377,7 @@ server.registerTool('degerleri_olc', {
   const file = await saveSnapshot(snap);
   const bad = results.filter(q => q.error);
   return text([`Ölçüm kaydedildi / snapshot saved: ${id} (${file})`, `Port ${chosen.port} · ${queries.length} sorgu, ${queries.length - bad.length} başarılı`,
-    ...(bad.length ? ['Çalışmayan sorgular (karşılaştırmaya alınmaz):', ...bad.slice(0, 10).map(b => `- ${(queries.find(q => q.id === b.id) || {}).label}: ${b.error}`)] : []),
+    ...(bad.length ? ['Çalışmayan sorgular (karşılaştırmaya alınmaz):', ...bad.slice(0, 10).map(b => `- ${(queries.find(q => q.id === b.id) || {}).label}: ${safe(b.error)}`)] : []),
     '', 'Şimdi temizliği uygula (betik ya da temizlenmiş kopya), dosyayı Desktop\'ta açıp yenile, sonra degerleri_karsilastir çağır.'].join('\n'));
 });
 
@@ -388,7 +394,7 @@ server.registerTool('degerleri_karsilastir', {
   const c = compareSnapshots(before, { results });
   const why = { missing: 'sonuç yok', error: 'hata', rowCount: 'satır sayısı değişti', value: 'değer değişti' };
   return text([c.ok ? `✓ Rakamlar aynı: ${c.compared} sorgu karşılaştırıldı, fark yok.` : `✗ ${c.differences.length} farklılık (${c.compared} sorgudan):`,
-    ...c.differences.map(d => `- ${d.label}: ${why[d.why] || d.why}${d.detail ? ' (' + d.detail + ')' : ''}`)].join('\n'));
+    ...c.differences.map(d => `- ${safe(d.label)}: ${why[d.why] || d.why}${d.detail ? ' (' + safe(d.detail) + ')' : ''}`)].join('\n'));
 });
 
 if (process.argv.includes('--self-test')) {

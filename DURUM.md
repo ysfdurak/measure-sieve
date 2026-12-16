@@ -6,7 +6,7 @@ Her sürümde ya da doğrulamada güncellenir; `tools/durum-kontrol.mjs` CI'da t
 | Alan | Değer |
 |---|---|
 | **Sürüm** | 1.4.0 |
-| **Son doğrulama** | 2026-12-16 · Çok gözlü denetim düzeltmeleri: güvenli silme (bütün tablo, ara tablo, Türkçe İ/ı, takvim, Power Query, OLS), kopya doğrulaması, parola maskeleme, devir belgesi ve ekran davranışı; 107 testin 106'sı geçti (PowerShell köprüsü yalnız CI'da), düzeltilen bulgular kendi dosyalarıyla tarayıcıda yeniden denendi · önceki: 2026-12-08 · Türkçe arayüzde 'ölçü' terimi, 'Kaynak kod' ortak adı |
+| **Son doğrulama** | 2026-12-16 · Çok gözlü denetim düzeltmeleri: güvenli silme (bütün tablo, ara tablo, Türkçe İ/ı, takvim, Power Query, OLS), kopya doğrulaması, parola maskeleme (DAX, rol filtresi, açıklama ve webhook dahil), devir belgesi ve ekran davranışı; 120 testin 119'u geçti (PowerShell köprüsü yalnız CI'da), düzeltilen bulgular kendi dosyalarıyla tarayıcıda yeniden denendi · önceki: 2026-12-08 · Türkçe arayüzde 'ölçü' terimi, 'Kaynak kod' ortak adı |
 | **Test** | `npm test` (bağımlılık zinciri ve güvenliği) |
 | **Demo** | https://measure-sieve.ysfdurak.com/ |
 | **Yayın** | Cloudflare Workers (statik varlık, `cf-derleme.yml`) |

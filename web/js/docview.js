@@ -5,7 +5,8 @@
 import { traceUp, traceDown, relationshipWarnings, usageRoute } from './lineage.js';
 import { relationshipLayout, relationshipSvg, tableCounts } from './diagram.js';
 import { visualName, listNames, reasonText, usageText } from './i18n.js';
-import { norm, foldName, tokenizeDax } from './core.js';
+import { norm, foldName, tokenizeDax, tsvCell } from './core.js';
+import { redactedView, carriesSecret } from './redact.js';
 
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const CAP = 24;
@@ -177,7 +178,7 @@ export function chainFor(R, L, start) {
 }
 
 export function lineageHtml(t, R, L, ds) {
-  const start = ds.start;
+  R = redactedView(R); const start = ds.start;
   if (!start) return `<p class="muted">${esc(t('lin.noSource'))}</p>`;
   const c = chainFor(R, L, start);
   const on = (k, id) => start.kind === k && start.id === id;
@@ -242,6 +243,7 @@ export function warningText(t, R, w) {
 }
 
 export function modelHtml(t, R, L) {
+  R = redactedView(R);
   const layout = relationshipLayout(R), rels = relRows(t, R);
   const labels = { title: t('mdl.diagram'), cols: (c, m) => t('mdl.cols', { c, m }) };
   let diagram;
@@ -265,6 +267,7 @@ export function modelHtml(t, R, L) {
 /* ---------------------------------------------------------------- Measure açıklamaları */
 
 export function measuresHtml(t, R, L, EX, ds) {
+  R = redactedView(R);
   const all = R.nodes.filter(n => n.kind === 'measure' && n.origin !== 'reportOnly').sort((a, b) => (a.table || '').localeCompare(b.table || '') || a.name.localeCompare(b.name));
   const author = [...EX.values()].filter(x => x.by === 'author').length, rule = EX.size - author;
   const q = foldName(ds.q || '');
@@ -353,6 +356,16 @@ export function sampleByStatus(list, max, order) {
   if (list.length <= max) return list;
   return order.flatMap(s => { const g = list.filter(x => x.status === s); return g.slice(0, g.length ? Math.max(1, Math.floor(g.length * max / list.length)) : 0); });
 }
+
+/** "Tüm sonucu Excel için kopyala": her öğe bir satır. Formül gizli bilgiden arındırılmış hâliyle gider. */
+export function resultTsv(t, R) {
+  R = redactedView(R); const rows = [t('tsv.head')];
+  R.items.forEach(n => rows.push([t('kind.' + n.kind), n.table, n.name, t('st.' + n.status), reasonText(t, n.reason), n.usages.length + n.usedBy.size + n.structural.length, n.expr].map(tsvCell).join('\t')));
+  R.tableItems.forEach(x => rows.push([t('kind.table'), '', x.name, t('st.' + x.status), reasonText(t, x.reason), '', ''].map(tsvCell).join('\t')));
+  return rows.join('\n');
+}
+/** Betik ve Power Query adımı çalıştırılacağı için maskelenmez; bir ad gizliye benzeyen değer taşıyorsa uyarı döner ('' = yok). */
+export const scriptWarning = (t, sc) => (carriesSecret(sc.script) || carriesSecret(sc.powerQuery) ? t('script.secret') : '');
 
 /** Kopyanın doğrulama sonucu. Sorun varsa indirme ikinci plana düşer ve hangi işaretin kaldırılacağı söylenir. */
 export function cleanResultHtml(t, c) {
