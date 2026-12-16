@@ -148,6 +148,7 @@ Soru: *"Silinen şeyler hiçbir görsele ulaşmıyorsa rakam neden değişsin?"*
 - `tests/pbix-clean.test.mjs`: SQLite okuyucu (taşma sayfaları dahil), PBIX metadata eşlemesi, temizlenmiş kopya ve doğrulama, TMDL düzenlemeleri.
 - `tests/guvenli-silme.test.mjs`: "güvenle silinebilir" sözü. Kullanımın gizlenebildiği her yer (bütün tablo, ara tablo, takvim, Power Query, OLS, telefon düzeni…), kopyada artık kayıt, doğrulamanın ne kadarını söylediği.
 - `tests/kaynak-ve-belge.test.mjs`: parola maskeleme (ekran, belge, MCP), kaynak okuma, ölçünün görsele ulaşan yolu.
+- `tests/ekran-ve-belge.test.mjs`: Temizle ekranının davranışı (arama, toplu seçim, klavye), diyagram çizgileri, sayfa sırası, devir belgesinin içeriği; ayrıca aşırı ihtiyat denetimi: gerçekçi bir modelde gerçekten kullanılmayan 6 ölçü, 16 sütun ve 2 tablonun hepsi, yalnız onlar aday olmalı.
 - `tests/mcp.test.mjs`: sunucuyu gerçekten başlatır, araçları MCP protokolüyle çağırır, izinli klasör dışını ve üzerine yazmayı reddettiğini doğrular. `MEASURE_SIEVE_PWSH` verilirse PowerShell köprüsünü sahte motorla uçtan uca dener.
 - `tests/lineage.test.mjs`: M kodundan kaynak çıkarma (yorum/metin içi, iç içe çağrı, parametre, önceki adım), iki yönlü soyağacı, ilişki uyarıları.
 - `tests/explain.test.mjs`: 20 ölçülük doğruluk seti, açıklanmaması gereken kalıplar, parantez (gruplama) korunumu.
@@ -258,7 +259,7 @@ Web ve MCP aynı modülleri kullanır; bu yüzden MCP'nin `devir_belgesi` aracı
 
 - Yenileme zamanı, ağ geçidi, çalışma alanı ve rapor sahibi dosyada yoktur; belge bunları uydurmaz. Bunun yerine devir belgesinde elle doldurulacak bir **devralan kontrol listesi** var (kullanıcı onayıyla eklendi). Ağ geçidi maddesi yalnız yerel dosya ya da şirket içi sunucu kaynağı varsa çıkar.
 - Yüklenmeyen ara sorgular (`#"Fact A"` gibi) adıyla bildirilir ama kaynağı bilinemez.
-- 40'tan fazla ilişkili tabloda diyagram yerine liste gösterilir.
+- 40'tan fazla ilişkili tabloda diyagram yerine ilişki listesi gösterilir.
 - Açıklama kalıpları yaygın DAX'ı kapsar; `VAR/RETURN`, `RANKX`, `TREATAS` gibi formüller bilerek açıklanmaz.
 - Word (.docx) çıktısı V1.1'e kaldı.
 

@@ -27,6 +27,20 @@
 - Kaynaklar: parametre ve adımla kurulan konumlar, `RelativePath`, Fabric Warehouse ve Lakehouse, SAP HANA, DirectLake, eski tarz veri kaynağı, tarih parametreleri okunur; birleştirilen sorgunun kaynağı soyağacına girer. Web adresi "Dosya" yerine "Web / API".
 - Soyağacı ölçünün durduğu tabloyu değil kullandığını izler. Ölçü açıklamaları ve devir belgesi her ölçünün durumunu ve "… üzerinden" yolunu yazar; OLS roller bölümünde.
 - Excel kopyası formülün tırnağını ve satır sonunu korur.
+- Devir belgesine bütün sütunlar (tür, durum, açıklama) ile hesaplanmış sütun, hesaplanmış tablo ve hesaplama grubu formülleri eklendi. KPI hedefi, KPI durumu ve dinamik biçim ifadesi ölçünün yanında yazar.
+- İlişki çizgileri kutuların arkasından geçmez, aynı iki tablonun ilişkileri yan yana çizilir. 40'tan fazla ilişkili tabloda ilişki listesi gerçekten gelir; küçük modelde de açılır liste olarak durur.
+- Alanı modelde olmayan görsel artık metin kutusu sayılmaz: sayfa listesinde eksik alanıyla görünür. Sayfalar raporun kendi sırasındadır.
+- `SWITCH(TRUE(), …)` açıklaması koşulları ve sonuçları yazar; koşullardan biri okunamıyorsa ölçü "açıklanamadı" sayılır. Adında "Return" geçen sütunu kullanan ölçü açıklanır. `COUNT` açıklamasındaki "sayısal" sözü yanlıştı, kalktı.
+- İlişkisiz tablolar tek satırda toplanır, kullanılmayanlar ayrı yazılır. Otomatik tarih tablosu varsa belgede söylenir. Raporda tanımlı ölçüler modeldekilerden ayrı sayılır.
+
+**Ekran**
+
+- Model seçici Belgele'de de görünür; iki model yüklüyken devir belgesi yalnız belgelenen modelin dosyasını anar. Yüklenen dosya tek başına çıkarılabilir; aynı dosya ikinci kez eklenmez.
+- Arama İ, I, ı ve i ayırmaz: "SATIŞ" yazınca "Satış" bulunur. "Adayları seç" arama ya da süzgeç açıkken yalnız listede duranları seçer. "Seçimi temizle" bütün sekmeleri boşalttığı için adı "Tüm seçimi kaldır" oldu.
+- Tablolar sekmesindeki "n/m öğesi kullanılıyor" sayısı Ölçüler ve Sütunlar sekmeleriyle aynıdır.
+- Klavye: elek haritası tek duraktır, kareler arasında ok tuşlarıyla gezilir; sekmelerde ok tuşları çalışır; süzgeç ve soyağacında odak kaybolmaz. Telefonda uzun formül sayfayı genişletmez, seçim varken temizlik listesine giden bir düğme üstte durur.
+- Raporda kullanılıp modelde olmayan alan uyarısı üste taşındı, sayfa ve görsel adını söyler. Tablosu olmayan model "modelde tablo yok" der.
+- İngilizce metinlerde tekil ve çoğul ayrılır.
 
 **Yükleme**
 

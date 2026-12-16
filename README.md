@@ -43,10 +43,10 @@ Power BI modelini iki açıdan ele alır:
 |---|---|
 | Soyağacı | Kaynak → Power Query sorgusu → tablo → measure/sütun → görsel. Görselden kaynağa ("bu sayı nereden geliyor?") ve kaynaktan görsele ("bu dosya değişirse ne etkilenir?") |
 | Kaynaklar | Excel, CSV, SQL, SharePoint, web vb. konumlar, parametreler, kaynağı doğrudan görünmeyen sorgular ve M kodu |
-| Tablolar ve ilişkiler | İlişki diyagramı (filtre yönü, kardinalite), çift yönlü / çoka çok / pasif ilişki ve ilişkisiz tablo uyarıları |
+| Tablolar ve ilişkiler | İlişki diyagramı (filtre yönü, kardinalite), çift yönlü / çoka çok / pasif ilişki ve ilişkisiz tablo uyarıları; ilişkiler liste olarak da açılır |
 | Measure açıklamaları | Modeldeki açıklama varsa o; yoksa formülden **kural tabanlı** Türkçe/İngilizce açıklama. Emin olunmayan formül açıklanmaz |
 | Sayfalar | Sayfa sayfa görseller ve kullandıkları alanlar |
-| Devir belgesi | Markdown ya da yazdırılabilir HTML (tarayıcıdan PDF). Betik içermez, açıldığında hiçbir yere bağlanmaz |
+| Devir belgesi | Kaynaklar, ilişkiler, ölçüler, sayfalar, bütün sütunlar ve hesaplama formülleri. Markdown ya da yazdırılabilir HTML (tarayıcıdan PDF). Betik içermez, açıldığında hiçbir yere bağlanmaz |
 
 Kaynaklar M kodundan metin olarak okunur; M kodu hiçbir zaman çalıştırılmaz. Parola ve anahtara benzeyen değerler ekranda, belgede ve MCP çıktısında *** ile gizlenir. Doğrudan açmak için: https://measure-sieve.ysfdurak.com/#belgele
 
