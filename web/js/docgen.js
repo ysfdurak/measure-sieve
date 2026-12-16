@@ -5,8 +5,8 @@
 
 import { relationshipWarnings } from './lineage.js';
 import { relationshipLayout, relationshipSvg, DIAGRAM_CSS } from './diagram.js';
-import { docHead, sourceLabel, visualLabel, queryWhy, warningText, relText, pagesByReport } from './docview.js';
-import { listNames, noteText } from './i18n.js';
+import { docHead, sourceLabel, visualLabel, queryWhy, warningText, relText, pagesByReport, tableModes, usageLine, brokenLines } from './docview.js';
+import { noteText } from './i18n.js';
 
 const escH = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 /** Markdown metni: biçim karakterleri ve HTML kaçışlanır; tek satıra indirilir. */
@@ -18,15 +18,15 @@ const nodeText = n => (n.kind === 'column' ? `${n.table}[${n.name}]` : n.name);
 export function handoverModel(t, R, L, EX, meta) {
   const tables = R.tables.filter(x => !x.system);
   const measures = R.nodes.filter(n => n.kind === 'measure' && n.origin === 'model');
-  const visOf = new Map(); L.visuals.forEach(v => v.nodeIds.forEach(id => { if (!visOf.has(id)) visOf.set(id, []); visOf.get(id).push(v); }));
   const tablesFed = s => [...new Set(s.queries.map(i => L.queries[i]).flatMap(q => (q.table ? [q.table] : L.queries.filter(x => x.table && x.refs.includes(q.name)).map(x => x.table))))];
   const unusedM = measures.filter(n => n.status === 'unused' || n.status === 'chain').length;
   const unusedC = R.nodes.filter(n => n.kind === 'column' && n.origin === 'model' && !(n.tableId != null && R.tables[n.tableId].system) && (n.status === 'unused' || n.status === 'chain')).length;
   const watch = relationshipWarnings(R).map(w => warningText(t, R, w));
   if (R.hasReport && (unusedM || unusedC)) watch.push(t('hd.unused', { m: unusedM, c: unusedC }));
   if (R.duplicates.length) watch.push(t('hd.dups', { list: R.duplicates.map(g => g.map(i => R.nodes[i].name).join(' = ')).join('; ') }));
+  if (R.sameExpr.length) watch.push(t('hd.near', { list: R.sameExpr.map(g => g.map(i => R.nodes[i].name).join(' ~ ')).join('; ') }));
   (R.roleFindings || []).forEach(f => { const n = noteText(t, { code: 'role.' + f.code, args: { role: f.role, table: f.table || '', value: f.value || '' } }); watch.push(n.title + '. ' + n.text); });
-  if (R.missing.length) watch.push(t('hd.missing', { list: listNames(t, R.missing.map(m => (m.type === 'measure' ? m.name : `${m.table}[${m.name}]`)), 8) }));
+  watch.push(...brokenLines(t, R));
   const byTable = new Map(); measures.forEach(n => { const k = n.table || ''; if (!byTable.has(k)) byTable.set(k, []); byTable.get(k).push(n); });
   return {
     meta, tables, measures, watch,
@@ -37,17 +37,26 @@ export function handoverModel(t, R, L, EX, meta) {
     otherQueries: [...L.queries.filter(q => q.table && !q.allSourceIds.length).map(q => ({ table: q.table, why: queryWhy(t, q) })),
       ...tables.filter(x => x.calculated && !(x.queries || []).length).map(x => ({ table: x.name, why: t('src.why.calc') }))],
     tableRows: tables.map(x => ({ name: x.name, cols: x.nodes.filter(id => R.nodes[id].kind === 'column').length, meas: x.nodes.filter(id => R.nodes[id].kind === 'measure').length,
-      note: [x.calculated ? t('mdl.calc') : '', x.hidden ? t('mdl.hidden') : '', ...(x.queries || []).filter(q => q.mode && q.mode !== 'import').map(() => t('src.mode.directQuery')), x.description || ''].filter(Boolean).join(' · ') })),
+      note: [x.calculated ? t('mdl.calc') : '', x.hidden ? t('mdl.hidden') : '', ...tableModes(t, x), x.description || ''].filter(Boolean).join(' · ') })),
     rels: (R.relationships || []).map(r => ({ text: relText(r), card: `${r.fromCard === 'one' ? '1' : '*'} : ${r.toCard === 'one' ? '1' : '*'}`, filter: t(r.crossFilter === 'both' ? 'hd.both' : 'hd.single'), state: t(r.active ? 'hd.active' : 'hd.inactive') })),
     measureGroups: [...byTable.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([table, list]) => ({ table, items: list.sort((a, b) => a.name.localeCompare(b.name)).map(n => {
-      const e = EX.get(n.id), vs = visOf.get(n.id) || [];
-      return { name: n.name, exp: e ? e.text : null, auto: !!(e && e.by === 'rule'), pages: [...new Set(vs.map(v => v.page))], expr: n.expr || '', hidden: n.hidden, folder: n.folder };
+      const e = EX.get(n.id);
+      return { name: n.name, exp: e ? e.text : null, auto: !!(e && e.by === 'rule'), where: usageLine(t, R, L, n), status: t('st.' + n.status), broken: n.unresolved.length ? t('brk.one', { refs: n.unresolved.join(', ') }) : '', expr: n.expr || '', hidden: n.hidden, folder: n.folder };
     }) })),
     pages: pagesByReport(L).map(p => ({ title: p.page, state: p.state, report: p.report, visuals: p.visuals.map(v => ({ label: visualLabel(t, v), fields: v.nodeIds.map(id => nodeText(R.nodes[id])) })) })),
-    roles: (R.roles || []).map(r => ({ name: r.name, expr: r.expr })),
+    roles: roleRows(t, R),
     checklist: checklist(t, R, L, EX, measures),
     diagram: relationshipSvg(relationshipLayout(R), { title: t('mdl.diagram'), cols: (c, m) => t('mdl.cols', { c, m }) })
   };
+}
+
+/** Satır filtreleri (RLS) ve nesne güvenliği (OLS): ikisi de devralanın bilmesi gereken kısıtlardır. */
+function roleRows(t, R) {
+  const perm = p => (p === 'none' || p === 'read' ? t('hd.ols.' + p) : p);
+  return (R.roles || []).map(r => ({ name: r.name, expr: r.expr, ols: '' })).concat((R.roleDefs || []).flatMap(r => r.tables.flatMap(x => {
+    const list = [...(x.olsTable ? [`'${x.table}': ${perm(x.olsTable)}`] : []), ...(x.olsColumns || []).map(c => `${x.table}[${c.column}]: ${perm(c.permission)}`)];
+    return list.length ? [{ name: `${r.name} › ${x.table}`, expr: '', ols: `${t('hd.ols')}: ${list.join(', ')}` }] : [];
+  })));
 }
 
 /** Dosyada olmayan, elle doldurulacak devir bilgileri. Hiçbiri tahmin edilmez; yalnız ne sorulacağı yazılır. */
@@ -58,7 +67,7 @@ function checklist(t, R, L, EX, measures) {
   // Yerel dosya yolu ya da şirket içi sunucu varsa yenileme için ağ geçidi gerekir
   if (L.sources.some(s => ['excel', 'csv', 'file', 'folder', 'sql', 'oracle', 'postgresql', 'mysql', 'odbc', 'oledb', 'ssas'].includes(s.type) && !/^https?:/i.test(s.location || '') && !/\.database\.windows\.net$/i.test(s.location || ''))) out.push({ text: t('hd.c.gateway'), blank: true });
   out.push({ text: t('hd.c.workspace'), blank: true }, { text: t('hd.c.owner'), blank: true });
-  const roles = new Set((R.roles || []).map(r => r.name.split(' › ')[0]));
+  const roles = new Set((R.roleDefs || []).map(r => r.name));
   if (roles.size) out.push({ text: t('hd.c.roles', { n: roles.size }), blank: true });
   const noExp = measures.filter(n => !EX.get(n.id)).length;
   if (noExp) out.push({ text: t('hd.c.noExp', { n: noExp }) });
@@ -94,7 +103,8 @@ export function handoverMarkdown(t, R, L, EX, meta) {
     o.push(`### ${md(g.table || '—')}`, '');
     g.items.forEach(m => {
       o.push(`**${md(m.name)}**${m.exp ? ' — ' + md(m.exp) + (m.auto ? ` _(${md(t('hd.auto'))})_` : '') : ` — _${md(t('hd.noExp'))}_`}`, '');
-      o.push(`${md(t('hd.usedIn'))}: ${m.pages.length ? md(m.pages.join(', ')) : '_' + md(t('hd.notUsed')) + '_'}`, '');
+      o.push(`${md(t('hd.status'))}: ${md(m.status)} · ${md(t('hd.usedIn'))}: ${m.where ? md(m.where) : '_' + md(t('hd.notUsed')) + '_'}`, '');
+      if (m.broken) o.push(`**${md(m.broken)}**`, '');
       if (m.expr) o.push(fence(m.expr), '');
     });
   });
@@ -107,7 +117,7 @@ export function handoverMarkdown(t, R, L, EX, meta) {
   }
   if (H.roles.length) {
     o.push(`## ${H.pages.length ? 6 : 5}. ${md(t('hd.roles'))}`, '');
-    H.roles.forEach(r => o.push(`**${md(r.name)}**`, '', fence(r.expr), ''));
+    H.roles.forEach(r => o.push(`**${md(r.name)}**`, '', r.ols ? md(r.ols) : fence(r.expr), ''));
   }
   o.push('---', '', md(t('hd.footer', { date: meta.date })), '');
   return o.join('\n');
@@ -132,10 +142,10 @@ export function handoverHtml(t, R, L, EX, meta, lang = 'tr') {
   parts.push(`<section id="kontrol" class="checklist"><h2>${e(t('hd.check'))}</h2><p class="muted">${e(t('hd.checkLead'))}</p><ul>${H.checklist.map(c => `<li><span class="box" aria-hidden="true"></span>${e(c.text)}${c.blank ? `<span class="line" aria-label="${e(t('hd.fill'))}"></span>` : ''}</li>`).join('')}</ul></section>`);
   parts.push(sec('measurelar', `${num()}. ${t('hd.measures')}`, H.measureGroups.map(g => `<h3>${e(g.table || '—')}</h3>` + g.items.map(m => `<div class="measure">
       <p><b>${e(m.name)}</b>${m.exp ? ` — ${e(m.exp)}${m.auto ? ` <span class="auto">${e(t('hd.auto'))}</span>` : ''}` : ` — <i>${e(t('hd.noExp'))}</i>`}</p>
-      <p class="muted">${e(t('hd.usedIn'))}: ${m.pages.length ? e(m.pages.join(', ')) : `<i>${e(t('hd.notUsed'))}</i>`}</p>
+      <p class="muted">${e(t('hd.status'))}: ${e(m.status)} · ${e(t('hd.usedIn'))}: ${m.where ? e(m.where) : `<i>${e(t('hd.notUsed'))}</i>`}</p>${m.broken ? `<p><b>${e(m.broken)}</b></p>` : ''}
       ${m.expr ? `<pre>${e(m.expr)}</pre>` : ''}</div>`).join('')).join('')));
   if (H.pages.length) parts.push(sec('sayfalar', `${num()}. ${t('hd.pages')}`, H.pages.map(p => `<h3>${e(p.title)}${p.state && p.state !== 'normal' ? ` <small>(${e(t('pg.' + p.state))})</small>` : ''}</h3><ul>${p.visuals.map(v => `<li><b>${e(v.label)}</b>: ${e(v.fields.join(', '))}</li>`).join('')}</ul>`).join('')));
-  if (H.roles.length) parts.push(sec('roller', `${num()}. ${t('hd.roles')}`, H.roles.map(r => `<p><b>${e(r.name)}</b></p><pre>${e(r.expr)}</pre>`).join('')));
+  if (H.roles.length) parts.push(sec('roller', `${num()}. ${t('hd.roles')}`, H.roles.map(r => `<p><b>${e(r.name)}</b></p>${r.ols ? `<p>${e(r.ols)}</p>` : `<pre>${e(r.expr)}</pre>`}`).join('')));
   const toc = `<nav class="toc"><b>${e(t('hd.toc'))}</b><ol>${parts.slice(1).map(p => { const m = /<section id="([^"]+)"><h2>([^<]*)<\/h2>/.exec(p); return m ? `<li><a href="#${m[1]}">${m[2].replace(/^\d+\.\s*/, '')}</a></li>` : ''; }).join('')}</ol></nav>`;
   return `<!doctype html>
 <html lang="${e(lang)}"><head><meta charset="utf-8">

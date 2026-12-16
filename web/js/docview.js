@@ -2,9 +2,9 @@
 // Yalnızca HTML metni üretir; olayları app.js bağlar. Hesap yapmaz: soyağacı lineage.js'de, açıklama explain.js'de.
 // Modelden gelen HER ad ve formül esc() ile kaçışlanır (dosya içeriğine güvenilmez).
 
-import { traceUp, traceDown, relationshipWarnings } from './lineage.js';
+import { traceUp, traceDown, relationshipWarnings, usageRoute } from './lineage.js';
 import { relationshipLayout, relationshipSvg } from './diagram.js';
-import { visualName } from './i18n.js';
+import { visualName, listNames, reasonText } from './i18n.js';
 import { norm } from './core.js';
 
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -34,6 +34,23 @@ export function visualLabel(t, v) {
   return v.title ? `${v.title} (${visualName(t, v.type)})` : visualName(t, v.type);
 }
 const nodeText = n => (n.kind === 'column' ? `${n.table}[${n.name}]` : n.name);
+/** Tablonun içe aktarma dışındaki yükleme modları (DirectQuery, DirectLake, çift). */
+export const tableModes = (t, x) => [...new Set([...(x.queries || []), ...(x.parts || [])].map(q => q.mode).filter(m => m && m !== 'import'))].map(m => t('src.mode.' + (m === 'directQuery' || m === 'directLake' ? m : 'dual')));
+/** Ölçü nerede kullanılıyor: sayfalar, "X üzerinden (Sayfa)" ya da görsel dışı neden. Gerçekten kullanılmayanla karışmaz. null: hiçbir yerde. */
+export function usageLine(t, R, L, n) {
+  if (!R.hasReport) return t('st.unknown');
+  const u = usageRoute(R, L, n);
+  if (u.pages.length) return `${u.pages.join(', ')} (${u.count})`;
+  if (u.via.length) return t('ms.via', { list: listNames(t, u.via.map(v => `${v.name} (${v.pages.join(', ')})`), 4) });
+  return n.status === 'indirect' || n.status === 'review' || n.status === 'used' ? t('ms.indirect', { why: reasonText(t, n.reason) }) : null;
+}
+/** Devir belgesi ve "Dikkat edilecekler" için ortak satırlar: eksik alan ve kırık formül. */
+export function brokenLines(t, R) {
+  const out = [];
+  if (R.missing.length) out.push(t('hd.missing', { list: listNames(t, R.missing.map(m => (m.type === 'measure' ? m.name : `${m.table}[${m.name}]`)), 8) }));
+  if (R.broken.length) out.push(t('hd.broken', { list: listNames(t, R.broken.map(b => `${b.from} → ${b.refs.join(', ')}`), 8) }));
+  return out;
+}
 export const relText = r => `${r.fromTable}[${r.fromColumn}] → ${r.toTable}[${r.toColumn}]`;
 
 /** Kaynağı görünmeyen sorgu için kısa açıklama. */
@@ -149,7 +166,7 @@ export function lineageHtml(t, R, L, ds) {
     <p class="lsum">${esc(sum)}</p>${noSrc}
     <div class="lgrid" aria-label="${esc(t('doc.tab.lineage'))}">
       ${col('source', capped(srcs, s => { const l = sourceLabel(t, s); return chip('source', s.id, l.loc, l.type, l.loc); }), srcs.length)}
-      ${col('query', capped(qs, q => chip('table', q.table != null ? R.tables.findIndex(x => x.name === q.table) : -1, q.name, q.mode === 'directQuery' ? t('src.mode.directQuery') : '', q.name).replace('data-lin="table:-1"', 'disabled')), qs.length)}
+      ${col('query', capped(qs, q => chip('table', q.table != null ? R.tables.findIndex(x => x.name === q.table) : -1, q.name, q.mode === 'directQuery' || q.mode === 'directLake' ? t('src.mode.' + q.mode) : '', q.name).replace('data-lin="table:-1"', 'disabled')), qs.length)}
       ${col('table', capped(tbs, x => chip('table', x.id, x.name, x.calculated ? t('mdl.calc') : '')), tbs.length)}
       ${col('field', capped(nodes, n => chip('node', n.id, n.kind === 'column' ? `${n.table}[${n.name}]` : n.name, n.kind === 'measure' ? t('kind.measure') : '')) + (c.hiddenCols ? `<span class="muted fs13">+${c.hiddenCols} ${esc(t('kind.column'))}</span>` : ''), nodes.length)}
       ${col('visual', capped(vis, v => chip('visual', v.id, visualLabel(t, v), v.page)), vis.length)}
@@ -169,7 +186,7 @@ export function sourcesHtml(t, R, L) {
   const other = L.queries.filter(q => q.table && !q.allSourceIds.length);
   const calc = R.tables.filter(x => !x.system && x.calculated && !(x.queries || []).length);
   const otherHtml = other.length || calc.length ? `<h3>${esc(t('src.other'))}</h3><ul class="plain">${other.map(q => `<li><b>${esc(q.table)}</b> · ${esc(queryWhy(t, q))}</li>`).join('')}${calc.map(x => `<li><b>${esc(x.name)}</b> · ${esc(t('src.why.calc'))}</li>`).join('')}</ul>` : '';
-  const mcode = L.queries.filter(q => q.table).map(q => `<details class="mcode"><summary>${esc(q.table)} · ${esc(t('src.showM'))}</summary><pre class="dax">${esc(q.expr)}</pre></details>`).join('');
+  const mcode = L.queries.filter(q => q.table && q.expr).map(q => `<details class="mcode"><summary>${esc(q.table)} · ${esc(t('src.showM'))}</summary><pre class="dax">${esc(q.expr)}</pre></details>`).join('');
   return `<p class="muted">${esc(t('src.lead', { n: L.sources.length }))}</p>
     ${L.sources.length ? `<div class="tablewrap"><table class="dtable"><thead><tr><th>${esc(t('src.th.type'))}</th><th>${esc(t('src.th.loc'))}</th><th>${esc(t('src.th.tables'))}</th></tr></thead><tbody>${rows}</tbody></table></div>` : ''}
     ${L.sources.some(s => SQL_SRC.test(s.type || '')) ? `<p class="muted fs13">${esc(t('src.sh'))} <a href="https://sorgu-haritasi.ysfdurak.com/" target="_blank" rel="noopener">${esc(t('src.shLink'))} ↗</a></p>` : ''}
@@ -192,11 +209,11 @@ export function modelHtml(t, R, L) {
   if (!(R.relationships || []).length) diagram = `<p class="muted">${esc(t('mdl.noRel'))}</p>`;
   else if (!layout) diagram = `<p class="muted">${esc(t('mdl.tooMany', { n: R.tables.filter(x => !x.system).length }))}</p>`;
   else diagram = `<div class="diagramwrap">${relationshipSvg(layout, labels, { link: true })}</div><p class="muted fs13">${esc(t('mdl.legend'))}</p>`;
-  const ws = relationshipWarnings(R);
-  const warn = ws.length ? `<ul class="warnlist">${ws.map(w => `<li data-kind="${esc(w.code)}">${esc(warningText(t, R, w))}</li>`).join('')}</ul>` : `<p class="muted">${esc(t('mdl.ok'))}</p>`;
+  const ws = relationshipWarnings(R), bl = brokenLines(t, R);
+  const warn = ws.length || bl.length ? `<ul class="warnlist">${bl.map(w => `<li data-kind="broken">${esc(w)}</li>`).join('')}${ws.map(w => `<li data-kind="${esc(w.code)}">${esc(warningText(t, R, w))}</li>`).join('')}</ul>` : `<p class="muted">${esc(t('mdl.ok'))}</p>`;
   const rows = R.tables.filter(x => !x.system).map(x => {
     const cn = x.nodes.filter(id => R.nodes[id].kind === 'column').length, mn = x.nodes.filter(id => R.nodes[id].kind === 'measure').length;
-    const tags = [x.calculated ? t('mdl.calc') : '', x.hidden ? t('mdl.hidden') : '', ...(x.queries || []).filter(q => q.mode && q.mode !== 'import').map(q => q.mode === 'directQuery' ? t('src.mode.directQuery') : t('src.mode.dual'))].filter(Boolean);
+    const tags = [x.calculated ? t('mdl.calc') : '', x.hidden ? t('mdl.hidden') : '', ...tableModes(t, x)].filter(Boolean);
     return `<tr id="dt-${esc(x.id)}"><td><button class="jump" type="button" data-lin="table:${esc(x.id)}">${esc(x.name)}</button>${tags.length ? ` <span class="tag">${esc(tags.join(' · '))}</span>` : ''}</td><td class="num">${cn}</td><td class="num">${mn}</td><td>${esc(x.description || '')}</td></tr>`;
   }).join('');
   return `<h3>${esc(t('mdl.diagram'))}</h3>${diagram}
@@ -212,14 +229,13 @@ export function measuresHtml(t, R, L, EX, ds) {
   const q = norm(ds.q || '');
   const missing = all.filter(n => !EX.get(n.id)).length;
   const list = all.filter(n => (!ds.noExp || !EX.get(n.id)) && (!q || norm(n.name).includes(q) || norm(n.table).includes(q) || norm((EX.get(n.id) || {}).text || '').includes(q)));
-  const visOf = new Map(); L.visuals.forEach(v => v.nodeIds.forEach(id => { if (!visOf.has(id)) visOf.set(id, []); visOf.get(id).push(v); }));
   const items = list.slice(0, 300).map(n => {
-    const e = EX.get(n.id), vs = visOf.get(n.id) || [];
-    const pages = [...new Set(vs.map(v => v.page))];
+    const e = EX.get(n.id);
     return `<li class="mrow">
       <div class="mhead"><b>${esc(n.name)}</b><span class="muted fs13">${esc(n.table || '')}</span><span class="pill" data-s="${esc(n.status)}">${esc(t('st.' + n.status))}</span></div>
       ${e ? `<p class="mexp"><span class="by ${esc(e.by)}">${esc(t(e.by === 'author' ? 'ms.byAuthor' : 'ms.byRule'))}</span>${esc(e.text)}</p>` : `<p class="mexp muted">${esc(t('ms.none'))}</p>`}
-      <p class="muted fs13 m0">${esc(t('ms.where'))}: ${pages.length ? esc(pages.join(', ')) + ` (${vs.length})` : esc(t('ms.nowhere'))}</p>
+      <p class="muted fs13 m0">${esc(t('ms.where'))}: ${esc(usageLine(t, R, L, n) || t('ms.nowhere'))}</p>
+      ${n.unresolved.length ? `<p class="warnline fs13 m0">${esc(t('brk.one', { refs: n.unresolved.join(', ') }))}</p>` : ''}
       <details><summary>${esc(t('d.formula'))}</summary><pre class="dax">${esc(n.expr || '')}</pre></details>
       <div class="btns sm"><button class="btn" type="button" data-lin="node:${esc(n.id)}">${esc(t('ms.toLineage'))}</button><button class="btn" type="button" data-toclean="n:${esc(n.id)}">${esc(t('ms.toClean'))}</button></div>
     </li>`;
@@ -261,4 +277,24 @@ export function docBodyHtml(t, R, L, EX, ds) {
     case 'pages': return pagesHtml(t, R, L);
     default: return lineageHtml(t, R, L, ds);
   }
+}
+
+/* ---------------------------------------------------------------- Temizle görünümünün metin parçaları */
+
+/** Harita en çok max kare çizer; her durumdan payı kadar alır ki resim gerçek dağılımı göstersin (az olan durum da görünür). */
+export function sampleByStatus(list, max, order) {
+  if (list.length <= max) return list;
+  return order.flatMap(s => { const g = list.filter(x => x.status === s); return g.slice(0, g.length ? Math.max(1, Math.floor(g.length * max / list.length)) : 0); });
+}
+
+/** Kopyanın doğrulama sonucu. Sorun varsa indirme ikinci plana düşer ve hangi işaretin kaldırılacağı söylenir. */
+export function cleanResultHtml(t, c) {
+  const v = c.v, k = v.counts;
+  const left = c.plan.skipped.length, title = !v.ok ? t('c.fail') : left ? t('c.partial', { r: c.plan.removed.length, s: left }) : t('c.ok');
+  return `<div class="impact${esc(v.ok ? (left ? ' part' : '') : ' warn')}"><b>${esc(title)}</b>
+        <span>${esc(t('c.counts', { mb: k.before.measure, ma: k.after.measure, cb: k.before.column, ca: k.after.column, tb: k.before.table, ta: k.after.table }))}</span>
+        <ul class="checks">${v.checks.map(ch => `<li data-ok="${esc(ch.ok)}"><span aria-hidden="true">${ch.ok ? '✓' : '✗'}</span> ${esc(t('chk.' + ch.code, { n: ch.n }))}${ch.ok ? '' : ': ' + esc(listNames(t, ch.items, 4))}${ch.already && ch.already.length ? ` <span class="muted">(${esc(t('chk.already', { names: listNames(t, ch.already, 3) }))})</span>` : ''}</li>`).join('')}</ul></div>
+        ${v.ok ? '' : `<p class="fs135">${esc(v.suspects.length ? t('c.failHelp', { names: listNames(t, v.suspects, 6) }) : t('c.failHelpAny'))}</p>`}
+        ${c.url ? `<button class="btn${esc(v.ok ? ' primary' : '')}" type="button" id="saveClean">${esc(t(v.ok ? 'c.download' : 'c.downloadAnyway', { name: c.name }))}</button><div class="copied" role="status">${esc(c.saveMsg || '')}</div><p class="muted fs125">${esc(t('c.downloadNote'))}</p>` : ''}
+        ${v.ok ? `<p class="muted fs13">${esc(t('c.next'))}</p>` : ''}`;
 }

@@ -227,22 +227,28 @@ export function modelFromMetadata(db) {
   const colType = c => c.Type != null ? c.Type : c.BindingType; // 1 veri, 2 hesaplanmış, 3 satır no, 4 hesaplanmış tablo sütunu
   const FSD = byId(rows('FormatStringDefinition')), DRD = byId(rows('DetailRowsDefinition'));
   const kpis = new Map(rows('KPI').map(k => [k.MeasureID, k]));
-  const out = { tables: [], relationships: [], roles: [], roleDefs: [], functions: [], expressions: [] };
+  const out = { tables: [], relationships: [], roles: [], roleDefs: [], functions: [], expressions: [], dataSources: [] };
   const tbls = new Map();
   // SystemFlags bit 1: motorun iç tabloları (H$, R$, U$...). Bunlar kullanıcı nesnesi değildir, atlanır.
   [...T.values()].forEach(t => {
     const name = t.Name;
     if ((t.SystemFlags || 0) & 1) return;
     const tbl = { name, hidden: !!t.IsHidden, system: !!t.ShowAsVariationsOnly || /^(LocalDateTable|DateTableTemplate)_/i.test(name),
-      dataCategory: t.DataCategory || '', calculated: false, expr: '', calcGroup: false, calcItems: [], columns: [], measures: [], hierarchies: [], queries: [], description: t.Description || '' };
+      dataCategory: t.DataCategory || '', calculated: false, expr: '', calcGroup: false, calcItems: [], columns: [], measures: [], hierarchies: [], queries: [], parts: [], calendars: [], selectionExprs: [], refresh: '', description: t.Description || '' };
     tbls.set(t.ID, tbl); out.tables.push(tbl);
   });
   const variationTable = new Map();
   rows('Variation').forEach(v => { const h = H.get(v.DefaultHierarchyID); const t = h && T.get(h.TableID); if (t) { if (!variationTable.has(v.ColumnID)) variationTable.set(v.ColumnID, []); variationTable.get(v.ColumnID).push(t.Name); } });
+  // Gruplama sütunu, alan parametresi, toplama tablosu (tablolar eski dosyalarda yoktur; yoksa boş gelir)
+  const groupBy = new Map(), RCD = byId(rows('RelatedColumnDetails')), alt = new Map(rows('AlternateOf').map(a => [a.ColumnID, a]));
+  rows('GroupByColumn').forEach(g => { const d = RCD.get(g.RelatedColumnDetailsID), c = C.get(g.GroupingColumnID); if (d && c) { if (!groupBy.has(d.ColumnID)) groupBy.set(d.ColumnID, []); groupBy.get(d.ColumnID).push(colName(c)); } });
+  const paramMeta = new Set(rows('ExtendedProperty').filter(x => x.Name === 'ParameterMetadata').map(x => x.ObjectID));
+  const alternate = id => { const a = alt.get(id); if (!a) return null; const c = C.get(a.BaseColumnID), t = T.get(a.BaseTableID || (c && c.TableID)); return t ? { table: t.Name, column: c ? colName(c) : null } : null; };
   [...C.values()].sort((a, b) => (a.DisplayOrdinal || 0) - (b.DisplayOrdinal || 0)).forEach(c => {
     const tbl = tbls.get(c.TableID), ty = colType(c); if (!tbl || ty === 3) return;
     tbl.columns.push({ name: colName(c), hidden: !!c.IsHidden, calculated: ty === 2, expr: ty === 2 ? (c.Expression || '') : '',
       sortBy: c.SortByColumnID ? colName(C.get(c.SortByColumnID)) : null, isKey: !!c.IsKey, variationTables: variationTable.get(c.ID) || [],
+      groupBy: groupBy.get(c.ID) || [], paramMeta: paramMeta.has(c.ID), alternateOf: alternate(c.ID),
       source: ty === 2 ? '' : String(c.SourceColumn || '').replace(/^\[(.*)\]$/, '$1'), description: c.Description || '' });
   });
   rows('Measure').forEach(m => {
@@ -251,7 +257,7 @@ export function modelFromMetadata(db) {
     const extras = [m.FormatStringDefinitionID && FSD.get(m.FormatStringDefinitionID) && FSD.get(m.FormatStringDefinitionID).Expression,
       m.DetailRowsDefinitionID && DRD.get(m.DetailRowsDefinitionID) && DRD.get(m.DetailRowsDefinitionID).Expression,
       k && k.TargetExpression, k && k.StatusExpression, k && k.TrendExpression].filter(Boolean).join('\n');
-    tbl.measures.push({ name: m.Name, expr: m.Expression || '', extras, hidden: !!m.IsHidden, folder: m.DisplayFolder || '', description: m.Description || '' });
+    tbl.measures.push({ name: m.Name, expr: m.Expression || '', extras, format: m.FormatString || '', hidden: !!m.IsHidden, folder: m.DisplayFolder || '', description: m.Description || '' });
   });
   const levels = rows('Level');
   [...H.values()].forEach(h => {
@@ -259,18 +265,32 @@ export function modelFromMetadata(db) {
     tbl.hierarchies.push({ name: h.Name, levels: levels.filter(l => l.HierarchyID === h.ID).sort((a, b) => (a.Ordinal || 0) - (b.Ordinal || 0)).map(l => ({ name: l.Name, column: colName(C.get(l.ColumnID)) })) });
   });
   // Bölüm türü: 2 hesaplanmış (DAX), 4 Power Query (M). Mod: 0 içe aktarma, 1 DirectQuery
+  const DS = byId(rows('DataSource')), EX = byId(rows('Expression'));
+  DS.forEach(d => out.dataSources.push({ name: d.Name, connectionString: d.ConnectionString || '' }));
   rows('Partition').forEach(p => {
     const tbl = tbls.get(p.TableID); if (!tbl) return;
     if (p.Type === 2) { tbl.calculated = true; tbl.expr += (p.QueryDefinition || '') + '\n'; }
     else if (p.Type === 4 && p.QueryDefinition) tbl.queries.push({ name: p.Name || tbl.name, expr: p.QueryDefinition, mode: p.Mode === 1 ? 'directQuery' : 'import' });
+    else if (p.Type === 1) tbl.parts.push({ name: p.Name || tbl.name, kind: 'query', source: (DS.get(p.DataSourceID) || {}).Name || '', entity: '', mode: 'import' });
+    else if (p.Type === 5 || p.ExpressionSourceID) tbl.parts.push({ name: p.Name || tbl.name, kind: 'entity', source: (EX.get(p.ExpressionSourceID) || {}).Name || '', entity: p.EntityName || '', mode: p.Mode === 5 ? 'directLake' : 'import' });
   });
-  rows('Expression').forEach(e => { if (e.Expression && (e.Kind == null || e.Kind === 0)) out.expressions.push({ name: e.Name, expr: e.Expression, description: e.Description || '' }); });
+  rows('RefreshPolicy').forEach(r => { const tbl = tbls.get(r.TableID); if (tbl) tbl.refresh = [r.SourceExpression, r.PollingExpression].filter(Boolean).join('\n'); });
+  const CAL = byId(rows('Calendar')), CCG = byId(rows('CalendarColumnGroup')), calOut = new Map();
+  CAL.forEach(k => { const tbl = tbls.get(k.TableID); if (tbl) { const o = { name: k.Name, columns: [] }; calOut.set(k.ID, o); tbl.calendars.push(o); } });
+  rows('CalendarColumnReference').forEach(r => { const g = CCG.get(r.CalendarColumnGroupID), o = calOut.get(g ? g.CalendarID : r.CalendarID), c = C.get(r.ColumnID); if (o && c) o.columns.push(colName(c)); });
+  rows('Expression').forEach(e => { if (e.Expression && (e.Kind == null || e.Kind === 0)) out.expressions.push({ name: e.Name, expr: e.Expression, description: e.Description || '', valuesColumn: e.ParameterValuesColumnID && C.get(e.ParameterValuesColumnID) ? { table: (T.get(C.get(e.ParameterValuesColumnID).TableID) || {}).Name, column: colName(C.get(e.ParameterValuesColumnID)) } : null }); });
   const CG = byId(rows('CalculationGroup'));
   rows('CalculationItem').forEach(ci => {
     const g = CG.get(ci.CalculationGroupID), tbl = g && tbls.get(g.TableID); if (!tbl) return;
     tbl.calcGroup = true;
     const fs = ci.FormatStringDefinitionID && FSD.get(ci.FormatStringDefinitionID);
     tbl.calcItems.push({ name: ci.Name, expr: (ci.Expression || '') + '\n' + (fs ? fs.Expression || '' : '') });
+  });
+  // Seçim yokken ya da çoklu seçimde çalışan ifadeler (noSelectionExpression, multipleOrEmptySelectionExpression)
+  rows('CalculationExpression').forEach(x => {
+    const g = CG.get(x.CalculationGroupID), tbl = g && tbls.get(g.TableID); if (!tbl || !x.Expression) return;
+    const fs = x.FormatStringDefinitionID && FSD.get(x.FormatStringDefinitionID);
+    tbl.calcGroup = true; tbl.selectionExprs.push({ name: x.Name || 'selectionExpression', expr: x.Expression + '\n' + (fs ? fs.Expression || '' : '') });
   });
   const relCol = (r, modern, legacy) => r[modern] != null ? r[modern] : r[legacy];
   rows('Relationship').forEach(r => {
@@ -285,11 +305,14 @@ export function modelFromMetadata(db) {
   rows('TablePermission').forEach(tp => { if (!tp.FilterExpression) return; const r = R.get(tp.RoleID), t = T.get(tp.TableID); out.roles.push({ name: (r ? r.Name : '?') + ' › ' + (t ? t.Name : '?'), table: t ? t.Name : null, expr: tp.FilterExpression }); });
   // Rol tanımları (denetim için). ModelPermission: 1 None, 2 Read, 3 ReadRefresh, 4 Refresh, 5 Administrator (TOM).
   // OLS: sütun izni ya da varsayılan dışı MetadataPermission; değer kesin bilinmediğinde OLS var sayılır (yanlış "boş rol" uyarısı vermemek için).
+  const OLS = { 1: 'none', 2: 'read' };
   const PERM = { 1: 'none', 2: 'read', 3: 'readRefresh', 4: 'refresh', 5: 'administrator' };
-  const colPerm = new Set(rows('ColumnPermission').map(c => c.TablePermissionID));
+  const colPerms = rows('ColumnPermission'), colPerm = new Set(colPerms.map(c => c.TablePermissionID));
   const tps = rows('TablePermission');
   [...R.values()].forEach(r => out.roleDefs.push({ name: r.Name, permission: PERM[r.ModelPermission] || 'read',
-    tables: tps.filter(tp => tp.RoleID === r.ID).map(tp => ({ table: (T.get(tp.TableID) || {}).Name || '?', expr: tp.FilterExpression || '', ols: colPerm.has(tp.ID) || !!tp.MetadataPermission })) }));
+    tables: tps.filter(tp => tp.RoleID === r.ID).map(tp => ({ table: (T.get(tp.TableID) || {}).Name || '?', expr: tp.FilterExpression || '', ols: colPerm.has(tp.ID) || !!tp.MetadataPermission,
+      olsTable: tp.MetadataPermission ? OLS[tp.MetadataPermission] || String(tp.MetadataPermission) : '',
+      olsColumns: colPerms.filter(c => c.TablePermissionID === tp.ID && C.get(c.ColumnID)).map(c => ({ column: colName(C.get(c.ColumnID)), permission: OLS[c.MetadataPermission] || 'default' })) })) }));
   rows('Function').forEach(f => { if (f.Expression) out.functions.push({ name: f.Name, expr: f.Expression }); });
   return out;
 }

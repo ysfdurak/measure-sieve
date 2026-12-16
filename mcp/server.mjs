@@ -96,6 +96,8 @@ server.registerTool('modeli_tara', {
   const tbl = x.tableItems.filter(show);
   if (tbl.length) { out.push('', `### ${t('tab.table')}`); tbl.forEach(tb => out.push(`- [${t('st.' + tb.status)}] '${tb.name}' — ${reasonText(t, tb.reason)}`)); }
   if (x.duplicates.length) { out.push('', `### ${t('dup.title', { n: x.duplicates.length })}`); x.duplicates.forEach(g => out.push('- ' + g.map(i => x.nodes[i].name).join(' = '))); }
+  if (x.sameExpr.length) { out.push('', `### ${t('near.title', { n: x.sameExpr.length })}`, t('near.text')); x.sameExpr.forEach(g => out.push('- ' + g.map(i => x.nodes[i].name).join(' ~ '))); }
+  if (x.broken.length) { out.push('', `### ${t('brk.title', { n: x.broken.length })}`); x.broken.forEach(b => out.push(`- ${b.from} → ${b.refs.join(', ')}`)); }
   if (x.missing.length) { out.push('', `### ${t('miss.title', { n: x.missing.length })}`); x.missing.forEach(m => out.push(`- ${m.type === 'measure' ? '[' + m.name + ']' : m.table + '[' + m.name + ']'}`)); }
   if (x.autoDate) out.push('', `${t('auto.title', { n: x.autoDate })}. ${t('auto.text')}`);
   return text(out.join('\n'));
@@ -116,20 +118,25 @@ server.registerTool('oge_detayi', {
   const tb = !n && x.tableItems.find(i => norm(i.name) === norm(nm));
   if (tb) {
     const lines = [`'${tb.name}' — [${t('st.' + tb.status)}] ${reasonText(t, tb.reason)}`];
+    const use = [...[...tb.usedByNodes].map(i => nodeLabel(x.nodes[i])), ...[...tb.usedByTables].map(i => `'${x.tables[i].name}'`), ...[...tb.mUsedBy].map(i => `'${x.tables[i].name}' (Power Query)`), ...[...tb.mUsedByExprs].map(n => `${n} (Power Query)`), ...tb.structural.map(s => `${s.label} (${t('what.' + s.what)})`)];
+    if (use.length) lines.push(`${t('d.where')}: ${use.join(', ')}`);
     tb.nodes.map(i => x.nodes[i]).forEach(c => lines.push(`- ${t('kind.' + c.kind)} ${c.name}: [${t('st.' + c.status)}] ${reasonText(t, c.reason)}`));
     return text(lines.join('\n'));
   }
   if (!n) return text(`"${ad}" bulunamadı / not found.`);
   const multi = x.reports.length > 1, lines = [`${nodeLabel(n)} (${t('kind.' + n.kind)}) — [${t('st.' + n.status)}] ${reasonText(t, n.reason)}`];
   if (n.expr) lines.push('', `${t('d.formula')}:`, '```dax', n.expr, '```');
-  if (n.usages.length || n.structural.length) {
+  if (n.unresolved.length) lines.push('', t('brk.one', { refs: n.unresolved.join(', ') }));
+  if (n.usages.length || n.structural.length || n.hierarchies.length) {
     lines.push('', `${t('d.where')}:`);
     n.usages.forEach(u => { const s = usageText(t, u, multi); lines.push(`- ${s.place} · ${s.extra}`); });
     n.structural.forEach(s => lines.push(`- ${s.label} · ${t('what.' + s.what)}`));
+    n.hierarchies.forEach(h => lines.push(`- ${h.name} · ${t('d.hier')}`));
   }
   if (n.usedBy.size) lines.push('', `${t('d.usedBy')}: ${[...n.usedBy].map(i => nodeLabel(x.nodes[i])).join(', ')}`);
   if (n.uses.size) lines.push(`${t('d.uses')}: ${[...n.uses].map(i => nodeLabel(x.nodes[i])).join(', ')}`);
   if (n.duplicates.length) lines.push(`${t('d.dups')}: ${n.duplicates.map(i => x.nodes[i].name).join(', ')}`);
+  if (n.sameExpr.length) lines.push(`${t('d.sameExpr')}: ${n.sameExpr.map(i => x.nodes[i].name).join(', ')}`);
   return text(lines.join('\n'));
 });
 
@@ -231,7 +238,7 @@ server.registerTool('silme_plani', {
   const strip = s => s.replace(/<\/?b>/g, '');
   if (plan.warnings.length) {
     lines.push('', t('panel.warn') + ':');
-    plan.warnings.forEach(w => lines.push('- ' + strip(w.code === 'breaks' ? t('w.breaks', { label: w.label, names: w.names.join(', ') }) : w.code === 'inReport' ? t('w.inReport', { label: w.label, n: w.n }) : t('w.structural', { label: w.label, what: t('what.' + w.what) }))));
+    plan.warnings.forEach(w => lines.push('- ' + strip(w.code === 'breaks' ? t('w.breaks', { label: w.label, names: w.names.join(', ') }) : w.code === 'inReport' ? t('w.inReport', { label: w.label, n: w.n }) : t('w.structural', { label: w.label, what: t('what.' + w.what) + (w.what !== 'relationship' && w.detail ? ` (${w.detail})` : '') }))));
   } else lines.push('', `${t('panel.safe')} ${t('panel.safeSub')}`);
   lines.push('', 'Tabular Editor (C# Script):', '```csharp', sc.script, '```');
   if (sc.powerQuery) lines.push('', 'Power Query:', '```powerquery', sc.powerQuery, '```');
@@ -271,14 +278,23 @@ server.registerTool('temiz_kopya_olustur', {
     yol: z.string().describe('PBIT dosyası, PBIP klasörü ya da model.bim'), model: z.string().optional(), dil: LANG,
     ogeler: z.array(z.string()).optional().describe('Kaldırılacak öğeler; boşsa adaylar'),
     kapsam: z.array(z.enum(['measure', 'sutun', 'tablo'])).optional().describe('ogeler boşsa hangi adaylar (varsayılan: measure)'),
+    raporlar: z.array(z.string()).optional().describe('Aynı modele bağlı, modeli olmayan ayrı rapor dosyaları (PBIX). Verilmezse o raporlarda kullanılan öğeler aday görünebilir; kopyaya yazılmazlar.'),
     hedef: z.string().optional().describe('Kopyanın yolu (varsayılan: aslının yanında .temiz / -temiz)')
   }),
   annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false }
-}, async ({ yol, model, dil, ogeler, kapsam, hedef }) => {
+}, async ({ yol, model, dil, ogeler, kapsam, raporlar, hedef }) => {
   const t = makeT(dil || 'tr'), real = await checkPath(yol);
   const r = await readPath(real);
   if (r.error) return text(noteText(t, { code: r.error, args: { name: r.label } }).text);
-  const { projects } = buildProjects([r.extraction]);
+  const more = [];
+  for (const p of raporlar || []) {
+    const e = await readPath(await checkPath(p));
+    if (e.error) return text(noteText(t, { code: e.error, args: { name: e.label } }).text);
+    if (!e.extraction.reports.length || e.extraction.models.length || e.extraction.unreadableModel) return text(`${e.label}: modeli olmayan bir rapor değil, kopya oluşturulmadı. / not a report without a model, no copy was made.`);
+    more.push(e.extraction);
+  }
+  const { projects } = buildProjects([r.extraction, ...more]);
+  if (more.length && projects.filter(p => p.model).length !== 1) return text('Ek raporlar yalnız tek modelli dosyayla kullanılabilir. / Extra reports need a file with a single model.');
   const x0 = projects.find(p => !model || norm(p.label) === norm(model)) || projects[0];
   if (!x0 || !x0.model) return text('Model bulunamadı. / No model found.');
   const x = analyze(x0);
@@ -310,11 +326,12 @@ server.registerTool('temiz_kopya_olustur', {
     const [bytes] = [...out.changed.values()]; await fs.writeFile(target, bytes);
   }
   const k = v.counts;
-  lines.push(`${t(v.ok ? 'c.ok' : 'c.fail')} → ${target}`, t('c.counts', { mb: k.before.measure, ma: k.after.measure, cb: k.before.column, ca: k.after.column, tb: k.before.table, ta: k.after.table }));
-  v.checks.forEach(c => lines.push(`${c.ok ? '✓' : '✗'} ${t('chk.' + c.code)}${c.ok ? '' : ': ' + c.items.join(', ')}`));
+  lines.push(`${!v.ok ? t('c.fail') : plan.skipped.length ? t('c.partial', { r: plan.removed.length, s: plan.skipped.length }) : t('c.ok')} → ${target}`, t('c.counts', { mb: k.before.measure, ma: k.after.measure, cb: k.before.column, ca: k.after.column, tb: k.before.table, ta: k.after.table }));
+  v.checks.forEach(c => lines.push(`${c.ok ? '✓' : '✗'} ${t('chk.' + c.code, { n: c.n })}${c.ok ? '' : ': ' + c.items.join(', ')}${c.already && c.already.length ? ` (${t('chk.already', { names: listNames(t, c.already, 6) })})` : ''}`));
+  if (!v.ok) lines.push(v.suspects.length ? t('c.failHelp', { names: v.suspects.join(', ') }) : t('c.failHelpAny'));
   lines.push('', `Kaldırılan / removed (${plan.removed.length}): ${plan.removed.join(', ')}`);
   if (plan.skipped.length) { lines.push('', t('c.skippedTitle', { n: plan.skipped.length }) + ':'); plan.skipped.slice(0, 60).forEach(s => lines.push(`- ${s.label}: ${t('sk.' + s.code, { detail: s.code === 'structural' ? t('what.' + s.detail) : s.detail })}`)); }
-  lines.push('', t('c.next'));
+  if (v.ok) lines.push('', t('c.next'));
   return text(lines.join('\n'));
 });
 

@@ -1,12 +1,12 @@
 // Measure Sieve · tarayıcı arayüzü
 // Dosyaları okur, çekirdeğe (core.js) verir ve sonucu çizer. Hesap yapmaz; tüm kararlar çekirdekte.
-import { extractGroup, buildProjects, analyze, removalPlan, teScript, sniff, STATUS_ORDER, CANDIDATE, norm, nodeLabel, tokenizeDax, readZipEntry, entryLimit, LIMITS } from './core.js';
+import { extractGroup, buildProjects, analyze, removalPlan, teScript, sniff, STATUS_ORDER, CANDIDATE, norm, nodeLabel, tokenizeDax, readZipEntry, entryLimit, LIMITS, foldName, tsvCell, newestProject, flatPartsLost } from './core.js';
 import { makeT, reasonText, noteText, usageText, listNames, LANGS } from './i18n.js';
 import { sampleEntries, sampleName } from './sample.js';
 import { cleanupPlan, buildCleanFiles, verifyCopy, packCopy } from './clean.js';
 import { buildLineage } from './lineage.js';
 import { explainAll } from './explain.js';
-import { docHeadHtml, docTabsHtml, docBodyHtml, exportHtml, defaultStart, DOC_TABS } from './docview.js';
+import { docHeadHtml, docTabsHtml, docBodyHtml, exportHtml, defaultStart, DOC_TABS, sampleByStatus, cleanResultHtml } from './docview.js';
 import { handoverMarkdown, handoverHtml } from './docgen.js';
 
 const $ = s => document.querySelector(s);
@@ -43,11 +43,13 @@ function docData() {
 }
 const key = (kind, id) => (kind === 'table' ? 't:' : 'n:') + id;
 
-function setProjects(extractions) {
+/** fresh: az önce yüklenen dosyalar. Sonuç onlara geçer; yoksa yeni dosya yalnız listeye eklenmiş gibi görünürdü. */
+function setProjects(extractions, fresh = []) {
   const { projects, notes } = buildProjects(extractions);
   state.projects = projects; state.projectNotes = notes;
   const best = projects.reduce((b, p, i) => (p.model && p.reports.length && (b < 0 || !projects[b].reports.length)) ? i : b, -1);
-  selectProject(best >= 0 ? best : 0);
+  const pick = newestProject(projects, fresh);
+  selectProject(pick >= 0 ? pick : best >= 0 ? best : 0);
 }
 function selectProject(i) {
   state.pi = i;
@@ -76,7 +78,7 @@ async function zipGroup(file) {
 }
 async function ingest(items) {
   if (!items.length) return;
-  const groups = [], notes = [], loose = [];
+  const groups = [], notes = [], loose = []; let flat = false;
   if (typeof window.JSZip === 'undefined' && items.some(i => /\.(pbit|pbix|zip)$/i.test(i.file.name))) { state.loadNotes = [{ code: 'zipMissing', err: true }]; render(); return; }
   setBusy(true);
   try {
@@ -92,8 +94,7 @@ async function ingest(items) {
       if (loose.length === 1 && /\.pbip$/i.test(loose[0].file.name)) notes.push({ code: 'pbipPointer', err: true, args: { name: loose[0].file.name } });
       else {
         // "Dosya seç" ile PBIP parçaları tek tek seçildiyse klasör yolları yoktur: sayfa/görsel dosyaları eşlenemez, rapor kaybolur
-        const flat = loose.length > 1 && !loose.some(i => (i.path || '').includes('/')) && loose.some(i => /^(visual|page|pages|report|definition)\.json$|\.(tmdl|pbir|pbism|pbip)$|^\.platform$/i.test(i.file.name));
-        if (flat) notes.push({ code: 'pbipFlat', err: true });
+        flat = loose.length > 1 && !loose.some(i => (i.path || '').includes('/')) && loose.some(i => /^(visual|page|pages|report|definition)\.json$|\.(tmdl|pbir|pbism|pbip)$|^\.platform$/i.test(i.file.name));
         const first = loose[0].path || loose[0].file.name, top = first.includes('/') ? first.split('/')[0] : (loose.length > 1 ? (loose.find(i => /\.pbip$/i.test(i.file.name)) || loose[0]).file.name : loose[0].file.name);
         // Okunacak metin dosyalarına boyut sınırı (veri önbelleği gibi büyük dosyalar yalnız kopyaya aynen aktarılır)
         groups.push({ label: top, kind: 'folder', entries: loose.map(i => ({ path: i.path || i.file.name, read: async () => {
@@ -104,12 +105,14 @@ async function ingest(items) {
     }
     const extracted = [];
     for (const g of groups) extracted.push(await extractGroup(g));
+    // Uyarı yalnız gerçekten okunamayan bir parça varsa: model.bim + report.json desteklenen bir seçimdir
+    if (flat && flatPartsLost(loose.map(i => i.file.name), extracted[extracted.length - 1].reports.length > 0)) notes.push({ code: 'pbipFlat', err: true });
     const useful = extracted.filter(x => x.models.length || x.reports.length);
-    extracted.filter(x => !x.models.length && !x.reports.length).forEach(x => notes.push({ code: 'noContent', err: true, args: { name: x.label } }));
+    extracted.filter(x => !x.models.length && !x.reports.length).forEach(x => notes.push(...(x.notes.length ? x.notes.map(n => ({ ...n, err: true })) : [{ code: 'noContent', err: true, args: { name: x.label } }])));
     if (useful.length) {
       if (state.sample) { state.extractions = []; state.sample = false; }
       state.extractions.push(...useful);
-      setProjects(state.extractions);
+      setProjects(state.extractions, useful);
     }
     state.loadNotes = notes;
   } finally { setBusy(false); }
@@ -142,12 +145,14 @@ function renderTabs() {
   const mp = $('#modelpick'); mp.hidden = state.projects.length < 2;
   if (!mp.hidden) $('#modelSelect').innerHTML = state.projects.map((p, i) => `<option value="${esc(i)}" ${i === state.pi ? 'selected' : ''}>${esc(p.label)}${p.model ? '' : ' (PBIX)'}</option>`).join('');
 }
+const MAP_MAX = 600;
+const brokenNames = R => R.broken.map(b => `${b.from} → ${b.refs.join(', ')}`);
 function renderTop() {
   const R = state.res;
   renderTabs();
   $('#reset').hidden = state.sample;
   $('#sources').innerHTML = state.sample ? `<span class="source sample">${esc(t('sample.badge'))}</span>` : state.extractions.map(x => `<span class="source">${esc(x.label)}</span>`).join('');
-  if (!R) { $('#headline').textContent = ''; $('#scope').textContent = ''; $('#sieve').innerHTML = ''; $('#chips').innerHTML = ''; $('#notices').innerHTML = notesHtml(state.loadNotes); return; }
+  if (!R) { $('#headline').textContent = ''; $('#scope').textContent = ''; $('#sieve').innerHTML = ''; $('#chips').innerHTML = ''; $('#mapNote').hidden = true; $('#notices').innerHTML = notesHtml(state.loadNotes); return; }
   const items = itemsOfTab(), n = s => items.filter(x => x.status === s).length, cand = n('unused') + n('chain'), rev = n('review');
   let head;
   if (!R.hasModel) head = esc(t('head.noModel', { n: R.items.filter(x => x.kind === 'measure').length }));
@@ -165,12 +170,17 @@ function renderTop() {
   if (R.duplicates.length && state.tab === 'measure') {
     html += `<div class="notice info"><b>${esc(t('dup.title', { n: R.duplicates.length }))}</b><span>${esc(t('dup.text'))}</span><div class="links">${R.duplicates.map(g => g.map(id => `<button class="jump" type="button" data-jump="n:${esc(id)}">${esc(R.nodes[id].name)}</button>`).join(' = ')).join('<span class="muted">·</span>')}</div></div>`;
   }
+  if (R.sameExpr.length && state.tab === 'measure') {
+    html += `<div class="notice info"><b>${esc(t('near.title', { n: R.sameExpr.length }))}</b><span>${esc(t('near.text'))}</span><div class="links">${R.sameExpr.map(g => g.map(id => `<button class="jump" type="button" data-jump="n:${esc(id)}">${esc(R.nodes[id].name)}</button>`).join(' ~ ')).join('<span class="muted">·</span>')}</div></div>`;
+  }
+  if (R.broken.length) html += `<div class="notice err"><b>${esc(t('brk.title', { n: R.broken.length }))}</b><span>${esc(t('brk.text', { names: listNames(t, brokenNames(R), 6) }))}</span></div>`;
   if (R.autoDate && state.tab !== 'measure') html += `<div class="notice info"><b>${esc(t('auto.title', { n: R.autoDate }))}</b><span>${esc(t('auto.text'))}</span></div>`;
   $('#notices').innerHTML = html;
-  const list = sorted(), sieve = $('#sieve');
+  const all = sorted(), list = sampleByStatus(all, MAP_MAX, STATUS_ORDER), sieve = $('#sieve');
   sieve.classList.toggle('dense', list.length > 80);
   sieve.setAttribute('aria-label', t('tab.' + state.tab));
-  sieve.innerHTML = list.slice(0, 600).map(x => `<button class="cell" type="button" data-s="${esc(x.status)}" data-jump="${esc(rowKey(x))}" title="${esc(itemLabel(x))}: ${esc(t('st.' + x.status))}" aria-label="${esc(itemLabel(x))}: ${esc(t('st.' + x.status))}"></button>`).join('');
+  sieve.innerHTML = list.map(x => `<button class="cell" type="button" data-s="${esc(x.status)}" data-jump="${esc(rowKey(x))}" title="${esc(itemLabel(x))}: ${esc(t('st.' + x.status))}" aria-label="${esc(itemLabel(x))}: ${esc(t('st.' + x.status))}"></button>`).join('');
+  const mapNote = $('#mapNote'); mapNote.hidden = all.length <= list.length; mapNote.textContent = mapNote.hidden ? '' : t('map.note', { n: all.length, k: list.length });
   const present = STATUS_ORDER.filter(s => n(s));
   $('#chips').innerHTML = [`<button class="chip" type="button" data-filter="all" aria-pressed="${esc(state.filter === 'all')}"><b>${items.length}</b> ${esc(t('chip.all'))}</button>`,
     ...present.map(s => `<button class="chip" type="button" data-filter="${esc(s)}" aria-pressed="${esc(state.filter === s)}"><span class="cell small" data-s="${esc(s)}"></span><b>${n(s)}</b> ${esc(t('st.' + s))}</button>`)].join('');
@@ -186,7 +196,7 @@ function formulaHtml(n, R) {
     if (tok.t === 'comment') return `<span class="cm">${esc(tok.v)}</span>`;
     if (tok.t === 'string') return `<span class="st">${esc(tok.v)}</span>`;
     if (tok.t === 'ref') {
-      const d = [...n.uses].map(i => R.nodes[i]).find(x => norm(x.name) === norm(tok.name) && (!tok.table || norm(x.table) === norm(tok.table) || x.kind === 'measure'));
+      const d = [...n.uses].map(i => R.nodes[i]).find(x => foldName(x.name) === foldName(tok.name) && (!tok.table || foldName(x.table) === foldName(tok.table) || x.kind === 'measure'));
       return d ? `<button class="jump" type="button" data-jump="n:${esc(d.id)}">${esc(tok.v)}</button>` : `<span class="rf">${esc(tok.v)}</span>`;
     }
     return esc(tok.v);
@@ -198,19 +208,26 @@ function detailHtml(x, R) {
   const multi = R.reports.length > 1;
   if (x.nodes && Array.isArray(x.nodes)) {
     const mem = x.nodes.map(i => R.nodes[i]).sort((a, b) => STATUS_ORDER.indexOf(a.status) - STATUS_ORDER.indexOf(b.status));
+    const jn = i => `<button class="jump" type="button" data-jump="n:${esc(i)}">${esc(nodeLabel(R.nodes[i]))}</button>`, jt = i => `<button class="jump" type="button" data-jump="t:${esc(i)}">${esc(R.tables[i].name)}</button>`;
+    const tableUse = [...x.usedByNodes].map(i => `${jn(i)} <span>· ${esc(t('d.formula'))}</span>`).concat([...x.usedByTables].map(i => `${jt(i)} <span>· ${esc(t('d.tableFormula'))}</span>`),
+      [...x.mUsedBy].map(i => `${jt(i)} <span>· ${esc(t('what.mquery'))}</span>`), [...x.mUsedByExprs].map(n => `${esc(n)} <span>· ${esc(t('what.mquery'))}</span>`), x.structural.map(s => `${esc(s.label)} <span>· ${esc(t('what.' + s.what))}</span>`));
     return `<div class="detail">
       ${x.calculated && x.expr ? `<div><h3>${esc(t('d.tableFormula'))}</h3>${formulaHtml({ expr: x.expr, uses: new Set() }, R)}</div>` : ''}
+      ${tableUse.length ? `<div><h3>${esc(t('d.where'))}</h3><ul class="uses">${tableUse.map(u => `<li>${u}</li>`).join('')}</ul></div>` : ''}
       <div><h3>${esc(t('d.members'))}</h3><ul class="members">${mem.map(m => `<li><span class="cell small" data-s="${esc(m.status)}"></span><button class="jump" type="button" data-jump="n:${esc(m.id)}">${esc(m.name)}</button><span class="muted">${esc(t('kind.' + m.kind))}</span></li>`).join('')}</ul></div>
     </div>`;
   }
   const where = x.usages.map(u => { const s = usageText(t, u, multi); return `<li>${esc(s.place)} <span>· ${esc(s.extra)}</span></li>`; });
   x.structural.forEach(s => where.push(`<li>${esc(s.label)} <span>· ${esc(t('what.' + s.what))}</span></li>`));
   [...new Set(x.textRefs.map(r => r.name))].forEach(nm => where.push(`<li>${esc(nm)} <span>· ${esc(t('d.textRef'))}</span></li>`));
+  x.hierarchies.forEach(h => where.push(`<li>${esc(h.name)} <span>· ${esc(t('d.hier'))}</span></li>`));
   const formula = x.kind === 'measure' || x.calculated ? formulaHtml(x, R) : `<p class="muted m0">${esc(t('d.dataColumn'))}</p>`;
   return `<div class="detail">
     <div><h3>${esc(t('d.formula'))}</h3>${formula}</div>
     ${where.length ? `<div><h3>${esc(t('d.where'))}</h3><ul class="uses">${where.join('')}</ul></div>` : ''}
+    ${x.unresolved.length ? `<div><h3>${esc(t('d.broken'))}</h3><ul class="uses">${x.unresolved.map(u => `<li>${esc(u)}</li>`).join('')}</ul></div>` : ''}
     ${x.duplicates.length ? `<div><h3>${esc(t('d.dups'))}</h3>${jumpList(x.duplicates, R)}</div>` : ''}
+    ${x.sameExpr.length ? `<div><h3>${esc(t('d.sameExpr'))}</h3>${jumpList(x.sameExpr, R)}</div>` : ''}
     ${x.usedBy.size ? `<div><h3>${esc(t('d.usedBy'))}</h3>${jumpList(x.usedBy, R)}</div>` : ''}
     ${x.uses.size ? `<div><h3>${esc(t('d.uses'))}</h3>${jumpList(x.uses, R)}</div>` : ''}
     ${R.hasModel && x.origin !== 'reportOnly' ? `<div><button class="btn" type="button" data-lin="node:${esc(x.id)}">${esc(t('d.lineage'))}</button></div>` : ''}
@@ -229,6 +246,7 @@ function renderList() {
     if (!isTable && x.kind === 'column' && x.calculated) tags.push(`<span class="tag">${esc(t('tag.calc'))}</span>`);
     if (!isTable && x.origin === 'report') tags.push(`<span class="tag">${esc(t('tag.reportMeasure'))}</span>`);
     if (!isTable && x.duplicates && x.duplicates.length) tags.push(`<span class="tag dup">${esc(t('tag.dup'))}</span>`);
+    if (!isTable && x.unresolved.length && R.hasModel) tags.push(`<span class="tag bad">${esc(t('tag.broken'))}</span>`);
     const sub = isTable ? '' : (x.table ? esc(x.table) + ' · ' : '');
     const disabled = (!isTable && x.origin === 'reportOnly') || !R.hasModel;
     return `<li class="row" id="row-${esc(k.replace(':', '-'))}">
@@ -257,7 +275,7 @@ function renderPanel() {
   const warn = plan.warnings.map(w => {
     if (w.code === 'breaks') return t('w.breaks', { label: esc(w.label), names: esc(listNames(t, w.names, 3)) });
     if (w.code === 'inReport') return t('w.inReport', { label: esc(w.label), n: w.n });
-    return t('w.structural', { label: esc(w.label), what: esc(t('what.' + w.what)) });
+    return t('w.structural', { label: esc(w.label), what: esc(t('what.' + w.what) + (w.what !== 'relationship' && w.detail ? ` (${w.detail})` : '')) });
   });
   const hasReport = plan.units.some(u => u.kind === 'node' && R.nodes[u.id].origin === 'report');
   const hasData = plan.units.some(u => u.kind === 'node' && R.nodes[u.id].kind === 'column' && !R.nodes[u.id].calculated);
@@ -294,12 +312,7 @@ function cleanHtml(R) {
     if (c && c.err) body += `<div class="impact warn"><b>${esc(t('c.err', { why: c.err }))}</b></div>`;
     if (c && c.none) body += `<p class="muted fs135">${esc(t('c.none'))}</p>`;
     if (c && c.v) {
-      const v = c.v, k = v.counts;
-      body += `<div class="impact${esc(v.ok ? '' : ' warn')}"><b>${esc(t(v.ok ? 'c.ok' : 'c.fail'))}</b>
-        <span>${esc(t('c.counts', { mb: k.before.measure, ma: k.after.measure, cb: k.before.column, ca: k.after.column, tb: k.before.table, ta: k.after.table }))}</span>
-        <ul class="checks">${v.checks.map(ch => `<li data-ok="${esc(ch.ok)}"><span aria-hidden="true">${ch.ok ? '✓' : '✗'}</span> ${esc(t('chk.' + ch.code))}${ch.ok ? '' : ': ' + esc(listNames(t, ch.items, 4))}</li>`).join('')}</ul></div>
-        ${c.url ? `<button class="btn primary" type="button" id="saveClean">${esc(t('c.download', { name: c.name }))}</button><div class="copied" role="status">${esc(c.saveMsg || '')}</div><p class="muted fs125">${esc(t('c.downloadNote'))}</p>` : ''}
-        <p class="muted fs13">${esc(t('c.next'))}</p>`;
+      body += cleanResultHtml(t, c);
     }
     if (c && c.plan && c.plan.skipped.length) {
       body += `<details class="skipped"><summary>${esc(t('c.skippedTitle', { n: c.plan.skipped.length }))}</summary><ul>${c.plan.skipped.slice(0, 40).map(x => `<li><b>${esc(x.label)}</b> · ${esc(t('sk.' + x.code, { detail: x.code === 'structural' ? t('what.' + x.detail) : x.detail }))}</li>`).join('')}${c.plan.skipped.length > 40 ? `<li>…</li>` : ''}</ul></details>`;
@@ -387,12 +400,9 @@ function outputs(kind) {
   if (kind === 'list') return plan.labels.map((l, i) => `${i + 1}. ${l}`).join('\n');
   if (kind === 'script') return teScript(R, plan, t).script;
   if (kind === 'pq') return teScript(R, plan, t).powerQuery;
-  const clean = s => String(s == null ? '' : s).replace(/\s+/g, ' ').trim();
-  // Excel formül enjeksiyonuna karşı: =, +, -, @ ile başlayan metne ' eklenir; sayılar olduğu gibi kalır
-  const cell = v => { const x = clean(v); return /^[=+\-@\t\r]/.test(x) && !/^[+-]?\d[\d.,]*$/.test(x) ? "'" + x : x; };
   const rows = [t('tsv.head')];
-  R.items.forEach(n => rows.push([t('kind.' + n.kind), n.table, n.name, t('st.' + n.status), reasonText(t, n.reason), n.usages.length + n.usedBy.size + n.structural.length, n.expr].map(cell).join('\t')));
-  R.tableItems.forEach(x => rows.push([t('kind.table'), '', x.name, t('st.' + x.status), reasonText(t, x.reason), '', ''].map(cell).join('\t')));
+  R.items.forEach(n => rows.push([t('kind.' + n.kind), n.table, n.name, t('st.' + n.status), reasonText(t, n.reason), n.usages.length + n.usedBy.size + n.structural.length, n.expr].map(tsvCell).join('\t')));
+  R.tableItems.forEach(x => rows.push([t('kind.table'), '', x.name, t('st.' + x.status), reasonText(t, x.reason), '', ''].map(tsvCell).join('\t')));
   return rows.join('\n');
 }
 async function copyOut(kind) {
