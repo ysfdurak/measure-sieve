@@ -29,9 +29,10 @@ Power BI modelini iki açıdan ele alır:
 - **Dosyan bilgisayarından çıkmaz.** Analiz tarayıcıda yapılır, sunucu yoktur. Veri satırları hiç okunmaz; yalnızca model tanımı.
 - **PBIX, PBIT, PBIP** (TMSL ve TMDL; eski ve PBIR rapor biçimi) ve model.bim okur. PBIX'in sıkıştırılmış modeli tarayıcıda açılır.
 - Aynı klasörde birden çok model ve rapor varsa her raporu kendi modeline bağlar.
-- Aynı formüle sahip measure'ları ve raporda kullanılıp modelde artık bulunmayan alanları bildirir.
+- Aynı formüle sahip measure'ları, modelde olmayan bir öğeye başvuran formülleri ve raporda kullanılıp modelde artık bulunmayan alanları bildirir.
+- **Kuşkuda silme demez.** Bütün olarak anılan tablo, filtreyi taşıyan ara tablo, takvim, artımlı yenileme, Power Query birleştirmesi, nesne güvenliği ve telefon düzeni de kullanım sayılır; emin olunmayan öğe "Kontrol et" olur.
 - **Temizlenmiş kopya:** PBIT ve PBIP için seçilen measure, hesaplanmış sütun ve hesaplanmış tabloları çıkarılmış yeni bir dosya üretir. Aslına dokunmaz.
-- **Yapısal doğrulama:** Kopyayı yeniden tarar ve aslıyla karşılaştırır. Rapor alanları yerinde mi, formüllerde kırık başvuru var mı, kullanılan bir şey kayboldu mu?
+- **Yapısal doğrulama:** Kopyayı yeniden tarar ve aslıyla karşılaştırır. Rapor alanları yerinde mi, formüllerde yeni kırık başvuru var mı, güvenlik ve çeviri kayıtları boşa düştü mü, kullanılan bir şey kayboldu mu?
 - **Sayısal doğrulama (MCP, Windows):** Açık Power BI Desktop'ta görsellerin değerlerini temizlikten önce ve sonra hesaplatıp karşılaştırır.
 - Tabular Editor C# betiği ve Power Query `Table.RemoveColumns` adımı üretir.
 - Aynı çekirdek bir MCP sunucusu olarak da çalışır; Claude'a "bu raporda kullanılmayan measure'lar hangileri?" ya da "Ciro kartındaki sayı nereden geliyor?" diye sorabilirsin.
@@ -47,7 +48,7 @@ Power BI modelini iki açıdan ele alır:
 | Sayfalar | Sayfa sayfa görseller ve kullandıkları alanlar |
 | Devir belgesi | Markdown ya da yazdırılabilir HTML (tarayıcıdan PDF). Betik içermez, açıldığında hiçbir yere bağlanmaz |
 
-Kaynaklar M kodundan metin olarak okunur; M kodu hiçbir zaman çalıştırılmaz. Doğrudan açmak için: https://measure-sieve.ysfdurak.com/#belgele
+Kaynaklar M kodundan metin olarak okunur; M kodu hiçbir zaman çalıştırılmaz. Parola ve anahtara benzeyen değerler ekranda, belgede ve MCP çıktısında *** ile gizlenir. Doğrudan açmak için: https://measure-sieve.ysfdurak.com/#belgele
 
 ## Sonuç durumları
 

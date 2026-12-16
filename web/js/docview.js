@@ -293,7 +293,7 @@ export function cleanResultHtml(t, c) {
   const left = c.plan.skipped.length, title = !v.ok ? t('c.fail') : left ? t('c.partial', { r: c.plan.removed.length, s: left }) : t('c.ok');
   return `<div class="impact${esc(v.ok ? (left ? ' part' : '') : ' warn')}"><b>${esc(title)}</b>
         <span>${esc(t('c.counts', { mb: k.before.measure, ma: k.after.measure, cb: k.before.column, ca: k.after.column, tb: k.before.table, ta: k.after.table }))}</span>
-        <ul class="checks">${v.checks.map(ch => `<li data-ok="${esc(ch.ok)}"><span aria-hidden="true">${ch.ok ? '✓' : '✗'}</span> ${esc(t('chk.' + ch.code, { n: ch.n }))}${ch.ok ? '' : ': ' + esc(listNames(t, ch.items, 4))}${ch.already && ch.already.length ? ` <span class="muted">(${esc(t('chk.already', { names: listNames(t, ch.already, 3) }))})</span>` : ''}</li>`).join('')}</ul></div>
+        <ul class="checks">${v.checks.map(ch => `<li data-ok="${esc(ch.ok)}"><span aria-hidden="true">${ch.ok ? '✓' : '✗'}</span> ${esc(t('chk.' + ch.code, { n: ch.n }))}${ch.ok ? '' : ': ' + esc(listNames(t, ch.items, 4))}${ch.already && ch.already.length ? ` <small class="muted">(${esc(t('chk.already', { names: listNames(t, ch.already, 3) }))})</small>` : ''}</li>`).join('')}</ul></div>
         ${v.ok ? '' : `<p class="fs135">${esc(v.suspects.length ? t('c.failHelp', { names: listNames(t, v.suspects, 6) }) : t('c.failHelpAny'))}</p>`}
         ${c.url ? `<button class="btn${esc(v.ok ? ' primary' : '')}" type="button" id="saveClean">${esc(t(v.ok ? 'c.download' : 'c.downloadAnyway', { name: c.name }))}</button><div class="copied" role="status">${esc(c.saveMsg || '')}</div><p class="muted fs125">${esc(t('c.downloadNote'))}</p>` : ''}
         ${v.ok ? `<p class="muted fs13">${esc(t('c.next'))}</p>` : ''}`;

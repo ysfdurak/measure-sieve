@@ -40,12 +40,12 @@ Claude Desktop'ta **Ayarlar › Geliştirici › Yapılandırmayı düzenle** il
 
 | Araç | Ne yapar | Yazar mı? |
 |---|---|---|
-| `modeli_tara` | Özet ve adaylar: kullanılmayan measure, sütun, tablolar; aynı formüller; raporda olup modelde olmayan alanlar | Hayır |
+| `modeli_tara` | Özet ve adaylar: kullanılmayan measure, sütun, tablolar; aynı formüller; kırık formüller; raporda olup modelde olmayan alanlar | Hayır |
 | `oge_detayi` | Bir öğenin formülü, kullanıldığı yerler, onu kullananlar ve onun kullandıkları | Hayır |
 | `soyagaci` | Veri soyağacı: bir measure, sütun, tablo, kaynak ya da görsel için kaynak → sorgu → tablo → measure → görsel zinciri | Hayır |
 | `devir_belgesi` | Markdown devir belgesi (web'deki "Markdown indir" ile aynı); `kaydet` verilirse izinli klasöre yeni `.md` yazar | Yalnızca yeni `.md` |
 | `silme_plani` | Silme sırası, etkiler, Tabular Editor betiği ve Power Query adımı | Hayır |
-| `temiz_kopya_olustur` | Temizlenmiş kopyayı yazar (`X.temiz.pbit` ya da `klasör-temiz/`, veri önbelleği dahil) ve yapısal doğrulamayı çalıştırır | Yalnızca yeni kopya |
+| `temiz_kopya_olustur` | Temizlenmiş kopyayı yazar (`X.temiz.pbit` ya da `klasör-temiz/`, veri önbelleği dahil) ve yapısal doğrulamayı çalıştırır. `raporlar`: aynı modele bağlı ayrı PBIX raporları; kullandıkları öğeler aday olmaz | Yalnızca yeni kopya |
 | `desktop_listele` | Açık Power BI Desktop pencerelerinin motor portları | Hayır |
 | `degerleri_olc` | Açık Desktop'ta görsellerin ve measure'ların değerlerini hesaplatıp kaydeder | Hayır |
 | `degerleri_karsilastir` | Aynı sorguları yeniden çalıştırıp kayıtla satır satır karşılaştırır | Hayır |

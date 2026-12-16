@@ -57,7 +57,7 @@ Asıl PBIX'lere hiç yazılmaz. Her deneme bir kopya üzerinde yapılır.
 
 ## 4. Temizlenmiş kopya
 
-- [ ] Uygulamada PBIP klasörünü seç, adayları seç, **Kopyayı oluştur ve doğrula**. **Beklenen:** "Doğrulama geçti", 5 onay işareti.
+- [ ] Uygulamada PBIP klasörünü seç, adayları seç, **Kopyayı oluştur ve doğrula**. **Beklenen:** "Doğrulama geçti" (elle yapılacak öğe varsa "… öğe elle yapılacak"), 6 onay işareti.
 - [ ] ZIP'i indir, `PowerBI-Test\StoreSales-temiz\` içine aç. Ya da MCP: `temiz_kopya_olustur` (klasörü kendisi yazar).
 - [ ] Not: Kopyada veri önbelleği (`.pbi\cache.abf`) korunur; Desktop'ın yenilemeden açması beklenir.
 
