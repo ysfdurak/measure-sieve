@@ -220,7 +220,7 @@ test('M17 + M24: kaldırılamayan öğe varken "geçti" denmez; hesaplanmış ta
   assert.equal(c.v.ok, true); assert.equal(c.v.partial, true);
   assert.deepEqual(c.plan.skipped.map(s => s.code).sort(), ['calcTableCol', 'dataColumn']);
   const html = cleanResultHtml(makeT('en'), { v: c.v, plan: c.plan, url: 'b', name: 'n' });
-  assert.match(html, /1 removed and verified, 2 left for you/); assert.doesNotMatch(html, /Verification passed/); assert.match(html, /1 item\(s\) removed from the copy/);
+  assert.match(html, /1 removed and verified, 2 left for you/); assert.doesNotMatch(html, /Verification passed/); assert.match(html, / 1 item removed from the copy/);
 });
 
 test('M18: silinen tablonun ilişki anahtarı "kaybolan kullanılan öğe" değildir', async () => {

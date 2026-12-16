@@ -6,7 +6,7 @@ import { sampleEntries, sampleName } from './sample.js';
 import { cleanupPlan, buildCleanFiles, verifyCopy, packCopy } from './clean.js';
 import { buildLineage } from './lineage.js';
 import { explainAll } from './explain.js';
-import { docHeadHtml, docTabsHtml, docBodyHtml, exportHtml, defaultStart, DOC_TABS, sampleByStatus, cleanResultHtml } from './docview.js';
+import { docHeadHtml, docTabsHtml, docBodyHtml, exportHtml, defaultStart, DOC_TABS, sampleByStatus, cleanResultHtml, listed, sieveHtml, mapStep, docFileName, sameExtraction, missingNames } from './docview.js';
 import { handoverMarkdown, handoverHtml } from './docgen.js';
 
 const $ = s => document.querySelector(s);
@@ -107,7 +107,10 @@ async function ingest(items) {
     for (const g of groups) extracted.push(await extractGroup(g));
     // Uyarı yalnız gerçekten okunamayan bir parça varsa: model.bim + report.json desteklenen bir seçimdir
     if (flat && flatPartsLost(loose.map(i => i.file.name), extracted[extracted.length - 1].reports.length > 0)) notes.push({ code: 'pbipFlat', err: true });
-    const useful = extracted.filter(x => x.models.length || x.reports.length);
+    const useful = [];
+    extracted.filter(x => x.models.length || x.reports.length).forEach(x => {
+      if ([...(state.sample ? [] : state.extractions), ...useful].some(y => sameExtraction(x, y))) notes.push({ code: 'sameFile', args: { name: x.label } }); else useful.push(x);
+    });
     extracted.filter(x => !x.models.length && !x.reports.length).forEach(x => notes.push(...(x.notes.length ? x.notes.map(n => ({ ...n, err: true })) : [{ code: 'noContent', err: true, args: { name: x.label } }])));
     if (useful.length) {
       if (state.sample) { state.extractions = []; state.sample = false; }
@@ -141,7 +144,8 @@ const itemLabel = x => x.nodes && Array.isArray(x.nodes) ? x.name : (x.kind === 
 /* ---------- Çizim ---------- */
 function renderTabs() {
   const R = state.res, c = k => !R ? 0 : (k === 'table' ? R.tableItems.length : R.items.filter(n => n.kind === k).length);
-  $('#tabs').innerHTML = ['measure', 'column', 'table'].map(k => `<button class="tab" role="tab" type="button" data-tab="${esc(k)}" aria-selected="${esc(state.tab === k)}">${esc(t('tab.' + k))}<b>${c(k)}</b></button>`).join('');
+  $('#tabs').innerHTML = ['measure', 'column', 'table'].map(k => `<button class="tab" role="tab" type="button" id="tab-${esc(k)}" aria-controls="listPane" tabindex="${state.tab === k ? 0 : -1}" data-tab="${esc(k)}" aria-selected="${esc(state.tab === k)}">${esc(t('tab.' + k))}<b>${c(k)}</b></button>`).join('');
+  $('#listPane').setAttribute('aria-labelledby', 'tab-' + state.tab);
   const mp = $('#modelpick'); mp.hidden = state.projects.length < 2;
   if (!mp.hidden) $('#modelSelect').innerHTML = state.projects.map((p, i) => `<option value="${esc(i)}" ${i === state.pi ? 'selected' : ''}>${esc(p.label)}${p.model ? '' : ' (PBIX)'}</option>`).join('');
 }
@@ -151,18 +155,19 @@ function renderTop() {
   const R = state.res;
   renderTabs();
   $('#reset').hidden = state.sample;
-  $('#sources').innerHTML = state.sample ? `<span class="source sample">${esc(t('sample.badge'))}</span>` : state.extractions.map(x => `<span class="source">${esc(x.label)}</span>`).join('');
+  $('#sources').innerHTML = state.sample ? `<span class="source sample">${esc(t('sample.badge'))}</span>` : state.extractions.map((x, i) => `<span class="source">${esc(x.label)}<button class="srcx" type="button" data-drop="${i}" title="${esc(t('chip.remove', { name: x.label }))}" aria-label="${esc(t('chip.remove', { name: x.label }))}">×</button></span>`).join('');
   if (!R) { $('#headline').textContent = ''; $('#scope').textContent = ''; $('#sieve').innerHTML = ''; $('#chips').innerHTML = ''; $('#mapNote').hidden = true; $('#notices').innerHTML = notesHtml(state.loadNotes); return; }
   const items = itemsOfTab(), n = s => items.filter(x => x.status === s).length, cand = n('unused') + n('chain'), rev = n('review');
+  const notes = [...state.loadNotes, ...(state.projectNotes || []), ...R.notes];
   let head;
-  if (!R.hasModel) head = esc(t('head.noModel', { n: R.items.filter(x => x.kind === 'measure').length }));
+  if (!R.hasModel && notes.some(x => x.code === 'emptyModel')) head = esc(t('head.emptyModel'));
+  else if (!R.hasModel) head = esc(t('head.noModel', { n: R.items.filter(x => x.kind === 'measure').length }));
   else if (!R.hasReport) head = esc(t('head.noReport', { n: R.items.filter(x => x.kind === 'measure').length }));
   else if (!cand && !rev) head = esc(t('head.allUsed.' + state.tab, { n: items.length }));
   else head = t('head.cand.' + state.tab, { n: items.length, c: cand }) + (rev ? esc(t('head.review', { r: rev })) : '');
   $('#headline').innerHTML = head;
   const reps = R.reports;
   $('#scope').textContent = state.sample ? t('scope.sample') : R.hasReport ? t('scope.files', { r: reps.length, p: reps.reduce((a, x) => a + x.pages, 0), v: reps.reduce((a, x) => a + x.visuals, 0) }) : '';
-  const notes = [...state.loadNotes, ...(state.projectNotes || []), ...R.notes];
   if (!R.hasModel && R.binary) notes.push({ code: 'binary' });
   else if (!R.hasModel && R.live) notes.push({ code: 'live' });
   if (!R.hasReport && R.hasModel) notes.push({ code: 'noReport' });
@@ -174,12 +179,13 @@ function renderTop() {
     html += `<div class="notice info"><b>${esc(t('near.title', { n: R.sameExpr.length }))}</b><span>${esc(t('near.text'))}</span><div class="links">${R.sameExpr.map(g => g.map(id => `<button class="jump" type="button" data-jump="n:${esc(id)}">${esc(R.nodes[id].name)}</button>`).join(' ~ ')).join('<span class="muted">·</span>')}</div></div>`;
   }
   if (R.broken.length) html += `<div class="notice err"><b>${esc(t('brk.title', { n: R.broken.length }))}</b><span>${esc(t('brk.text', { names: listNames(t, brokenNames(R), 6) }))}</span></div>`;
+  if (R.missing.length) html += `<div class="notice err"><b>${esc(t('miss.title', { n: R.missing.length }))}</b><span>${esc(t('miss.text', { names: listNames(t, missingNames(t, R), 6) }))}</span></div>`;
   if (R.autoDate && state.tab !== 'measure') html += `<div class="notice info"><b>${esc(t('auto.title', { n: R.autoDate }))}</b><span>${esc(t('auto.text'))}</span></div>`;
   $('#notices').innerHTML = html;
   const all = sorted(), list = sampleByStatus(all, MAP_MAX, STATUS_ORDER), sieve = $('#sieve');
   sieve.classList.toggle('dense', list.length > 80);
   sieve.setAttribute('aria-label', t('tab.' + state.tab));
-  sieve.innerHTML = list.map(x => `<button class="cell" type="button" data-s="${esc(x.status)}" data-jump="${esc(rowKey(x))}" title="${esc(itemLabel(x))}: ${esc(t('st.' + x.status))}" aria-label="${esc(itemLabel(x))}: ${esc(t('st.' + x.status))}"></button>`).join('');
+  sieve.innerHTML = sieveHtml(list, rowKey, itemLabel, x => t('st.' + x.status));
   const mapNote = $('#mapNote'); mapNote.hidden = all.length <= list.length; mapNote.textContent = mapNote.hidden ? '' : t('map.note', { n: all.length, k: list.length });
   const present = STATUS_ORDER.filter(s => n(s));
   $('#chips').innerHTML = [`<button class="chip" type="button" data-filter="all" aria-pressed="${esc(state.filter === 'all')}"><b>${items.length}</b> ${esc(t('chip.all'))}</button>`,
@@ -235,9 +241,9 @@ function detailHtml(x, R) {
 }
 function renderList() {
   const R = state.res;
-  if (!R) { $('#list').innerHTML = ''; $('#missing').innerHTML = ''; $('#more').innerHTML = ''; return; }
-  const q = norm(state.q);
-  const rows = sorted().filter(x => (state.filter === 'all' || x.status === state.filter) && (!q || norm(x.name).includes(q) || norm(x.table).includes(q) || norm(x.expr || '').includes(q)));
+  $('#selCand').textContent = t(state.q.trim() || state.filter !== 'all' ? 'selCandHits' : 'selCand');
+  if (!R) { $('#list').innerHTML = ''; $('#more').innerHTML = ''; return; }
+  const rows = listed(sorted(), state.filter, state.q);
   const shown = rows.slice(0, state.limit);
   $('#list').innerHTML = shown.length ? shown.map(x => {
     const k = rowKey(x), open = state.open.has(k), isTable = k[0] === 't';
@@ -251,7 +257,7 @@ function renderList() {
     const disabled = (!isTable && x.origin === 'reportOnly') || !R.hasModel;
     return `<li class="row" id="row-${esc(k.replace(':', '-'))}">
       <div class="rowhead">
-        <input type="checkbox" id="sel-${esc(k.replace(':', '-'))}" data-sel="${esc(k)}" ${state.selected.has(k) ? 'checked' : ''} aria-label="${esc(t('row.select', { name: itemLabel(x) }))}" ${disabled ? 'disabled' : ''}>
+        <label class="pick"><input type="checkbox" id="sel-${esc(k.replace(':', '-'))}" data-sel="${esc(k)}" ${state.selected.has(k) ? 'checked' : ''} aria-label="${esc(t('row.select', { name: itemLabel(x) }))}" ${disabled ? 'disabled' : ''}></label>
         <button class="rowmain" type="button" data-toggle="${esc(k)}" aria-expanded="${esc(open)}">
           <span class="rowname">${esc(x.name)}${tags.join('')}</span>
           <span class="rowwhy">${sub}${esc(reasonText(t, x.reason))}</span>
@@ -262,14 +268,13 @@ function renderList() {
     </li>`;
   }).join('') : `<li class="empty">${esc(t('empty'))}</li>`;
   $('#more').innerHTML = rows.length > shown.length ? `<button class="btn morebtn" type="button" id="showMore">${esc(lang === 'tr' ? `${rows.length - shown.length} öğe daha göster` : `Show ${rows.length - shown.length} more`)}</button>` : '';
-  const miss = R.missing;
-  $('#missing').innerHTML = miss.length ? `<div class="notice err mt12"><b>${esc(t('miss.title', { n: miss.length }))}</b><span>${esc(t('miss.text', { names: listNames(t, miss.map(m => m.type === 'measure' ? m.name : `${m.table}[${m.name}]`), 6) }))}</span></div>` : '';
 }
 function selection() {
   return [...state.selected].map(k => ({ kind: k[0] === 't' ? 'table' : 'node', id: +k.slice(2) }));
 }
 function renderPanel() {
-  const R = state.res;
+  const R = state.res, go = $('#toPanel');
+  go.hidden = !R || !state.selected.size; go.textContent = t('panel.jump', { n: state.selected.size });
   if (!R) { $('#panel').innerHTML = `<h2>${esc(t('panel.title'))}</h2><p class="muted">${esc(t('panel.empty'))}</p>`; return; }
   const plan = removalPlan(R, selection());
   const warn = plan.warnings.map(w => {
@@ -338,20 +343,25 @@ async function buildClean() {
   renderPanel();
 }
 function renderMode() {
-  document.querySelectorAll('[data-mode]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.mode === state.mode)));
+  document.querySelectorAll('[data-mode]').forEach(b => { b.setAttribute('aria-selected', String(b.dataset.mode === state.mode)); b.tabIndex = b.dataset.mode === state.mode ? 0 : -1; });
   const doc = state.mode === 'doc';
   $('#docmode').hidden = !doc; document.querySelector('.verdict').hidden = doc; $('#work').hidden = doc;
 }
 function renderDoc() {
   if (state.mode !== 'doc') return;
+  $('#docScope').textContent = state.sample ? t('scope.sample') : '';
+  $('#docBody').setAttribute('aria-labelledby', 'dtab-' + state.doc.tab);
   const d = docData();
   if (!d) { $('#docHead').textContent = ''; $('#docBody').innerHTML = ''; $('#dtabs').innerHTML = ''; $('#exportBox').innerHTML = ''; $('#docNotices').innerHTML = notesHtml(state.loadNotes); return; }
   $('#docHead').innerHTML = docHeadHtml(t, d.R, d.L);
   $('#docNotices').innerHTML = notesHtml(state.loadNotes);
   $('#exportBox').innerHTML = d.R.hasModel ? exportHtml(t, state.doc) : '';
   $('#dtabs').innerHTML = d.R.hasModel ? docTabsHtml(t, state.doc) : '';
-  $('#docBody').innerHTML = docBodyHtml(t, d.R, d.L, d.EX, state.doc);
+  $('#docBody').innerHTML = docBodyHtml(t, d.R, d.L, d.EX, state.doc); diagramHint();
 }
+/** Diyagram kutusuna sığmıyorsa yana kaydırılabildiği yazılır (gizli kaydırma çubuğunda başka işaret yok). */
+function diagramHint() { const w = document.querySelector('.diagramwrap'), h = $('#dgHint'); if (w && h) h.hidden = w.scrollWidth <= w.clientWidth + 1; }
+window.addEventListener('resize', diagramHint);
 function renderDocBody() { const d = docData(); if (d) $('#docBody').innerHTML = docBodyHtml(t, d.R, d.L, d.EX, state.doc); }
 function render() { renderMode(); renderTop(); renderList(); renderPanel(); renderDoc(); }
 function setMode(m, opts = {}) {
@@ -367,12 +377,13 @@ function setMode(m, opts = {}) {
 function openLineage(kind, id) {
   docData(); state.doc.tab = 'lineage'; state.doc.start = { kind, id };
   if (state.mode !== 'doc') setMode('doc', { focus: false }); else renderDoc();
+  const on = document.querySelector('.lchip.on') || $('#linStart'); if (on) on.focus({ preventScroll: true }); // ekran yeniden çizildi: klavye odağı seçilen öğede kalır
   const g = $('#docBody'); if (g) g.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
 }
 /* ---------- Devir belgesi ---------- */
 function exportDoc(kind) {
   const d = docData(); if (!d || !d.R.hasModel) return;
-  const meta = { by: state.doc.by, to: state.doc.to, date: new Date().toISOString().slice(0, 10), file: state.sample ? sampleName(lang) : state.extractions.map(x => x.label).join(', ') };
+  const meta = { by: state.doc.by, to: state.doc.to, date: new Date().toISOString().slice(0, 10), file: state.sample ? sampleName(lang) : docFileName(state.projects, state.pi, state.extractions) };
   const ascii = x => x.replace(/[çÇğĞıİöÖşŞüÜ]/g, ch => ({ ç: 'c', Ç: 'C', ğ: 'g', Ğ: 'G', ı: 'i', İ: 'I', ö: 'o', Ö: 'O', ş: 's', Ş: 'S', ü: 'u', Ü: 'U' }[ch])).normalize('NFKD').replace(/[^\w.\- ]+/g, '').trim() || 'model';
   const base = ascii((meta.file.split(',')[0] || 'model').replace(/\.(pbix|pbit|pbip|zip)$/i, '')) + (lang === 'tr' ? '-devir-belgesi' : '-handover');
   if (kind === 'md') {
@@ -382,7 +393,7 @@ function exportDoc(kind) {
   } else {
     const html = handoverHtml(t, d.R, d.L, d.EX, meta, lang), name = base + '.html';
     download(new Blob([html], { type: 'text/html;charset=utf-8' }), name);
-    state.doc.msg = t('ex.done', { name });
+    state.doc.msg = t('ex.doneHtml', { name });
   }
   const m = $('#exMsg'); if (m) m.textContent = state.doc.msg;
 }
@@ -427,9 +438,20 @@ document.addEventListener('click', e => {
   if (el.dataset.jump) { jumpTo(el.dataset.jump); return; }
   if (el.dataset.toggle) { const k = el.dataset.toggle; state.open.has(k) ? state.open.delete(k) : state.open.add(k); renderList(); const b = document.querySelector(`[data-toggle="${esc(k)}"]`); if (b) b.focus(); return; }
   if (el.dataset.tab) { state.tab = el.dataset.tab; state.filter = 'all'; state.limit = PAGE; renderTop(); renderList(); document.querySelector(`[data-tab="${esc(state.tab)}"]`).focus(); return; }
-  if (el.dataset.filter) { state.filter = el.dataset.filter; state.limit = PAGE; renderTop(); renderList(); return; }
+  if (el.dataset.filter) { state.filter = el.dataset.filter; state.limit = PAGE; renderTop(); renderList(); const b = document.querySelector(`[data-filter="${esc(state.filter)}"]`); if (b) b.focus({ preventScroll: true }); return; }
   if (el.dataset.copy) copyOut(el.dataset.copy);
 });
+document.addEventListener('click', e => {
+  if (e.target.closest('#toPanel')) { const p = $('#panel'); p.focus({ preventScroll: true }); p.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); }
+  const x = e.target.closest('[data-drop]'); if (x) dropFile(+x.dataset.drop);
+});
+/** Yüklenen dosyalardan birini çıkarır; bakılan model duruyorsa ekranda kalır. */
+function dropFile(i) {
+  const p = state.projects[state.pi], keep = state.extractions.find((x, j) => j !== i && p && p.source && x.source === p.source.group);
+  state.extractions.splice(i, 1); state.loadNotes = [];
+  if (!state.extractions.length) loadSample(); else { setProjects(state.extractions, keep ? [keep] : []); render(); }
+  ($(`[data-drop="${Math.min(i, state.extractions.length - 1)}"]`) || $('#pickFile')).focus();
+}
 document.addEventListener('click', e => { if (e.target.closest('#buildClean')) buildClean(); if (e.target.closest('#saveClean')) saveClean(); });
 // Belgele olayları
 document.addEventListener('click', e => {
@@ -445,10 +467,17 @@ document.addEventListener('keydown', e => {
   const g = e.target.closest && e.target.closest('[data-table]');
   if (g && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openLineage('table', +g.dataset.table); }
   // Sekmeler arasında ok tuşlarıyla gezinme
-  const tab = e.target.closest && e.target.closest('[data-dtab],[data-mode]');
+  const cell = e.target.closest && e.target.closest('#sieve .cell');
+  if (cell) {
+    const all = [...cell.parentElement.children], i = all.indexOf(cell), to = mapStep(e.key, i, all.length, all.filter(c => c.offsetTop === all[0].offsetTop).length);
+    if (to >= 0) { e.preventDefault(); all[i].tabIndex = -1; all[to].tabIndex = 0; all[to].focus(); }
+    return;
+  }
+  const tab = e.target.closest && e.target.closest('[data-dtab],[data-mode],[data-tab]');
   if (tab && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) {
-    const list = [...tab.parentElement.querySelectorAll(tab.dataset.dtab ? '[data-dtab]' : '[data-mode]')], i = list.indexOf(tab);
-    const nx = list[(i + (e.key === 'ArrowRight' ? 1 : list.length - 1)) % list.length]; nx.click(); nx.focus();
+    const list = [...tab.parentElement.querySelectorAll(tab.dataset.dtab ? '[data-dtab]' : tab.dataset.tab ? '[data-tab]' : '[data-mode]')], i = list.indexOf(tab);
+    const nx = list[(i + (e.key === 'ArrowRight' ? 1 : list.length - 1)) % list.length]; const a = Object.keys(nx.dataset)[0], v = nx.dataset[a];
+    e.preventDefault(); nx.click(); const el = document.querySelector(`[data-${a}="${v}"]`); if (el) el.focus({ preventScroll: true }); // sekmeler yeniden çizilir
   }
 });
 document.addEventListener('change', e => {
@@ -482,7 +511,7 @@ document.addEventListener('change', e => {
 $('#search').addEventListener('input', e => { state.q = e.target.value; state.limit = PAGE; renderList(); });
 $('#selCand').addEventListener('click', () => {
   if (!state.res || !state.res.hasModel) return;
-  sorted().filter(x => CANDIDATE(x.status) && x.origin !== 'reportOnly').forEach(x => state.selected.add(rowKey(x)));
+  listed(sorted(), state.filter, state.q).filter(x => CANDIDATE(x.status) && x.origin !== 'reportOnly').forEach(x => state.selected.add(rowKey(x)));
   resetClean(); renderList(); renderPanel();
 });
 $('#selNone').addEventListener('click', () => { state.selected = new Set(); resetClean(); renderList(); renderPanel(); });

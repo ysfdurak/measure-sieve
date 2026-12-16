@@ -21,7 +21,7 @@ import { listNames } from '../web/js/i18n.js';
 import { makeT, reasonText, noteText, usageText } from '../web/js/i18n.js';
 import { buildLineage } from '../web/js/lineage.js';
 import { explainAll } from '../web/js/explain.js';
-import { chainFor, sourceLabel, visualLabel } from '../web/js/docview.js';
+import { chainFor, sourceLabel, visualLabel, queryLabel, missingNames } from '../web/js/docview.js';
 import { handoverMarkdown } from '../web/js/docgen.js';
 
 const args = process.argv.slice(2).filter(a => !a.startsWith('--'));
@@ -98,7 +98,7 @@ server.registerTool('modeli_tara', {
   if (x.duplicates.length) { out.push('', `### ${t('dup.title', { n: x.duplicates.length })}`); x.duplicates.forEach(g => out.push('- ' + g.map(i => x.nodes[i].name).join(' = '))); }
   if (x.sameExpr.length) { out.push('', `### ${t('near.title', { n: x.sameExpr.length })}`, t('near.text')); x.sameExpr.forEach(g => out.push('- ' + g.map(i => x.nodes[i].name).join(' ~ '))); }
   if (x.broken.length) { out.push('', `### ${t('brk.title', { n: x.broken.length })}`); x.broken.forEach(b => out.push(`- ${b.from} → ${b.refs.join(', ')}`)); }
-  if (x.missing.length) { out.push('', `### ${t('miss.title', { n: x.missing.length })}`); x.missing.forEach(m => out.push(`- ${m.type === 'measure' ? '[' + m.name + ']' : m.table + '[' + m.name + ']'}`)); }
+  if (x.missing.length) { out.push('', `### ${t('miss.title', { n: x.missing.length })}`); missingNames(t, x).forEach(m => out.push(`- ${m}`)); }
   if (x.autoDate) out.push('', `${t('auto.title', { n: x.autoDate })}. ${t('auto.text')}`);
   return text(out.join('\n'));
 });
@@ -174,10 +174,12 @@ server.registerTool('soyagaci', {
   const name = start.kind === 'node' ? nodeLabel(x.nodes[start.id]) : start.kind === 'table' ? x.tables[start.id].name : start.kind === 'source' ? srcs.find(() => true)?.loc || ad : visualLabel(t, L.visuals[start.id]);
   lines.push(start.kind === 'visual' ? t('lin.sumUp', { name, s: srcs.length, q: c.queries.length, t: c.tables.length })
     : start.kind === 'source' ? t('lin.sumDown', { name, v: vis.length, n: c.nodes.length }) : t('lin.sumBoth', { name, s: srcs.length, v: vis.length }));
-  if (!srcs.length && start.kind !== 'source') lines.push(t('lin.noSource'));
+  const gone = start.kind === 'visual' ? L.visuals[start.id].missing : [];
+  if (gone.length) lines.push(t('pg.missing', { names: gone.join(', ') }));
+  else if (!srcs.length && start.kind !== 'source') lines.push(t('lin.noSource'));
   const sec = (h, arr) => { lines.push('', `### ${h} (${arr.length})`); arr.slice(0, 60).forEach(a => lines.push('- ' + a)); if (arr.length > 60) lines.push(`- … +${arr.length - 60}`); };
   sec(t('lin.col.source'), srcs.map(s => `${s.type}: ${s.loc}${s.extra ? ' (' + s.extra + ')' : ''}`));
-  sec(t('lin.col.query'), c.queries.map(i => L.queries[i]).filter(q => !q.isFunction).map(q => q.name + (q.mode === 'directQuery' ? ' (DirectQuery)' : '')));
+  sec(t('lin.col.query'), c.queries.map(i => L.queries[i]).filter(q => !q.isFunction).map(q => queryLabel(L, q) + (q.mode === 'directQuery' ? ' (DirectQuery)' : '')));
   sec(t('lin.col.table'), c.tables.map(i => x.tables[i]).filter(tt => !tt.system).map(tt => tt.name));
   sec(t('lin.col.field'), c.nodes.map(i => x.nodes[i]).filter(n => !(n.tableId != null && x.tables[n.tableId].system)).map(n => nodeLabel(n)));
   if (c.hiddenCols) lines.push(`- (+${c.hiddenCols} ${t('kind.column')})`);

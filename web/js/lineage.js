@@ -140,7 +140,9 @@ export function sourcesOfM(expr, params = new Map(), queryNames = new Set(), tab
         const tail = r && (r.value != null ? r.value : r.ref ? `{${r.ref}}` : r.param ? `{${r.param}}` : null);
         if (tail) { v.value = v.value.replace(/\/+$/, '') + '/' + tail.replace(/^\/+/, ''); if (r.param) v.param = [v.param, r.param].filter(Boolean).join(', '); }
       }
-      found.push({ type: web ? 'web' : c.type, location: v && v.value != null ? v.value : null, param: v && v.param ? v.param : (v && v.ref ? v.ref : null), database: d && d.value != null ? d.value : null, at });
+      // Sql.Databases("srv"){[Name="DW"]}[Data]: veritabanı sonraki gezinme adımındadır; tek ad geçiyorsa odur
+      const nav = !d && c.type === 'sql' ? [...new Set([...s.slice(end).matchAll(/\{\s*\[\s*Name\s*=\s*"((?:[^"]|"")*)"\s*\]\s*\}\s*\[\s*Data\s*\]/g)].map(x => x[1].replace(/""/g, '"')))] : [];
+      found.push({ type: web ? 'web' : c.type, location: v && v.value != null ? v.value : null, param: v && v.param ? v.param : (v && v.ref ? v.ref : null), database: d && d.value != null ? d.value : nav.length === 1 ? nav[0] : null, at });
       taken.push({ from: at, to: end });
     }
   });
@@ -276,6 +278,19 @@ export function buildLineage(res) {
     if (!vis.nodeIds.includes(n.id)) vis.nodeIds.push(n.id);
     vis.kinds[n.id] = [...new Set([...(vis.kinds[n.id] || []), u.kind])];
   }));
+  // Alanı modelde olmayan görsel de bir görseldir: listede kalır, eksik alanı adıyla yazılır
+  const ghost = new Map();
+  (res.missing || []).forEach(m => m.where.forEach(u => {
+    if (!LIVE_KINDS.has(u.kind) || !u.page || !u.visual || typeof u.visual !== 'object') return;
+    const k = visualKey(u), label = m.type === 'measure' ? m.name : `${m.table}[${m.name}]`;
+    if (!visualIdx.has(k)) { visualIdx.set(k, visuals.length); visuals.push({ id: visuals.length, report: u.report, page: u.page, state: u.state, type: u.visual.type, title: u.visual.title, name: u.visual.id || null, nodeIds: [], kinds: {} }); }
+    const v = visuals[visualIdx.get(k)]; if (!ghost.has(v)) ghost.set(v, new Set()); ghost.get(v).add(label);
+  }));
+  visuals.forEach(v => { v.missing = [...(ghost.get(v) || [])]; });
+  // Görseller raporun sayfa sırasında durur
+  const reps = res.reports || [], rank = v => { const r = reps.findIndex(x => x.name === v.report), p = r < 0 ? -1 : (reps[r].pageOrder || []).indexOf(v.page); return (r < 0 ? reps.length : r) * 1e6 + (p < 0 ? 1e5 : p); };
+  const keyOf = new Map([...visualIdx].map(([k, i]) => [visuals[i], k]));
+  visuals.sort((a, b) => rank(a) - rank(b)).forEach((v, i) => { v.id = i; visualIdx.set(keyOf.get(v), i); });
   return { sources, queries, visuals, tableQueries, params: [...params.values()], visualIdx };
 }
 
@@ -350,8 +365,9 @@ const toArrays = o => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, [
 
 /** Riskli ilişkiler ve ilişkisiz tablolar. Kod listesi i18n.js'de metne çevrilir. */
 export function relationshipWarnings(res) {
-  const w = [];
+  const w = [], sys = new Set(res.tables.filter(t => t.system).map(t => norm(t.name)));
   (res.relationships || []).forEach((r, i) => {
+    if (sys.has(norm(r.fromTable)) || sys.has(norm(r.toTable))) return; // otomatik tarih tablosu: ayrı söylenir
     if (r.crossFilter === 'both') w.push({ code: 'bothDirections', rel: i });
     if (r.fromCard === 'many' && r.toCard === 'many') w.push({ code: 'manyToMany', rel: i });
     if (!r.active) w.push({ code: 'inactive', rel: i });

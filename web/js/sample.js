@@ -10,7 +10,7 @@ const NAMES = {
     Year: 'Yıl', MonthName: 'Ay Adı', MonthNo: 'Ay No', Week: 'Hafta', Out: 'Çıkış', OnHand: 'Mevcut', Target: 'Hedef',
     mTotal: 'Toplam Satış', mCost: 'Toplam Maliyet', mGross: 'Brüt Kâr', mMargin: 'Kâr Marjı %', mOrders: 'Sipariş Sayısı', mBasket: 'Ortalama Sepet',
     mLY: 'Geçen Yıl Satış', mGrowth: 'Yıllık Büyüme %', mColor: 'Marj Rengi', mTitle: 'Seçili Bölge Başlığı', mOldTarget: 'Eski Hedef', mGap: 'Hedefe Uzaklık',
-    mTest: 'Test Measure', mDisc: 'Ortalama İskonto', mTurn: 'Stok Devir Hızı', mRevenue: 'Ciro', folder: 'Arşiv',
+    mTest: 'Deneme Ölçüsü', mDisc: 'Ortalama İskonto', mTurn: 'Stok Devir Hızı', mRevenue: 'Ciro', folder: 'Arşiv',
     cmt: '// 2023 bütçe çalışmasından kaldı', server: 'Sunucu', descTotal: 'Kampanya ve iadeler dahil, KDV hariç brüt satış tutarı.', descTurn: 'Satılan ürün miktarının ortalama stoka oranı; yüksek değer stokun hızlı döndüğünü gösterir.',
     xProduct: 'C:\\Ortak\\Satış\\Ürün Listesi.xlsx', spStore: 'https://sirket.sharepoint.com/sites/Satis', xTarget: 'C:\\Ortak\\Bütçe\\Hedefler 2023.xlsx', db: 'SatisDW', titlePrefix: 'Bölge: ', all: 'Tümü',
     pOverview: 'Genel Bakış', pTip: 'Müşteri İpucu', pOld: 'Eski Deneme',

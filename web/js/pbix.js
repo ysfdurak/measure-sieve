@@ -208,6 +208,8 @@ function columnsOf(sql) {
 
 /* ---------------------------------------------------------------- 4. Model */
 
+/** TOM DataType kodları → TMSL adları */
+const DATA_TYPE = { 2: 'string', 6: 'int64', 8: 'double', 9: 'dateTime', 10: 'decimal', 11: 'boolean', 17: 'binary' };
 /** PBIX'in DataModel baytlarından çekirdek modelini üretir. */
 export function modelFromPbix(dm) {
   const abf = decompressDataModel(dm);
@@ -249,15 +251,15 @@ export function modelFromMetadata(db) {
     tbl.columns.push({ name: colName(c), hidden: !!c.IsHidden, calculated: ty === 2, expr: ty === 2 ? (c.Expression || '') : '',
       sortBy: c.SortByColumnID ? colName(C.get(c.SortByColumnID)) : null, isKey: !!c.IsKey, variationTables: variationTable.get(c.ID) || [],
       groupBy: groupBy.get(c.ID) || [], paramMeta: paramMeta.has(c.ID), alternateOf: alternate(c.ID),
-      source: ty === 2 ? '' : String(c.SourceColumn || '').replace(/^\[(.*)\]$/, '$1'), description: c.Description || '' });
+      source: ty === 2 ? '' : String(c.SourceColumn || '').replace(/^\[(.*)\]$/, '$1'), description: c.Description || '', dataType: DATA_TYPE[c.ExplicitDataType] || DATA_TYPE[c.InferredDataType] || '' });
   });
   rows('Measure').forEach(m => {
     const tbl = tbls.get(m.TableID); if (!tbl) return;
     const k = kpis.get(m.ID);
-    const extras = [m.FormatStringDefinitionID && FSD.get(m.FormatStringDefinitionID) && FSD.get(m.FormatStringDefinitionID).Expression,
-      m.DetailRowsDefinitionID && DRD.get(m.DetailRowsDefinitionID) && DRD.get(m.DetailRowsDefinitionID).Expression,
-      k && k.TargetExpression, k && k.StatusExpression, k && k.TrendExpression].filter(Boolean).join('\n');
-    tbl.measures.push({ name: m.Name, expr: m.Expression || '', extras, format: m.FormatString || '', hidden: !!m.IsHidden, folder: m.DisplayFolder || '', description: m.Description || '' });
+    const exprOf = d => (d && d.Expression) || '';
+    const all = { format: exprOf(FSD.get(m.FormatStringDefinitionID)), detail: exprOf(DRD.get(m.DetailRowsDefinitionID)), target: k && k.TargetExpression, status: k && k.StatusExpression, trend: k && k.TrendExpression };
+    const more = Object.fromEntries(Object.entries(all).filter(([, v]) => v)), extras = Object.values(more).join('\n');
+    tbl.measures.push({ name: m.Name, expr: m.Expression || '', extras, format: m.FormatString || '', hidden: !!m.IsHidden, folder: m.DisplayFolder || '', description: m.Description || '', more });
   });
   const levels = rows('Level');
   [...H.values()].forEach(h => {
@@ -284,7 +286,7 @@ export function modelFromMetadata(db) {
     const g = CG.get(ci.CalculationGroupID), tbl = g && tbls.get(g.TableID); if (!tbl) return;
     tbl.calcGroup = true;
     const fs = ci.FormatStringDefinitionID && FSD.get(ci.FormatStringDefinitionID);
-    tbl.calcItems.push({ name: ci.Name, expr: (ci.Expression || '') + '\n' + (fs ? fs.Expression || '' : '') });
+    tbl.calcItems.push({ name: ci.Name, expr: (ci.Expression || '') + '\n' + (fs ? fs.Expression || '' : ''), dax: ci.Expression || '', formatExpr: fs ? fs.Expression || '' : '' });
   });
   // Seçim yokken ya da çoklu seçimde çalışan ifadeler (noSelectionExpression, multipleOrEmptySelectionExpression)
   rows('CalculationExpression').forEach(x => {

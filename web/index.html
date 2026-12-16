@@ -20,7 +20,7 @@
 </head>
 <body>
 <div class="wrap">
-  <nav class="bar" aria-label="Bağlantılar">
+  <nav class="bar" aria-label="Bağlantılar" data-i18n-attr="aria-label:bar.label">
     <a href="https://github.com/ysfdurak/measure-sieve" data-i18n="foot.source">Kaynak kod</a>
     <button id="langSwitch" class="link" type="button" lang="en" data-i18n="lang.switch" data-i18n-attr="title:lang.title">English</button>
   </nav>
@@ -44,48 +44,52 @@
     </div>
   </header>
 
+  <div class="modebar">
   <div class="modes" role="tablist" id="modes" data-i18n-attr="aria-label:mode.label">
-    <button class="mode" role="tab" type="button" data-mode="clean" aria-selected="true"><b data-i18n="mode.clean">Temizle</b><span data-i18n="mode.cleanSub">Neyi silebilirim?</span></button>
-    <button class="mode" role="tab" type="button" data-mode="doc" aria-selected="false"><b data-i18n="mode.doc">Belgele</b><span data-i18n="mode.docSub">Bu model ne yapıyor?</span></button>
+    <button class="mode" role="tab" type="button" id="mode-clean" aria-controls="verdict work" data-mode="clean" aria-selected="true"><b data-i18n="mode.clean">Temizle</b><span data-i18n="mode.cleanSub">Neyi silebilirim?</span></button>
+    <button class="mode" role="tab" type="button" id="mode-doc" aria-controls="docmode" data-mode="doc" aria-selected="false"><b data-i18n="mode.doc">Belgele</b><span data-i18n="mode.docSub">Bu model ne yapıyor?</span></button>
+  </div>
+  <label class="modelpick" id="modelpick" hidden><span data-i18n="model.label">Model</span> <select id="modelSelect"></select></label>
   </div>
 
-  <section class="docmode" id="docmode" hidden aria-live="polite">
+  <section class="docmode" id="docmode" role="tabpanel" aria-labelledby="mode-doc" hidden>
     <div class="dochead">
-      <h2 id="docHead"></h2>
+      <h2 id="docHead" aria-live="polite"></h2>
+      <p class="scope" id="docScope"></p>
       <div class="notices" id="docNotices"></div>
     </div>
     <div class="tabs" role="tablist" id="dtabs" data-i18n-attr="aria-label:doc.tabs"></div>
-    <div class="docbody" id="docBody"></div>
+    <div class="docbody" id="docBody" role="tabpanel"></div>
     <div id="exportBox"></div>
   </section>
 
-  <section class="verdict" aria-live="polite">
+  <section class="verdict" id="verdict" role="tabpanel" aria-labelledby="mode-clean">
     <div class="vhead">
       <div class="tabs" role="tablist" id="tabs" data-i18n-attr="aria-label:tabs.label"></div>
-      <label class="modelpick" id="modelpick" hidden><span data-i18n="model.label">Model</span> <select id="modelSelect"></select></label>
     </div>
-    <h2 id="headline"></h2>
+    <h2 id="headline" aria-live="polite"></h2>
     <p class="scope" id="scope"></p>
     <div class="notices" id="notices"></div>
-    <div class="sieve" id="sieve"></div>
+    <div class="sieve" id="sieve" role="group" aria-describedby="mapKeys"></div>
+    <span id="mapKeys" hidden data-i18n="map.keys"></span>
     <p class="muted fs13 m0" id="mapNote" hidden></p>
     <div class="chips" id="chips"></div>
   </section>
 
-  <section class="work" id="work">
-    <div class="minw0">
+  <section class="work" id="work" role="tabpanel" aria-labelledby="mode-clean">
+    <div class="minw0" id="listPane" role="tabpanel">
+      <button class="btn topanel" id="toPanel" type="button" hidden></button>
       <div class="listhead">
         <input class="search" id="search" type="search" data-i18n-attr="placeholder:search,aria-label:search">
         <div class="btns">
           <button class="btn" id="selCand" type="button" data-i18n="selCand">Adayları seç</button>
-          <button class="btn" id="selNone" type="button" data-i18n="selNone">Seçimi temizle</button>
+          <button class="btn" id="selNone" type="button" data-i18n="selNone">Tüm seçimi kaldır</button>
         </div>
       </div>
       <ul class="list" id="list"></ul>
       <div id="more"></div>
-      <div id="missing"></div>
     </div>
-    <aside class="panel" id="panel"></aside>
+    <aside class="panel" id="panel" tabindex="-1"></aside>
   </section>
 
   <section class="guide">
