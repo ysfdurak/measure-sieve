@@ -3,66 +3,87 @@
 // Güvenlik: modelden gelen her ad ve formül kaçışlanır. HTML'de betik yoktur ve sıkı bir CSP vardır
 // (default-src 'none'); dosya açıldığında hiçbir şey çalışmaz, hiçbir yere bağlanmaz.
 
-import { relationshipWarnings } from './lineage.js';
-import { relationshipLayout, relationshipSvg, DIAGRAM_CSS } from './diagram.js';
-import { docHead, sourceLabel, visualLabel, queryWhy, warningText, relText, pagesByReport } from './docview.js';
-import { listNames, noteText } from './i18n.js';
+import { relationshipLayout, relationshipSvg, tableCounts, DIAGRAM_CSS } from './diagram.js';
+import { docHead, sourceLabel, visualLabel, queryWhy, queryLabel, relRows, relWarnLines, reportMeasureText, measureMoreLines, visualFields, pagesByReport, tableModes, usageLine, brokenLines } from './docview.js';
+import { noteText } from './i18n.js';
+import { redactedView } from './redact.js';
 
 const escH = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 /** Markdown metni: biçim karakterleri ve HTML kaçışlanır; tek satıra indirilir. */
 const md = s => String(s == null ? '' : s).replace(/\r?\n+/g, ' ').replace(/([\\`*_{}[\]<>|#!~])/g, '\\$1');
 const fence = code => { const n = Math.max(3, ...[...String(code).matchAll(/`+/g)].map(m => m[0].length + 1)); const f = '`'.repeat(n); return `${f}\n${code}\n${f}`; };
-const nodeText = n => (n.kind === 'column' ? `${n.table}[${n.name}]` : n.name);
 
 /** Belgenin içeriği: hem Markdown hem HTML aynı yapıdan üretilir (ikisi tutarlı kalsın). */
 export function handoverModel(t, R, L, EX, meta) {
+  R = redactedView(R);
   const tables = R.tables.filter(x => !x.system);
   const measures = R.nodes.filter(n => n.kind === 'measure' && n.origin === 'model');
-  const visOf = new Map(); L.visuals.forEach(v => v.nodeIds.forEach(id => { if (!visOf.has(id)) visOf.set(id, []); visOf.get(id).push(v); }));
   const tablesFed = s => [...new Set(s.queries.map(i => L.queries[i]).flatMap(q => (q.table ? [q.table] : L.queries.filter(x => x.table && x.refs.includes(q.name)).map(x => x.table))))];
   const unusedM = measures.filter(n => n.status === 'unused' || n.status === 'chain').length;
   const unusedC = R.nodes.filter(n => n.kind === 'column' && n.origin === 'model' && !(n.tableId != null && R.tables[n.tableId].system) && (n.status === 'unused' || n.status === 'chain')).length;
-  const watch = relationshipWarnings(R).map(w => warningText(t, R, w));
+  const watch = relWarnLines(t, R).map(w => w.text);
   if (R.hasReport && (unusedM || unusedC)) watch.push(t('hd.unused', { m: unusedM, c: unusedC }));
   if (R.duplicates.length) watch.push(t('hd.dups', { list: R.duplicates.map(g => g.map(i => R.nodes[i].name).join(' = ')).join('; ') }));
+  if (R.sameExpr.length) watch.push(t('hd.near', { list: R.sameExpr.map(g => g.map(i => R.nodes[i].name).join(' ~ ')).join('; ') }));
   (R.roleFindings || []).forEach(f => { const n = noteText(t, { code: 'role.' + f.code, args: { role: f.role, table: f.table || '', value: f.value || '' } }); watch.push(n.title + '. ' + n.text); });
-  if (R.missing.length) watch.push(t('hd.missing', { list: listNames(t, R.missing.map(m => (m.type === 'measure' ? m.name : `${m.table}[${m.name}]`)), 8) }));
+  watch.push(...brokenLines(t, R));
   const byTable = new Map(); measures.forEach(n => { const k = n.table || ''; if (!byTable.has(k)) byTable.set(k, []); byTable.get(k).push(n); });
   return {
     meta, tables, measures, watch,
     summary: R.hasReport ? docHead(t, R, L, tables.length, measures.length)
-      : t('doc.headNoReport', { t: tables.length, m: measures.length, s: L.sources.length }),
+      : t('doc.headNoReport', { t: tables.length, m: measures.length, r: reportMeasureText(t, R), s: L.sources.length }),
     sources: L.sources.map(s => ({ ...sourceLabel(t, s), tables: tablesFed(s) })),
     params: L.params,
-    otherQueries: [...L.queries.filter(q => q.table && !q.allSourceIds.length).map(q => ({ table: q.table, why: queryWhy(t, q) })),
+    otherQueries: [...L.queries.filter(q => q.table && !q.allSourceIds.length).map(q => ({ table: queryLabel(L, q), why: queryWhy(t, q) })),
       ...tables.filter(x => x.calculated && !(x.queries || []).length).map(x => ({ table: x.name, why: t('src.why.calc') }))],
-    tableRows: tables.map(x => ({ name: x.name, cols: x.nodes.filter(id => R.nodes[id].kind === 'column').length, meas: x.nodes.filter(id => R.nodes[id].kind === 'measure').length,
-      note: [x.calculated ? t('mdl.calc') : '', x.hidden ? t('mdl.hidden') : '', ...(x.queries || []).filter(q => q.mode && q.mode !== 'import').map(() => t('src.mode.directQuery')), x.description || ''].filter(Boolean).join(' · ') })),
-    rels: (R.relationships || []).map(r => ({ text: relText(r), card: `${r.fromCard === 'one' ? '1' : '*'} : ${r.toCard === 'one' ? '1' : '*'}`, filter: t(r.crossFilter === 'both' ? 'hd.both' : 'hd.single'), state: t(r.active ? 'hd.active' : 'hd.inactive') })),
+    tableRows: tables.map(x => ({ name: x.name, n: tableCounts(R, x), x })).map(({ name, n, x }) => ({ name, cols: n.columns, meas: n.measures,
+      note: [x.calculated ? t('mdl.calc') : '', x.hidden ? t('mdl.hidden') : '', ...tableModes(t, x), n.reportMeasures ? '+ ' + t('doc.reportMeasures', { n: n.reportMeasures }) : '', x.description || ''].filter(Boolean).join(' · ') })),
+    rels: relRows(t, R),
+    fields: fieldTables(t, R, tables),
     measureGroups: [...byTable.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([table, list]) => ({ table, items: list.sort((a, b) => a.name.localeCompare(b.name)).map(n => {
-      const e = EX.get(n.id), vs = visOf.get(n.id) || [];
-      return { name: n.name, exp: e ? e.text : null, auto: !!(e && e.by === 'rule'), pages: [...new Set(vs.map(v => v.page))], expr: n.expr || '', hidden: n.hidden, folder: n.folder };
+      const e = EX.get(n.id);
+      return { name: n.name, exp: e ? e.text : null, auto: !!(e && e.by === 'rule'), where: usageLine(t, R, L, n), status: t('st.' + n.status), broken: n.unresolved.length ? t('brk.one', { refs: n.unresolved.join(', ') }) : '', expr: n.expr || '', more: measureMoreLines(t, n), hidden: n.hidden, folder: n.folder };
     }) })),
-    pages: pagesByReport(L).map(p => ({ title: p.page, state: p.state, report: p.report, visuals: p.visuals.map(v => ({ label: visualLabel(t, v), fields: v.nodeIds.map(id => nodeText(R.nodes[id])) })) })),
-    roles: (R.roles || []).map(r => ({ name: r.name, expr: r.expr })),
+    pages: pagesByReport(L).map(p => ({ title: p.page, state: p.state, report: p.report, visuals: p.visuals.map(v => ({ label: visualLabel(t, v), fields: visualFields(t, R, v) })) })),
+    roles: roleRows(t, R),
     checklist: checklist(t, R, L, EX, measures),
     diagram: relationshipSvg(relationshipLayout(R), { title: t('mdl.diagram'), cols: (c, m) => t('mdl.cols', { c, m }) })
   };
 }
 
+/** Her tablonun sütunları ve DAX'la hesaplanan her şeyi: hesaplanmış tablo, hesaplanmış sütun, hesaplama grubu öğeleri. */
+function fieldTables(t, R, tables) {
+  return tables.map(x => ({
+    name: x.name, expr: x.calculated ? String(x.expr || '').trim() : '',
+    cols: x.nodes.map(i => R.nodes[i]).filter(n => n.kind === 'column').map(n => ({
+      name: n.name, type: n.dataType ? (t('ty.' + n.dataType) === 'ty.' + n.dataType ? n.dataType : t('ty.' + n.dataType)) : '', status: t('st.' + n.status), expr: n.calculated ? n.expr || '' : '',
+      note: [n.calculated ? t('mdl.calc') : '', n.hidden ? t('mdl.hidden') : '', n.sortByName ? t('hd.sortBy', { c: n.sortByName }) : '', n.description].filter(Boolean).join(' · ') })),
+    items: (x.calcItems || []).map(c => ({ name: c.name, expr: String(c.dax != null ? c.dax : c.expr).trim(), format: String(c.formatExpr || '').trim() })).concat((x.selectionExprs || []).map(c => ({ name: c.name, expr: c.expr.trim(), format: '' })))
+  })).filter(x => x.cols.length || x.expr || x.items.length);
+}
+
+/** Satır filtreleri (RLS) ve nesne güvenliği (OLS): ikisi de devralanın bilmesi gereken kısıtlardır. */
+function roleRows(t, R) {
+  const perm = p => (p === 'none' || p === 'read' ? t('hd.ols.' + p) : p);
+  return (R.roles || []).map(r => ({ name: r.name, expr: r.expr, ols: '' })).concat((R.roleDefs || []).flatMap(r => r.tables.flatMap(x => {
+    const list = [...(x.olsTable ? [`'${x.table}': ${perm(x.olsTable)}`] : []), ...(x.olsColumns || []).map(c => `${x.table}[${c.column}]: ${perm(c.permission)}`)];
+    return list.length ? [{ name: `${r.name} › ${x.table}`, expr: '', ols: `${t('hd.ols')}: ${list.join(', ')}` }] : [];
+  })));
+}
+
 /** Dosyada olmayan, elle doldurulacak devir bilgileri. Hiçbiri tahmin edilmez; yalnız ne sorulacağı yazılır. */
 function checklist(t, R, L, EX, measures) {
   const out = [];
-  L.sources.forEach(s => { const l = sourceLabel(t, s); out.push({ text: t('hd.c.access', { src: `${l.type}: ${l.loc}` }), blank: true }); });
+  L.sources.filter(s => s.type !== 'entered').forEach(s => { const l = sourceLabel(t, s); out.push({ text: t('hd.c.access', { src: `${l.type}: ${l.loc}` }), blank: true }); });
   out.push({ text: t('hd.c.refresh'), blank: true });
   // Yerel dosya yolu ya da şirket içi sunucu varsa yenileme için ağ geçidi gerekir
   if (L.sources.some(s => ['excel', 'csv', 'file', 'folder', 'sql', 'oracle', 'postgresql', 'mysql', 'odbc', 'oledb', 'ssas'].includes(s.type) && !/^https?:/i.test(s.location || '') && !/\.database\.windows\.net$/i.test(s.location || ''))) out.push({ text: t('hd.c.gateway'), blank: true });
   out.push({ text: t('hd.c.workspace'), blank: true }, { text: t('hd.c.owner'), blank: true });
-  const roles = new Set((R.roles || []).map(r => r.name.split(' › ')[0]));
+  const roles = new Set((R.roleDefs || []).map(r => r.name));
   if (roles.size) out.push({ text: t('hd.c.roles', { n: roles.size }), blank: true });
   const noExp = measures.filter(n => !EX.get(n.id)).length;
   if (noExp) out.push({ text: t('hd.c.noExp', { n: noExp }) });
-  if (relationshipWarnings(R).length) out.push({ text: t('hd.c.watch') });
+  if (relWarnLines(t, R).length) out.push({ text: t('hd.c.watch') });
   return out;
 }
 
@@ -94,7 +115,9 @@ export function handoverMarkdown(t, R, L, EX, meta) {
     o.push(`### ${md(g.table || '—')}`, '');
     g.items.forEach(m => {
       o.push(`**${md(m.name)}**${m.exp ? ' — ' + md(m.exp) + (m.auto ? ` _(${md(t('hd.auto'))})_` : '') : ` — _${md(t('hd.noExp'))}_`}`, '');
-      o.push(`${md(t('hd.usedIn'))}: ${m.pages.length ? md(m.pages.join(', ')) : '_' + md(t('hd.notUsed')) + '_'}`, '');
+      o.push(`${md(t('hd.status'))}: ${md(m.status)} · ${md(t('hd.usedIn'))}: ${m.where ? md(m.where) : '_' + md(t('hd.notUsed')) + '_'}`, '');
+      if (m.broken) o.push(`**${md(m.broken)}**`, '');
+      if (m.more.length) o.push(...m.more.map(x => `- ${md(x)}`), '');
       if (m.expr) o.push(fence(m.expr), '');
     });
   });
@@ -102,12 +125,22 @@ export function handoverMarkdown(t, R, L, EX, meta) {
     o.push(`## 5. ${md(t('hd.pages'))}`, '');
     H.pages.forEach(p => {
       o.push(`### ${md(p.title)}${p.state && p.state !== 'normal' ? ` _(${md(t('pg.' + p.state))})_` : ''}`, '');
-      p.visuals.forEach(v => o.push(`- **${md(v.label)}**: ${md(v.fields.join(', '))}`)); o.push('');
+      p.visuals.forEach(v => o.push(`- **${md(v.label)}**: ${md(v.fields)}`)); o.push('');
     });
   }
   if (H.roles.length) {
     o.push(`## ${H.pages.length ? 6 : 5}. ${md(t('hd.roles'))}`, '');
-    H.roles.forEach(r => o.push(`**${md(r.name)}**`, '', fence(r.expr), ''));
+    H.roles.forEach(r => o.push(`**${md(r.name)}**`, '', r.ols ? md(r.ols) : fence(r.expr), ''));
+  }
+  if (H.fields.length) {
+    o.push(`## ${5 + (H.pages.length ? 1 : 0) + (H.roles.length ? 1 : 0)}. ${md(t('hd.fields'))}`, '');
+    H.fields.forEach(x => {
+      o.push(`### ${md(x.name)}`, '');
+      if (x.expr) o.push(`${md(t('d.tableFormula'))}:`, '', fence(x.expr), '');
+      if (x.cols.length) o.push(`| ${md(t('kind.column'))} | ${md(t('src.th.type'))} | ${md(t('hd.status'))} | ${md(t('hd.th.note'))} |`, '|---|---|---|---|', ...x.cols.map(c => `| ${md(c.name)} | ${md(c.type)} | ${md(c.status)} | ${md(c.note)} |`), '');
+      x.cols.filter(c => c.expr).forEach(c => o.push(`**${md(c.name)}**`, '', fence(c.expr), ''));
+      x.items.forEach(c => { o.push(`**${md(t('hd.calcItem', { name: c.name }))}**`, '', fence(c.expr), ''); if (c.format) o.push(`${md(t('mx.format', { x: '' })).trim()}`, '', fence(c.format), ''); });
+    });
   }
   o.push('---', '', md(t('hd.footer', { date: meta.date })), '');
   return o.join('\n');
@@ -132,10 +165,14 @@ export function handoverHtml(t, R, L, EX, meta, lang = 'tr') {
   parts.push(`<section id="kontrol" class="checklist"><h2>${e(t('hd.check'))}</h2><p class="muted">${e(t('hd.checkLead'))}</p><ul>${H.checklist.map(c => `<li><span class="box" aria-hidden="true"></span>${e(c.text)}${c.blank ? `<span class="line" aria-label="${e(t('hd.fill'))}"></span>` : ''}</li>`).join('')}</ul></section>`);
   parts.push(sec('measurelar', `${num()}. ${t('hd.measures')}`, H.measureGroups.map(g => `<h3>${e(g.table || '—')}</h3>` + g.items.map(m => `<div class="measure">
       <p><b>${e(m.name)}</b>${m.exp ? ` — ${e(m.exp)}${m.auto ? ` <span class="auto">${e(t('hd.auto'))}</span>` : ''}` : ` — <i>${e(t('hd.noExp'))}</i>`}</p>
-      <p class="muted">${e(t('hd.usedIn'))}: ${m.pages.length ? e(m.pages.join(', ')) : `<i>${e(t('hd.notUsed'))}</i>`}</p>
+      <p class="muted">${e(t('hd.status'))}: ${e(m.status)} · ${e(t('hd.usedIn'))}: ${m.where ? e(m.where) : `<i>${e(t('hd.notUsed'))}</i>`}</p>${m.broken ? `<p><b>${e(m.broken)}</b></p>` : ''}${m.more.length ? `<ul>${m.more.map(x => `<li>${e(x)}</li>`).join('')}</ul>` : ''}
       ${m.expr ? `<pre>${e(m.expr)}</pre>` : ''}</div>`).join('')).join('')));
-  if (H.pages.length) parts.push(sec('sayfalar', `${num()}. ${t('hd.pages')}`, H.pages.map(p => `<h3>${e(p.title)}${p.state && p.state !== 'normal' ? ` <small>(${e(t('pg.' + p.state))})</small>` : ''}</h3><ul>${p.visuals.map(v => `<li><b>${e(v.label)}</b>: ${e(v.fields.join(', '))}</li>`).join('')}</ul>`).join('')));
-  if (H.roles.length) parts.push(sec('roller', `${num()}. ${t('hd.roles')}`, H.roles.map(r => `<p><b>${e(r.name)}</b></p><pre>${e(r.expr)}</pre>`).join('')));
+  if (H.pages.length) parts.push(sec('sayfalar', `${num()}. ${t('hd.pages')}`, H.pages.map(p => `<h3>${e(p.title)}${p.state && p.state !== 'normal' ? ` <small>(${e(t('pg.' + p.state))})</small>` : ''}</h3><ul>${p.visuals.map(v => `<li><b>${e(v.label)}</b>: ${e(v.fields)}</li>`).join('')}</ul>`).join('')));
+  if (H.roles.length) parts.push(sec('roller', `${num()}. ${t('hd.roles')}`, H.roles.map(r => `<p><b>${e(r.name)}</b></p>${r.ols ? `<p>${e(r.ols)}</p>` : `<pre>${e(r.expr)}</pre>`}`).join('')));
+  if (H.fields.length) parts.push(sec('alanlar', `${num()}. ${t('hd.fields')}`, H.fields.map(x => `<h3>${e(x.name)}</h3>${x.expr ? `<p class="muted">${e(t('d.tableFormula'))}</p><pre>${e(x.expr)}</pre>` : ''}`
+    + (x.cols.length ? table([t('kind.column'), t('src.th.type'), t('hd.status'), t('hd.th.note')], x.cols.map(c => [e(c.name), e(c.type), e(c.status), e(c.note)])) : '')
+    + x.cols.filter(c => c.expr).map(c => `<div class="measure"><p><b>${e(c.name)}</b></p><pre>${e(c.expr)}</pre></div>`).join('')
+    + x.items.map(c => `<div class="measure"><p><b>${e(t('hd.calcItem', { name: c.name }))}</b></p><pre>${e(c.expr)}</pre>${c.format ? `<p class="muted">${e(t('mx.format', { x: '' }))}</p><pre>${e(c.format)}</pre>` : ''}</div>`).join('')).join('')));
   const toc = `<nav class="toc"><b>${e(t('hd.toc'))}</b><ol>${parts.slice(1).map(p => { const m = /<section id="([^"]+)"><h2>([^<]*)<\/h2>/.exec(p); return m ? `<li><a href="#${m[1]}">${m[2].replace(/^\d+\.\s*/, '')}</a></li>` : ''; }).join('')}</ol></nav>`;
   return `<!doctype html>
 <html lang="${e(lang)}"><head><meta charset="utf-8">

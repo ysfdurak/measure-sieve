@@ -96,7 +96,7 @@ test('Q&A dil verisi, diyagram ve PBIT güvenlik bağı temizlenir', async () =>
     { path: 'SecurityBindings', read: async () => new Uint8Array([1, 2, 3]) },
     { path: '[Content_Types].xml', read: async () => enc('<Types><Override PartName="/SecurityBindings" ContentType="" /><Default Extension="json" ContentType="" /></Types>') }];
   const x = await extractGroup({ label: 's', kind: 'zip', entries: es }); const res = analyze(buildProjects([x]).projects[0]);
-  const plan = cleanupPlan(res, [{ kind: 'node', id: res.items.find(n => n.name === 'Test Measure').id }]);
+  const plan = cleanupPlan(res, [{ kind: 'node', id: res.items.find(n => n.name === 'Deneme Ölçüsü').id }]);
   const o = await buildCleanFiles(res, plan.rm);
   assert.ok(o.deleted.has('SecurityBindings'));
   assert.doesNotMatch(decode(o.changed.get('[Content_Types].xml')), /SecurityBindings/);

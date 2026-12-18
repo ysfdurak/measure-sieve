@@ -481,7 +481,7 @@
       "unite": "u5",
       "tur": "yaz",
       "soru": "Bir tablo ne zaman silme adayı olur? İlişki anahtarları neden sayılmaz, istisna nedir?",
-      "cevap": "İçindeki hiçbir measure ya da sütun içerik olarak kullanılmıyorsa aday olur. İlişki anahtarları sayılsaydı ilişkisi olan her tablo kullanılıyor görünürdü. İstisna köprü tablo: iki kullanılan tabloyu birbirine bağlıyorsa silinmez. Otomatik tarih tabloları (LocalDateTable_…) listelenmez, yalnız sayıları not edilir.",
+      "cevap": "İçindeki hiçbir measure ya da sütun içerik olarak kullanılmıyorsa aday olur. İlişki anahtarları sayılsaydı ilişkisi olan her tablo kullanılıyor görünürdü. İstisna köprü tablo: iki kullanılan tabloyu birbirine bağlıyorsa silinmez; daha uzun yolda filtreyi taşıyan her ara tablo da korunur. Otomatik tarih tabloları (LocalDateTable_…) listelenmez, yalnız sayıları not edilir.",
       "anahtar": [
         "içerik",
         "ilişki",
@@ -610,19 +610,20 @@
       "id": "ms-23",
       "unite": "u6",
       "tur": "yaz",
-      "soru": "verifyCopy kopyayı yeniden okuyup beş şeyi kontrol eder. Beşini say.",
-      "cevap": "1) Seçilen öğeler kopyada yok. 2) Başka hiçbir öğe kaybolmadı. 3) Raporun bütün alanları hâlâ modelde var. 4) Kalan formüllerde yeni kırık başvuru yok. 5) Önce kullanılan her öğe hâlâ kullanılıyor.",
+      "soru": "verifyCopy kopyayı yeniden okuyup altı şeyi kontrol eder. Altısını say.",
+      "cevap": "1) Kaldırılan öğeler kopyada yok. 2) Başka hiçbir öğe kaybolmadı. 3) Temizlik yüzünden raporda modelsiz kalan alan yok. 4) Kalan formüllerde yeni kırık başvuru yok. 5) Güvenlik, perspektif ve çeviri kayıtları silinen öğeye işaret etmiyor. 6) Önce kullanılan her öğe hâlâ kullanılıyor.",
       "anahtar": [
-        "seçilen",
+        "kaldırılan|seçilen",
         "başka|kaybol",
         "rapor",
         "kırık",
+        "güvenlik|perspektif|çeviri",
         "hâlâ kullanılıyor"
       ],
       "ipuclari": [
         "web/js/clean.js → verifyCopy",
         "Bölüm 8: Yapısal doğrulama",
-        "Silinen, kalan, rapor, formül, kullanım"
+        "Silinen, kalan, rapor, formül, kayıtlar, kullanım"
       ],
       "kaynak": [
         {

@@ -56,6 +56,8 @@ a { color: var(--accent) }
 .btn:disabled { opacity: .5; cursor: not-allowed }
 .sources { display: flex; flex-wrap: wrap; gap: 6px; font-size: 13px }
 .source { background: var(--sunken); border-radius: 3px; padding: 3px 8px; overflow-wrap: anywhere }
+.srcx { border: 0; background: none; padding: 0 4px; margin: -3px -6px -3px 4px; min-width: 24px; min-height: 24px; color: var(--muted); font-size: 16px; line-height: 1 }
+.srcx:hover { color: var(--cand) }
 .source.sample { background: transparent; border: 1px solid var(--review); color: var(--review); font-weight: 500 }
 
 /* sonuç */
@@ -66,13 +68,15 @@ a { color: var(--accent) }
 .tab b { font-weight: 600; margin-left: 4px; color: var(--muted) }
 .tab[aria-selected="true"] { background: var(--ink); color: var(--bg) }
 .tab[aria-selected="true"] b { color: inherit; opacity: .75 }
-.modelpick { display: flex; gap: 8px; align-items: center; font-size: 14px }
-.modelpick select { border: 1px solid var(--line); background: var(--surface); border-radius: 4px; padding: 6px 8px; max-width: 260px }
+.modebar { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: center; justify-content: space-between }
+.modebar .modes { flex: 1 1 300px }
+.modelpick { display: flex; min-width: 0; gap: 8px; align-items: center; font-size: 14px }
+.modelpick select { border: 1px solid var(--line); background: var(--surface); border-radius: 4px; padding: 6px 8px; max-width: 260px; min-width: 0 }
 .verdict h2 { font-size: clamp(23px, 3.2vw, 32px); font-weight: 500; line-height: 1.16; letter-spacing: -.01em; max-width: 32ch }
 .verdict h2 b { font-weight: 700; color: var(--cand) }
 .scope { color: var(--muted); margin: 0; max-width: 80ch }
 .notices { display: grid; gap: 8px }
-.notice { border-left: 3px solid var(--review); background: var(--surface); padding: 10px 14px; display: grid; gap: 4px; min-width: 0 }
+.notice { border-left: 3px solid var(--review); background: var(--surface); padding: 10px 14px; display: grid; gap: 4px; min-width: 0; overflow-wrap: anywhere }
 .notice b { color: var(--review) }
 .notice.err { border-color: var(--cand) }
 .notice.err b { color: var(--cand) }
@@ -106,21 +110,26 @@ a { color: var(--accent) }
 .row { border-top: 1px solid var(--line) }
 .row:first-child { border-top: 0 }
 .rowhead { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 4px 10px; padding: 10px 12px; align-items: start }
-.rowhead input { margin: 4px 0 0; width: 16px; height: 16px; accent-color: var(--accent) }
+/* Kutu 16 px görünür ama dokunma alanı etiketiyle 32 px'tir */
+.pick { display: grid; place-items: center; width: 32px; height: 32px; margin: -4px -8px; cursor: pointer }
+.rowhead input { margin: 0; width: 16px; height: 16px; accent-color: var(--accent) }
+.topanel { display: none }
 .rowmain { background: none; border: 0; padding: 0; text-align: left; min-width: 0; display: grid; gap: 1px }
 .rowname { font-weight: 600; overflow-wrap: anywhere }
 .rowmain:hover .rowname { color: var(--accent) }
 .rowwhy { color: var(--muted); font-size: 13.5px; overflow-wrap: anywhere }
 .tag { font-size: 11.5px; font-weight: 500; color: var(--muted); border: 1px solid var(--line); border-radius: 3px; padding: 0 5px; margin-left: 6px; white-space: nowrap }
 .tag.dup { color: var(--review); border-color: var(--review) }
+.warnline { color: var(--cand) }
+.tag.bad { color: var(--cand); border-color: var(--cand) }
 .pill { font-size: 12px; font-weight: 600; border-radius: 3px; padding: 2px 7px; white-space: nowrap; color: var(--pc); background: color-mix(in srgb, var(--pc) 13%, transparent) }
 .pill[data-s=used], .pill[data-s=indirect] { --pc: var(--used) }
 .pill[data-s=review] { --pc: var(--review) }
 .pill[data-s=chain], .pill[data-s=unused] { --pc: var(--cand) }
 .pill[data-s=unknown] { --pc: var(--muted) }
-.detail { padding: 2px 12px 14px 38px; display: grid; gap: 12px }
+.detail { padding: 2px 12px 14px 38px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px } /* uzun formül satırı kutusunda kayar, sayfayı genişletmez */
 .detail h3 { font: 600 12px/1.3 var(--f-body); letter-spacing: .05em; text-transform: uppercase; color: var(--muted); margin-bottom: 4px }
-pre.dax { margin: 0; background: var(--code); border: 1px solid var(--line); border-radius: 4px; padding: 10px 12px; font: 400 13px/1.55 var(--f-mono); overflow-x: auto; white-space: pre; max-height: 320px }
+pre.dax { margin: 0; max-width: 100%; background: var(--code); border: 1px solid var(--line); border-radius: 4px; padding: 10px 12px; font: 400 13px/1.55 var(--f-mono); overflow-x: auto; white-space: pre; max-height: 320px }
 .dax .cm { color: var(--muted); font-style: italic }
 .dax .st { color: var(--review) }
 .dax .rf { color: var(--muted) }
@@ -142,6 +151,7 @@ pre.dax { margin: 0; background: var(--code); border: 1px solid var(--line); bor
 .order li { overflow-wrap: anywhere }
 .impact { font-size: 13.5px; padding: 9px 11px; border-radius: 4px; background: color-mix(in srgb, var(--pc) 11%, transparent); --pc: var(--used); display: grid; gap: 4px }
 .impact.warn { --pc: var(--cand) }
+.impact.part { --pc: var(--review) }
 .impact b { color: var(--pc) }
 .impact ul { margin: 0; padding-left: 17px; display: grid; gap: 2px }
 .panel .btns { display: grid; gap: 6px }
@@ -219,6 +229,7 @@ footer { border-top: 1px solid var(--line); padding-top: 16px; display: flex; fl
 .dtable th { font-size: 12.5px; color: var(--muted); font-weight: 600 }
 .dtable td.loc small { display: block; color: var(--muted); font-size: 12px }
 .dtable .num, .dtable td.num { text-align: right; font-variant-numeric: tabular-nums }
+.dtable td.wrap { overflow-wrap: anywhere }
 .dtable .jump { text-align: left; overflow-wrap: anywhere }
 ul.plain { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; font-size: 14px }
 ul.plain code { font: 13px var(--f-mono); background: var(--code); padding: 1px 4px; border-radius: 3px; overflow-wrap: anywhere }
@@ -263,6 +274,7 @@ ul.plain code { font: 13px var(--f-mono); background: var(--code); padding: 1px 
   .exfields { grid-template-columns: minmax(0, 1fr) }
   .top, .work, .guide { grid-template-columns: minmax(0, 1fr) }
   .panel { position: static }
+  .topanel:not([hidden]) { display: block; position: sticky; top: calc(env(safe-area-inset-top, 0px) + 8px); z-index: 2; width: 100%; margin-bottom: 10px; border-color: var(--accent); color: var(--accent); box-shadow: 0 2px 8px color-mix(in srgb, var(--ink) 18%, transparent) }
   .detail { padding-left: 12px }
   .rowhead { grid-template-columns: auto minmax(0, 1fr) }
   .pill { grid-column: 2; justify-self: start }
@@ -277,4 +289,4 @@ html:not(.hazir) .verdict { min-height: 326px }
 
 /* Ortak arayüz: başlık bağlantıları telefonda rahat dokunulsun (ysfdurak.com docs/ORTAK_ARAYUZ.md; ajan telefon personası 32 px altını bulgu sayar) */
 .bar a, .bar button { display: inline-flex; align-items: center; min-height: 32px }
-@media (pointer: coarse) { .bar a, .bar button { min-height: 44px } }
+@media (pointer: coarse) { .bar a, .bar button { min-height: 44px } .dax .jump { padding-block: 2px } .srcx { min-width: 32px; min-height: 32px } }

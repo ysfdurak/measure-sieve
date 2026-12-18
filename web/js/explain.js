@@ -3,6 +3,8 @@
 // karşılık geliyorsa okunur bir cümleye çevrilir. TEK BİR parça bile tanınmazsa açıklama ÜRETİLMEZ (null):
 // yanlış açıklama, açıklamasızlıktan daha zararlıdır.
 
+import { redactedView } from './redact.js';
+
 /* ---------------------------------------------------------------- Ayrıştırıcı */
 
 function lex(src) {
@@ -87,7 +89,7 @@ const L = {
     measure: r => `[${r.name}] ölçüsü`,
     table: t => `${t} tablosu`,
     agg: { SUM: c => `${c} sütununun toplamı`, AVERAGE: c => `${c} sütununun ortalaması`, MIN: c => `${c} sütunundaki en küçük değer`, MAX: c => `${c} sütunundaki en büyük değer`,
-      COUNT: c => `${c} sütunundaki dolu (sayısal) değer sayısı`, COUNTA: c => `${c} sütunundaki dolu değer sayısı`, DISTINCTCOUNT: c => `${c} sütunundaki farklı değer sayısı`, COUNTBLANK: c => `${c} sütunundaki boş değer sayısı` },
+      COUNT: c => `${c} sütunundaki dolu değer sayısı`, COUNTA: c => `${c} sütunundaki dolu değer sayısı`, DISTINCTCOUNT: c => `${c} sütunundaki farklı değer sayısı`, COUNTBLANK: c => `${c} sütunundaki boş değer sayısı` },
     aggx: { SUMX: (t, e) => `${t} tablosunda satır satır hesaplanan (${e}) değerlerinin toplamı`, AVERAGEX: (t, e) => `${t} tablosunda satır satır hesaplanan (${e}) değerlerinin ortalaması`,
       MINX: (t, e) => `${t} tablosunda satır satır hesaplanan (${e}) değerlerinin en küçüğü`, MAXX: (t, e) => `${t} tablosunda satır satır hesaplanan (${e}) değerlerinin en büyüğü`, COUNTX: (t, e) => `${t} tablosunda (${e}) değeri dolu olan satır sayısı` },
     countrows: t => `${t} tablosundaki satır sayısı`,
@@ -111,7 +113,7 @@ const L = {
     selected: (c, alt) => alt == null ? `${c} için seçili tek değer (tek seçim yoksa boş)` : `${c} için seçili tek değer (tek seçim yoksa ${alt})`,
     hasone: c => `${c} için tek bir değer seçili`,
     filterCol: (c, cond, all) => all ? `${c} filtresi kaldırılarak, ${cond} olan değerler` : `${c} içinden ${cond} olan değerler`,
-    switchTrue: n => `koşullara göre ${n} farklı sonuçtan biri`, switchOn: (x, n) => `${x} değerine göre ${n} farklı sonuçtan biri`,
+    switchTrue: (p, e) => `ilk uyan koşula göre: ${p.map(([c, v]) => `${c} ise ${v}`).join('; ')}; hiçbiri uymazsa ${e == null ? 'boş' : e}`, switchOn: (x, n) => `${x} değerine göre ${n} farklı sonuçtan biri`,
     format: (x, f) => `${x}, "${f}" biçiminde metin olarak`,
     coalesce: xs => `${xs.join(', ')} içinden ilk boş olmayan`,
     abs: x => `${x} değerinin mutlak değeri`, round: (x, n) => `${x}, ${n} basamağa yuvarlanmış`,
@@ -122,7 +124,7 @@ const L = {
     measure: r => `the [${r.name}] measure`,
     table: t => `the ${t} table`,
     agg: { SUM: c => `the sum of ${c}`, AVERAGE: c => `the average of ${c}`, MIN: c => `the smallest value in ${c}`, MAX: c => `the largest value in ${c}`,
-      COUNT: c => `the number of non-blank (numeric) values in ${c}`, COUNTA: c => `the number of non-blank values in ${c}`, DISTINCTCOUNT: c => `the number of distinct values in ${c}`, COUNTBLANK: c => `the number of blank values in ${c}` },
+      COUNT: c => `the number of non-blank values in ${c}`, COUNTA: c => `the number of non-blank values in ${c}`, DISTINCTCOUNT: c => `the number of distinct values in ${c}`, COUNTBLANK: c => `the number of blank values in ${c}` },
     aggx: { SUMX: (t, e) => `the sum of (${e}) computed row by row over ${t}`, AVERAGEX: (t, e) => `the average of (${e}) computed row by row over ${t}`,
       MINX: (t, e) => `the smallest (${e}) computed row by row over ${t}`, MAXX: (t, e) => `the largest (${e}) computed row by row over ${t}`, COUNTX: (t, e) => `the number of rows in ${t} where (${e}) is not blank` },
     countrows: t => `the number of rows in ${t}`,
@@ -146,7 +148,7 @@ const L = {
     selected: (c, alt) => alt == null ? `the single selected value of ${c} (blank when not exactly one)` : `the single selected value of ${c} (${alt} when not exactly one)`,
     hasone: c => `exactly one value of ${c} is selected`,
     filterCol: (c, cond, all) => all ? `ignoring the filter on ${c}, the values where ${cond}` : `the values of ${c} where ${cond}`,
-    switchTrue: n => `one of ${n} results depending on conditions`, switchOn: (x, n) => `one of ${n} results depending on ${x}`,
+    switchTrue: (p, e) => `the first condition that holds: ${p.map(([c, v]) => `if ${c} then ${v}`).join('; ')}; otherwise ${e == null ? 'blank' : e}`, switchOn: (x, n) => `one of ${n} results depending on ${x}`,
     format: (x, f) => `${x} as text in the "${f}" format`,
     coalesce: xs => `the first non-blank of ${xs.join(', ')}`,
     abs: x => `the absolute value of ${x}`, round: (x, n) => `${x} rounded to ${n} digits`,
@@ -236,7 +238,11 @@ function fn(node, T, ctx) {
   if (f === 'HASONEVALUE' && A.length === 1) return T.hasone(colText(A[0], T));
   if (f === 'SWITCH' && A.length >= 3) {
     const cases = Math.floor((A.length - 1) / 2) + ((A.length - 1) % 2);
-    if (A[0].k === 'fn' && A[0].name === 'TRUE' && !A[0].args.length) return T.switchTrue(cases);
+    // Koşulları söylemeyen cümle açıklama sayılmaz: tek koşul bile okunamıyorsa NOPE
+    if ((A[0].k === 'fn' && A[0].name === 'TRUE' && !A[0].args.length) || (A[0].k === 'bool' && A[0].v === 'TRUE')) {
+      const pairs = []; for (let i = 1; i + 1 < A.length; i += 2) pairs.push([cond(A[i], T, ctx), r(A[i + 1])]);
+      return T.switchTrue(pairs, A.length % 2 === 0 ? r(A[A.length - 1]) : null);
+    }
     return T.switchOn(r(A[0]), cases);
   }
   if (f === 'FORMAT' && A.length === 2 && A[1].k === 'str') return T.format(r(A[0]), A[1].v);
@@ -261,7 +267,8 @@ function cond(c, T, ctx) {
  */
 export function explainDax(expr, lang = 'tr', measureNames = new Set()) {
   const src = String(expr || '').trim();
-  if (!src || /^\s*(VAR|EVALUATE|DEFINE)\b/i.test(src) || /\bRETURN\b/i.test(src)) return null;
+  // Anahtar sözcük yalnız ad, metin ve yorum dışında aranır: Orders[Return Reason] bir sütun adıdır
+  if (!src || (lex(src) || []).some(x => (x.t === 'id' || x.t === 'fn') && /^(VAR|RETURN|EVALUATE|DEFINE)$/i.test(x.v))) return null;
   const tree = parse(src); if (!tree) return null;
   const T = L[lang] || L.tr;
   const ctx = { isMeasure: n => measureNames.has(String(n).toLowerCase()), rowTable: null };
@@ -274,6 +281,7 @@ export function explainDax(expr, lang = 'tr', measureNames = new Set()) {
 
 /** Sonuçtaki her measure için açıklama: modeldeki açıklama (yazarın) önce gelir. */
 export function explainAll(res, lang = 'tr') {
+  res = redactedView(res); // açıklama formüldeki metni de anabilir
   const names = new Set(res.nodes.filter(n => n.kind === 'measure').map(n => n.name.toLowerCase()));
   const out = new Map();
   res.nodes.filter(n => n.kind === 'measure' && n.expr != null).forEach(n => {

@@ -53,29 +53,32 @@ Her measure ve her sütun bir **düğüm**. Kenarlar "A, B'yi kullanır" demek:
 - KPI, dinamik biçim dizesi, detay satırları formülleri de measure'ın parçası sayılır.
 - Hesaplanmış sütun formülü, hesaplanmış tablo formülü.
 - **Sıralama sütunu**: "Ay Adı", "Ay No"ya göre sıralanıyorsa Ay Adı → Ay No.
+- **Gruplama sütunu**: alan parametresinin gizli "Alanlar" sütunu gibi, görünen sütunun dayandığı sütun.
+- **Bütün olarak anılan tablo**: `COUNTROWS(Senaryo)`, `ALL(Kanal)`. Tablolar da grafiğin durağıdır; yaşayan bir hesaplanmış tablonun formülü de yaşar.
 
 **Kök** (kesin kullanılan) noktalar:
 - Rapordaki kullanımlar: görsel alanı, filtre (rapor/sayfa/görsel), koşullu biçimlendirme, dinamik başlık, görsel hesaplama, grup/küme.
-- Modelin "yapısal" kullanımları: ilişki anahtarları, güvenlik rolü (RLS) filtreleri, hesaplama grupları, tablo anahtarı.
+- Modelin "yapısal" kullanımları: ilişki anahtarları, güvenlik rolü filtreleri (RLS) ve nesne güvenliği (OLS), hesaplama grupları ve seçim ifadeleri, takvim tanımları, artımlı yenileme kuralı, dinamik M parametresi, toplama tabloları, tablo anahtarı, başka bir Power Query sorgusunun birleştirdiği ya da genişlettiği sütun.
 
 Sonra kökten başlayıp kenarlar boyunca yayılırız (graf taraması). Ulaşılan her şey kullanılıyordur. Ulaşılamayanlar:
 - Kimse kullanmıyorsa → **Kullanılmıyor gibi**
 - Yalnızca kullanılmayanlar kullanıyorsa → **Zincirleme** (ör. Eski Hedef, sadece kullanılmayan Hedefe Uzaklık'ta geçiyor)
-- Yalnızca gizli sayfada, yer iminde ya da metin içinde geçiyorsa → **Kontrol et**
+- Yalnızca gizli sayfada, yer iminde ya da metin içinde geçiyorsa, görselde kullanılan bir hiyerarşinin öbür düzeyiyse ya da tablosu yalnız bütün olarak sayılıyorsa (`COUNTROWS(T)`) → **Kontrol et**
 
 Soru: *"Neden sadece görsellere bakmıyorsun?"* → Görselde olmayan bir measure başka bir measure'ın içinde, koşullu biçimlendirmede ya da güvenlik rolünde kullanılıyor olabilir. Silersen o görsel ya da kural bozulur. Grafik bu zinciri yakalar.
 
-Soru: *"Gizli sayfa neden 'kontrol et'?"* → Gizli sayfa bazen detay/araç ipucu sayfasıdır (bunları ayrıca tanıyıp "kullanılıyor" sayıyoruz), bazen unutulmuş taslaktır. Hangisi olduğunu dosyadan anlayamayız; karar kullanıcının.
+Soru: *"Gizli sayfa neden 'kontrol et'?"* → Gizli sayfa bazen detay/araç ipucu sayfasıdır (bunları, bir düğmenin açtığı ya da görsel ipucu olan sayfaları tanıyıp "kullanılıyor" sayıyoruz), bazen unutulmuş taslaktır. Hangisi olduğunu dosyadan anlayamayız; karar kullanıcının.
 
 ### DAX okuyucu (`tokenizeDax`)
 
 Tam bir DAX ayrıştırıcı değil; sadece başvuruları bulur: `[Ad]`, `Tablo[Ad]`, `'Boşluklu Tablo'[Ad]`. Önemli ayrıntılar:
 - `"metin içindeki [Ad]"` ve `-- yorumdaki [Ad]` başvuru **sayılmaz**.
 - `[Ad]` tek başınaysa önce measure aranır, bulunamazsa sütun (`SUMX(Satış, [Tutar])` gibi). Belirsizse aynı adlı tüm sütunlar kullanılıyor sayılır: yanlışlıkla "silinebilir" demektense ihtiyatlı davranırız.
+- **Türkçe İ/i ve I/ı** (`foldName`): motor Türkçe modelde `[SATIŞ İADESİ]` ile `[Satış İadesi]` adını eşler, başka dilde eşlemeyebilir. Hangi kuralın geçerli olduğunu dosyadan kesin bilemediğimiz için iki eşleme de kullanım sayılır. Ad aynen yazılmışsa yalnız o öğe alınır. Bu kural Analysis Services motorunda denenmedi; bilerek ihtiyatlı taraf seçildi.
 
 ## 5. Tablolar
 
-Bir tablo, içindeki hiçbir measure ya da sütun "içerik olarak" kullanılmıyorsa adaydır. İlişki anahtarları sayılmaz; yoksa ilişkisi olan her tablo kullanılıyor görünürdü. İstisna: iki kullanılan tabloyu birbirine bağlayan **köprü tablo** silinmez. Otomatik tarih tabloları (`LocalDateTable_...`) listede gösterilmez; sayıları bilgi notu olarak verilir.
+Bir tablo, içindeki hiçbir measure ya da sütun "içerik olarak" kullanılmıyorsa adaydır. İlişki anahtarları sayılmaz; yoksa ilişkisi olan her tablo kullanılıyor görünürdü. İstisna: iki kullanılan tabloyu birbirine bağlayan **köprü tablo** silinmez. Daha uzun yolda (kar tanesi: Kategori → Alt kategori → Ürün → Satış) filtre bir uçtan girip öbüründen çıkabiliyorsa aradaki her tablo korunur; silinse hata çıkmaz ama rakamlar değişirdi. Bir ölçüde bütün olarak anılan ya da başka bir Power Query sorgusunun kaynağı olan tablo da kullanılıyor sayılır. Otomatik tarih tabloları (`LocalDateTable_...`) listede gösterilmez; sayıları bilgi notu olarak verilir.
 
 ## 6. Silme planı
 
@@ -89,8 +92,10 @@ Uygulama hiçbir zaman dosyayı kendisi değiştirmez. Bu bilinçli: silme geri 
 
 ## 7. Ek kontroller
 
-- **Aynı formül**: Yorum ve boşluklar atılıp küçük harfe çevrilen formüller karşılaştırılır. `SUM(Satış[Tutar])` ile `sum( Satış[Tutar] )` aynı sayılır. Kafa karışıklığının en sık nedeni.
+- **Aynı formül**: Yorum ve anlamsız boşluklar atılıp küçük harfe çevrilen formüller karşılaştırılır (`"0 %"` ve `[a b]` içindeki boşluğa dokunulmaz). Biçimi, KPI'sı ya da detay satırları farklı olanlar ayrı listelenir, birleştirme önerilmez. `SUM(Satış[Tutar])` ile `sum( Satış[Tutar] )` aynı sayılır. Kafa karışıklığının en sık nedeni.
 - **Raporda olup modelde olmayan alan**: Silinmiş ya da adı değişmiş bir sütuna bakan görsel/filtre. Gerçek bir Microsoft örneğinde bile çıktı.
+- **Kırık formül**: Modelde olmayan bir öğeye başvuran formül (silinmiş ölçü, adı değişmiş sütun). Formülün kendi ürettiği sütunlar (`ADDCOLUMNS(…, "Ad", …)`) ayrılır.
+- **Parola ve anahtar** (`web/js/redact.js`): tek kural dosyası. `redactedView(res)` sonucun maskelenmiş görünümünü verir (formül, KPI ve biçim ifadesi, rol filtresi, açıklama, görsel başlığı); ekran, devir belgesi, Excel kopyası ve MCP yalnız bunu okur. Kaynak ve parametreler soyağacı kurulurken aynı kuraldan geçer. Asıl sonucu yalnız silme planı, Tabular Editor betiği ve temizlenmiş kopya kullanır: çalıştırılacak ya da yeniden yüklenecek şey maskelenmez, betikte gizliye benzeyen değer varsa uyarı çıkar. Ad kuralı sözcüğe bakar: `AppKey` ve `Anahtar` gizlidir, `CustomerKey`, `KeyAccount` ve `Anahtar Müşteri` değildir; niteliği bilinmeyen anahtarda değerin biçimine bakılır. DAX'ta yalnız metinler ve yorumlar değişir, başvurular değişmez. Ada ve biçime bakan bir tahmindir, her gizli değeri tanıyacağı garanti değildir; arayüz de bunu söyler.
 - **Şifreli dosya**: Duyarlılık etiketli dosyaların ilk baytları ZIP değil; bunu tanıyıp açık bir mesaj veriyoruz.
 - **Güvenlik rolü denetimi (1.3.0)**: `roleAudit(model)` dört durumu bildirir: boş rol (RLS ve OLS yok), her zaman doğru filtre, ilişkisiz tabloya filtre, Read dışı izin. Mantık: etkisiz bir rol, kullanılmayan bir measure gibi "temizlenecek" bir nesnedir ama tehlikesi daha büyüktür; rapor paylaşılırken sessiz veri sızıntısı demektir. Okuyucular rol tanımını ayrıca (`roleDefs`) toplar; kullanım analizindeki `roles` listesi değişmedi. PBIX'te OLS değeri kesin bilinmediğinde OLS var sayılır, böylece yanlış "boş rol" uyarısı çıkmaz.
   - **Şöyle daha iyi olur:** Rol üyeleri dosyada yok (Service'te atanır); "üyesi olmayan rol" denetimi ancak Service API ile yapılabilir.
@@ -104,18 +109,19 @@ Uygulama hiçbir zaman dosyayı kendisi değiştirmez. Bu bilinçli: silme geri 
 **Önce ne kaldırılabilir, ona karar verilir (`cleanupPlan`).** Yalnızca model measure'ları, hesaplanmış sütunlar ve hesaplanmış tablolar otomatik kaldırılır. Bir öğe raporda (gizli sayfa ya da yer imi dahil), güvenlik rolünde ya da ilişkide kullanılıyorsa, ya da kalan bir öğe onu kullanıyorsa kaldırılmaz. Atlanan her öğe başka öğeleri de etkileyebileceği için bu kontrol, sonuç değişmeyene kadar tekrarlanır.
 
 **Sonra dosya yazılır:**
-- **TMSL (PBIT, model.bim):** JSON'dan öğe çıkarılır. Kaldırılan sütuna bakan sıralama ayarları, hiyerarşi düzeyleri, ilişkiler, perspektif ve rol kayıtları da temizlenir. PBIT'teki dosya aynı karakter kodlamasıyla (UTF-16) geri yazılır.
+- **TMSL (PBIT, model.bim):** JSON'dan öğe çıkarılır. Kaldırılan sütuna bakan sıralama ayarları, hiyerarşi düzeyleri, ilişkiler, perspektif, çeviri ve rol kayıtları da temizlenir. PBIT'teki dosya aynı karakter kodlamasıyla (UTF-16) geri yazılır.
 - **TMDL (PBIP):** Metin dosyalarından ilgili bloklar silinir (üstündeki `///` açıklamalarıyla birlikte). Silinen hesaplanmış tablonun dosyası kaldırılır, `model.tmdl`'deki `ref table` satırı da.
 - **Her iki biçimde:** Q&A dil verisindeki (cultures) ilgili kayıtlar ve model diyagramındaki kutular da çıkarılır. Veri önbelleği (`.pbi/cache.abf`) korunur, böylece Desktop kopyayı yenilemeden açar. PBIT'te bu bilgisayara bağlı `SecurityBindings` dosyası çıkarılır; içerik değişince geçersiz kalır.
 
-**Yapısal doğrulama (`verifyCopy`).** Kopya baştan, aslıyla aynı okuyucuyla taranır ve beş şey kontrol edilir:
-1. Seçilen öğeler kopyada yok.
+**Yapısal doğrulama (`verifyCopy`).** Kopya baştan, aslıyla aynı okuyucuyla taranır ve altı şey kontrol edilir. Ayrı yüklenen raporlar da yeniden katılır:
+1. Kaldırılan öğeler kopyada yok.
 2. Başka hiçbir öğe kaybolmadı.
-3. Raporun bütün alanları hâlâ modelde var.
+3. Temizlik yüzünden raporda modelsiz kalan alan yok.
 4. Kalan formüllerde yeni bir kırık başvuru yok.
-5. Önce kullanılan her öğe hâlâ kullanılıyor.
+5. Güvenlik, perspektif ve çeviri kayıtları silinen öğeye işaret etmiyor.
+6. Önce kullanılan her öğe hâlâ kullanılıyor.
 
-Beşi de geçerse "Doğrulama geçti" yazar.
+Altısı da geçer ve seçimin tamamı kaldırıldıysa "Doğrulama geçti" yazar. Bir bölümü elle yapılacaksa başlık bunu söyler ("9 öğe kaldırıldı ve doğrulandı, 18 öğe elle yapılacak"). Aslında da kırık olan başvurular satırın yanında ayrıca yazılır. Sorun çıkarsa indirme ikinci plana düşer ve hangi işaretin kaldırılacağı söylenir.
 
 ## 9. Sayısal doğrulama
 
@@ -140,6 +146,10 @@ Soru: *"Silinen şeyler hiçbir görsele ulaşmıyorsa rakam neden değişsin?"*
 
 - `tests/core.test.mjs`: örnek rapor, çok modelli PBIP, TMDL, PBIX, DAX okuyucu, silme sırası, İngilizce metinler.
 - `tests/pbix-clean.test.mjs`: SQLite okuyucu (taşma sayfaları dahil), PBIX metadata eşlemesi, temizlenmiş kopya ve doğrulama, TMDL düzenlemeleri.
+- `tests/guvenli-silme.test.mjs`: "güvenle silinebilir" sözü. Kullanımın gizlenebildiği her yer (bütün tablo, ara tablo, takvim, Power Query, OLS, telefon düzeni…), kopyada artık kayıt, doğrulamanın ne kadarını söylediği.
+- `tests/kaynak-ve-belge.test.mjs`: parola maskeleme (ekran, belge, MCP), kaynak okuma, ölçünün görsele ulaşan yolu.
+- `tests/gizli-bilgi.test.mjs`: maskelenen ve maskelenmemesi gereken adlar, adres ve webhook, DAX, rol filtresi, açıklama; ekran, Markdown, HTML, Excel kopyası ve MCP'nin hepsinde aynı denetim; kopya ve betiğin maskelenmediği.
+- `tests/ekran-ve-belge.test.mjs`: Temizle ekranının davranışı (arama, toplu seçim, klavye), diyagram çizgileri, sayfa sırası, devir belgesinin içeriği; ayrıca aşırı ihtiyat denetimi: gerçekçi bir modelde gerçekten kullanılmayan 6 ölçü, 16 sütun ve 2 tablonun hepsi, yalnız onlar aday olmalı.
 - `tests/mcp.test.mjs`: sunucuyu gerçekten başlatır, araçları MCP protokolüyle çağırır, izinli klasör dışını ve üzerine yazmayı reddettiğini doğrular. `MEASURE_SIEVE_PWSH` verilirse PowerShell köprüsünü sahte motorla uçtan uca dener.
 - `tests/lineage.test.mjs`: M kodundan kaynak çıkarma (yorum/metin içi, iç içe çağrı, parametre, önceki adım), iki yönlü soyağacı, ilişki uyarıları.
 - `tests/explain.test.mjs`: 20 ölçülük doğruluk seti, açıklanmaması gereken kalıplar, parantez (gruplama) korunumu.
@@ -250,7 +260,7 @@ Web ve MCP aynı modülleri kullanır; bu yüzden MCP'nin `devir_belgesi` aracı
 
 - Yenileme zamanı, ağ geçidi, çalışma alanı ve rapor sahibi dosyada yoktur; belge bunları uydurmaz. Bunun yerine devir belgesinde elle doldurulacak bir **devralan kontrol listesi** var (kullanıcı onayıyla eklendi). Ağ geçidi maddesi yalnız yerel dosya ya da şirket içi sunucu kaynağı varsa çıkar.
 - Yüklenmeyen ara sorgular (`#"Fact A"` gibi) adıyla bildirilir ama kaynağı bilinemez.
-- 40'tan fazla ilişkili tabloda diyagram yerine liste gösterilir.
+- 40'tan fazla ilişkili tabloda diyagram yerine ilişki listesi gösterilir.
 - Açıklama kalıpları yaygın DAX'ı kapsar; `VAR/RETURN`, `RANKX`, `TREATAS` gibi formüller bilerek açıklanmaz.
 - Word (.docx) çıktısı V1.1'e kaldı.
 

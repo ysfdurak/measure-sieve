@@ -75,3 +75,21 @@ test('MCP: temizlenmiş kopya ve sayısal doğrulama (sahte motor)', async () =>
     }
   } finally { await client.close(); await rm(dir, { recursive: true, force: true }); }
 });
+
+test('MCP: temiz_kopya_olustur ayrı raporları da sayar; raporda kullanılan ölçü kopyada kalır, rapor olmayan dosya reddedilir (M9)', async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'olcu-')), model = path.join(dir, 'm.bim'), thin = path.join(dir, 'ince.pbix');
+  await writeFile(model, JSON.stringify({ model: { tables: [{ name: 'Sales', columns: [{ name: 'Amt', sourceColumn: 'Amt' }], measures: [{ name: 'Rev', expression: 'SUM(Sales[Amt])' }, { name: 'Old', expression: '1' }] }] } }));
+  const z = new JSZip(); z.file('Connections', '{}');
+  z.file('Report/Layout', JSON.stringify({ sections: [{ displayName: 'S', visualContainers: [{ config: JSON.stringify({ name: 'v', singleVisual: { visualType: 'card', prototypeQuery: { From: [], Select: [{ Measure: { Expression: { SourceRef: { Entity: 'Sales' } }, Property: 'Rev' }, Name: 'Rev' }] } } }) }] }] }));
+  await writeFile(thin, await z.generateAsync({ type: 'nodebuffer' }));
+  const client = new Client({ name: 'test', version: '1.0.0' });
+  await client.connect(new StdioClientTransport({ command: process.execPath, args: [path.join(here, '../mcp/server.mjs'), dir] }));
+  try {
+    const call = a => client.callTool({ name: 'temiz_kopya_olustur', arguments: { yol: model, dil: 'en', ...a } }).then(r => r.content[0].text);
+    assert.match(await call({ raporlar: [model] }), /no copy was made/);
+    const out = await call({ raporlar: [thin] });
+    assert.match(out, /Verification passed/); assert.match(out, /removed \(1\): Sales\[Old\]/);
+    const { readFile } = await import('node:fs/promises');
+    assert.deepEqual(JSON.parse(await readFile(path.join(dir, 'm.clean.bim'), 'utf8')).model.tables[0].measures.map(m => m.name), ['Rev']);
+  } finally { await client.close(); await rm(dir, { recursive: true, force: true }); }
+});
