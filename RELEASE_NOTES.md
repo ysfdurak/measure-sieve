@@ -9,6 +9,7 @@
 - Formülde bütün olarak anılan tablo: `COUNTROWS(T)`, `TOPN(5, T)`, `ALL(T)`, `ISFILTERED(T)`. Yaşayan bir hesaplanmış tablonun formülündeki öğeler de yaşar.
 - İki kullanılan tablo arasında filtreyi taşıyan ara tablolar, kaç adım olursa olsun (kar tanesi, köprü).
 - Türkçe İ/i ve I/ı farkıyla yazılmış başvurular. Motorun hangi eşlemeyi kullandığı dosyadan kesin bilinemediği için iki eşleme de kullanım sayılır.
+- Raporun okunamayan bir parçası (birleştirme çakışması kalmış `visual.json`, bozuk görsel ayarı) varsa hiçbir öğe aday olmaz; uyarı okunamayan dosyayı adıyla söyler (18 Aralık ön testi).
 - Hesaplama grubunun seçim ifadeleri, takvim tanımındaki sütunlar, gruplama sütunu ve alan parametresinin gizli sütunları, artımlı yenileme kuralı, dinamik M parametresinin değer sütunu, toplama tabloları.
 - Power Query: başka sorgunun kaynağı olan tablo, orada birleştirilen ya da genişletilen sütun.
 - Nesne güvenliği (OLS) tanımlı sütun ve tablo; PBIR telefon düzeni (`mobile.json`); bir düğmenin açtığı ya da araç ipucu olan gizli sayfa. Görseldeki hiyerarşinin öbür düzeyleri "kontrol et".

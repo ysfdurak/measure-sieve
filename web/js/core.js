@@ -551,7 +551,9 @@ function pageStateOf(cfg, sec) {
   const v = cfg && cfg.visibility; if (v === 1 || v === 'HiddenInViewMode') return 'hidden';
   return 'normal';
 }
-function newReport(name) { return { name, refs: [], ext: [], pages: 0, visuals: 0, modelRef: null, pageOrder: [] }; }
+function newReport(name) { return { name, refs: [], ext: [], pages: 0, visuals: 0, modelRef: null, pageOrder: [], unread: [] }; }
+/** Okunamayan rapor parçası (bozuk JSON, çakışma işareti): içindeki kullanım bilinmez, sonuç "kullanılmıyor" diyemez. */
+const unreadable = (rep, where) => { if (!rep.unread.includes(where)) rep.unread.push(where); };
 const literalOf = p => { const e = p && (p.expr || p), v = e && e.Literal && e.Literal.Value; return typeof v === 'string' ? v.replace(/^'|'$/g, '').replace(/''/g, "'") : null; };
 /** Düğmenin açtığı ya da görselin araç ipucu olarak gösterdiği sayfa: gizli olsa da okuyucu oraya ulaşır. */
 function pageLinks(node, ctx, links) {
@@ -642,9 +644,11 @@ export function readLegacyReport(json, name) {
     rep.pages++;
     const cfg = tryParse(sec.config) || {}, page = sec.displayName || sec.name, state = pageStateOf(cfg, sec), pc = { page, state, visual: null, kind: null, sec: sec.name, links };
     if (state === 'hidden') hidden.add(sec.name);
+    if (sec.config != null && String(sec.config).trim() && tryParse(sec.config) == null) unreadable(rep, page);
     walk(sec.filters, { ...pc, kind: 'filter', visual: { type: 'pageFilter' } }, rep, {}); walk(cfg, pc, rep, {}); walk(sec.pageBinding, { ...pc, kind: 'filter' }, rep, {});
     (sec.visualContainers || []).forEach(v => {
-      const vc = tryParse(v.config) || {}, sv = vc.singleVisual || (vc.singleVisualGroup ? { visualType: 'group' } : {}), visual = visualInfo(sv.visualType, sv.vcObjects, vc.name), c = { ...pc, visual };
+      const vc0 = tryParse(v.config); if (vc0 == null && v.config != null && String(v.config).trim()) unreadable(rep, `${page} › #${(sec.visualContainers || []).indexOf(v) + 1}`);
+      const vc = vc0 || {}, sv = vc.singleVisual || (vc.singleVisualGroup ? { visualType: 'group' } : {}), visual = visualInfo(sv.visualType, sv.vcObjects, vc.name), c = { ...pc, visual };
       if (!vc.singleVisualGroup) rep.visuals++; // grup bir görsel değil, içindekileri toplayan çerçevedir
       if (sv.projections && !sv.prototypeQuery) queryRefs(sv.projections, c, rep);
       walk(vc, c, rep, {}); walk(v.filters, { ...c, kind: 'filter' }, rep, {}); walk(v.query, c, rep, {}); walk(v.dataTransforms, c, rep, {});
@@ -659,7 +663,7 @@ export function readLegacyReport(json, name) {
 const PBIR_FILE = /(\/pages\/.+\/page\.json|\/pages\/pages\.json|\/visuals\/[^/]+\/(?:visual|mobile)\.json|\/bookmarks\/[^/]+\.bookmark\.json|(^|\/)definition\/report\.json|(^|\/)reportextensions\.json)$/;
 export function readPbirTexts(files, name) {
   const rep = newReport(name), pages = {}, links = [], hidden = new Set(), lp = f => f.path.toLowerCase();
-  const get = f => { try { return parseJson(f.text); } catch (err) { return null; } };
+  const get = f => { try { return parseJson(f.text); } catch (err) { unreadable(rep, f.path); return null; } };
   for (const f of files.filter(f => /\/pages\/.+\/page\.json$/.test('/' + lp(f)))) {
     const j = get(f); if (!j) continue; rep.pages++;
     const dir = f.path.replace(/page\.json$/i, '').toLowerCase(), st = pageStateOf(j, null);
@@ -693,8 +697,10 @@ export function readPbirTexts(files, name) {
 }
 export async function readPbir(entries, name) {
   const files = [];
-  for (const e of entries.filter(e => PBIR_FILE.test('/' + e.path.toLowerCase()))) { try { files.push({ path: e.path, text: decode(await e.read()) }); } catch (err) { /* okunamayan dosya atlanır */ } }
-  return readPbirTexts(files, name);
+  const lost = [];
+  for (const e of entries.filter(e => PBIR_FILE.test('/' + e.path.toLowerCase()))) { try { files.push({ path: e.path, text: decode(await e.read()) }); } catch (err) { lost.push(e.path); } }
+  const rep = readPbirTexts(files, name); lost.forEach(x => unreadable(rep, x));
+  return rep;
 }
 
 /* ---------------------------------------------------------------- Dosya grupları */
@@ -1205,6 +1211,10 @@ export function analyze(project) {
     t.status = 'unused'; t.reason = { code: 'tableNone', relationships: linked.size };
   });
 
+  // Raporun bir parçası okunamadıysa (bozuk JSON, çakışma işareti) orada kullanılan öğe bilinmez: hiçbir şey aday olmaz
+  const unread = [...new Set(reports.flatMap(r => r.unread || []))];
+  if (unread.length) [...items, ...tableItems].forEach(n => { if (CANDIDATE(n.status)) { n.status = 'review'; n.reason = { code: 'partUnread', names: unread }; } });
+
   // Aynı formüle sahip measure'lar (kafa karışıklığının en sık kaynağı)
   const byFormula = new Map();
   items.filter(n => n.kind === 'measure' && n.expr && n.expr.trim().length > 3).forEach(n => {
@@ -1228,7 +1238,7 @@ export function analyze(project) {
   return {
     label: project.label, source: project.source || null, hasModel, hasReport, nodes, items, tables, tableItems, duplicates, sameExpr, broken, autoDate,
     reports: reports.map(r => ({ name: r.name, pages: r.pages, visuals: r.visuals, pageOrder: r.pageOrder || [] })),
-    missing: [...missing.values()], notes: [...(project.notes || []), ...roleFindings.map(roleNote)], binary: !!project.binary, live: !!project.live, roleFindings,
+    missing: [...missing.values()], notes: [...(project.notes || []), ...(unread.length ? [{ code: 'reportPartUnreadable', err: true, args: { name: unread.join(', ') } }] : []), ...roleFindings.map(roleNote)], binary: !!project.binary, live: !!project.live, roleFindings,
     relationships: model ? model.relationships : [], roles: model ? model.roles : [], roleDefs: model ? (model.roleDefs || []) : [], expressions: model ? (model.expressions || []) : [], dataSources: model ? (model.dataSources || []).map(d => (d.type ? d : dataSourceOf(d))) : []
   };
 }

@@ -1,0 +1,300 @@
+{
+ "diller": {
+  "tr": "?lang=tr",
+  "en": "?lang=en"
+ },
+ "dil_dugmesi": "#langSwitch",
+ "gorunum": [
+  390,
+  844
+ ],
+ "bekle_ms": 1000,
+ "esit": [
+  {
+   "ad": "Aday sayısı: başlık = süzgeç düğmeleri",
+   "kaynaklar": [
+    {
+     "ad": "başlık",
+     "desen": "(\\d+) tanesi kullanılmıyor"
+    },
+    {
+     "ad": "düğme",
+     "js": "() => ['unused','chain'].reduce((a, s) => a + Number((document.querySelector(`[data-filter=${s}] b`) || {textContent: 0}).textContent), 0)"
+    }
+   ]
+  },
+  {
+   "ad": "Kullanılmıyor süzgeci: düğme = liste satırı",
+   "kaynaklar": [
+    {
+     "ad": "düğme",
+     "js": "() => Number(document.querySelector('[data-filter=unused] b').textContent)"
+    },
+    {
+     "ad": "liste",
+     "adimlar": [
+      {
+       "js": "() => document.querySelector('[data-filter=unused]').click()"
+      },
+      {
+       "bekle": 300
+      }
+     ],
+     "js": "() => document.querySelectorAll('#list li.row').length"
+    }
+   ]
+  }
+ ],
+ "dil": [
+  {
+   "ad": "temizle",
+   "adimlar": []
+  },
+  {
+   "ad": "sütunlar",
+   "adimlar": [
+    {
+     "js": "() => document.querySelector('#tab-column').click()"
+    },
+    {
+     "bekle": 300
+    }
+   ]
+  },
+  {
+   "ad": "tablolar",
+   "adimlar": [
+    {
+     "js": "() => document.querySelector('#tab-table').click()"
+    },
+    {
+     "bekle": 300
+    }
+   ]
+  },
+  {
+   "ad": "belgele-soyağacı",
+   "adimlar": [
+    {
+     "js": "() => document.querySelector('#mode-doc').click()"
+    },
+    {
+     "bekle": 300
+    },
+    {
+     "js": "() => document.querySelector('#dtab-lineage').click()"
+    },
+    {
+     "bekle": 300
+    }
+   ]
+  },
+  {
+   "ad": "belgele-tablolar",
+   "adimlar": [
+    {
+     "js": "() => document.querySelector('#mode-doc').click()"
+    },
+    {
+     "bekle": 300
+    },
+    {
+     "js": "() => document.querySelector('#dtab-model').click()"
+    },
+    {
+     "bekle": 300
+    }
+   ]
+  },
+  {
+   "ad": "belgele-sayfalar",
+   "adimlar": [
+    {
+     "js": "() => document.querySelector('#mode-doc').click()"
+    },
+    {
+     "bekle": 300
+    },
+    {
+     "js": "() => document.querySelector('#dtab-pages').click()"
+    },
+    {
+     "bekle": 300
+    }
+   ]
+  }
+ ],
+ "duzen": [
+  {
+   "ad": "temizle",
+   "adimlar": []
+  },
+  {
+   "ad": "kontrol et",
+   "adimlar": [
+    {
+     "js": "() => document.querySelector('[data-filter=review]').click()"
+    },
+    {
+     "bekle": 300
+    }
+   ]
+  },
+  {
+   "ad": "sütunlar",
+   "adimlar": [
+    {
+     "js": "() => document.querySelector('#tab-column').click()"
+    },
+    {
+     "bekle": 300
+    }
+   ]
+  },
+  {
+   "ad": "tablolar",
+   "adimlar": [
+    {
+     "js": "() => document.querySelector('#tab-table').click()"
+    },
+    {
+     "bekle": 300
+    }
+   ]
+  },
+  {
+   "ad": "belgele-soyağacı",
+   "adimlar": [
+    {
+     "js": "() => document.querySelector('#mode-doc').click()"
+    },
+    {
+     "bekle": 300
+    },
+    {
+     "js": "() => document.querySelector('#dtab-lineage').click()"
+    },
+    {
+     "bekle": 300
+    }
+   ]
+  },
+  {
+   "ad": "belgele-kaynaklar",
+   "adimlar": [
+    {
+     "js": "() => document.querySelector('#mode-doc').click()"
+    },
+    {
+     "bekle": 300
+    },
+    {
+     "js": "() => document.querySelector('#dtab-sources').click()"
+    },
+    {
+     "bekle": 300
+    }
+   ]
+  },
+  {
+   "ad": "belgele-tablolar",
+   "adimlar": [
+    {
+     "js": "() => document.querySelector('#mode-doc').click()"
+    },
+    {
+     "bekle": 300
+    },
+    {
+     "js": "() => document.querySelector('#dtab-model').click()"
+    },
+    {
+     "bekle": 300
+    }
+   ]
+  },
+  {
+   "ad": "belgele-ölçüler",
+   "adimlar": [
+    {
+     "js": "() => document.querySelector('#mode-doc').click()"
+    },
+    {
+     "bekle": 300
+    },
+    {
+     "js": "() => document.querySelector('#dtab-measures').click()"
+    },
+    {
+     "bekle": 300
+    }
+   ]
+  },
+  {
+   "ad": "belgele-sayfalar",
+   "adimlar": [
+    {
+     "js": "() => document.querySelector('#mode-doc').click()"
+    },
+    {
+     "bekle": 300
+    },
+    {
+     "js": "() => document.querySelector('#dtab-pages').click()"
+    },
+    {
+     "bekle": 300
+    }
+   ]
+  }
+ ],
+ "rastgele": [
+  {
+   "ad": "Sekme ve süzgeç gezintisi",
+   "tohum": 18,
+   "adet": 30,
+   "eylemler": [
+    {
+     "ad": "süzgeç",
+     "agirlik": 3,
+     "js": "async () => { const b = [...document.querySelectorAll('#chips .chip')]; const x = b[window.__r(b.length)]; x.click(); return x.dataset.filter; }"
+    },
+    {
+     "ad": "sekme",
+     "agirlik": 2,
+     "js": "async () => { const b = [...document.querySelectorAll('#tabs [role=tab]')]; const x = b[window.__r(b.length)]; x.click(); return x.id; }"
+    },
+    {
+     "ad": "satır aç",
+     "agirlik": 2,
+     "js": "async () => { const b = [...document.querySelectorAll('#list .rowmain')]; if (!b.length) return 'boş'; const x = b[window.__r(b.length)]; x.click(); return x.textContent.slice(0, 30); }"
+    },
+    {
+     "ad": "belgele ve geri",
+     "agirlik": 1,
+     "js": "async () => { document.querySelector('#mode-doc').click(); await new Promise(r => setTimeout(r, 200)); document.querySelector('#mode-clean').click(); return 'belgele'; }"
+    }
+   ],
+   "kurallar": [
+    {
+     "ad": "başlıktaki aday sayısı süzgeçlerle aynı",
+     "js": "() => { const m = /(\\d+) (?:tanesi|of)/.exec(document.querySelector('#headline').textContent); if (!m) return 'başlıkta sayı yok'; const s = ['unused','chain'].reduce((a, k) => a + Number((document.querySelector(`[data-filter=${k}] b`) || {textContent: 0}).textContent), 0); return Number(m[1]) === s || `başlık ${m[1]}, süzgeç ${s}`; }"
+    },
+    {
+     "ad": "ekranda undefined/NaN yok",
+     "js": "() => !/\\bundefined\\b|\\bNaN\\b/.test(document.body.innerText) || 'undefined/NaN'"
+    }
+   ]
+  }
+ ],
+ "yok": {
+  "gecersiz": "Sayı, tarih ya da serbest form alanı yok; tek yazı alanı aramadır (hoyrat yazı bölümü dener)",
+  "taslak": "Kullanıcının yazıp kaydettiği metin yok; arama kutusu kalıcı bir taslak değildir",
+  "bos": "Kaydedilen form yok; dosya seçilmeden sonuç örnek veriyle açılır ve bunu kapsam satırında söyler",
+  "dosya": "Excel/CSV indirmesi yok: 'Excel için kopyala' panoya yazar (tsvCell gidiş-dönüş testi tests/guvenli-silme M43+M44); Markdown/HTML belgesi gizli-bilgi testlerinde okunur"
+ },
+ "dil_yoksay": [
+  "2023"
+ ],
+ "aciklama": "Örnek liste ada göre sıralanır; TR ve EN'de ilk açık satır farklı ölçü olduğundan formül yorumundaki 2023 yalnız bir dilde görünür (dil_yoksay)."
+}

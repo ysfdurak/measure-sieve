@@ -21,3 +21,13 @@ jobs:
         run: node tools/build-artifact.mjs
       - name: Öğrenme soru bankası kaynakları yerinde
         run: node tools/ogrenme-kontrol.mjs
+      # Ekran testleri (ysfdurak.com/sablonlar/ekran-testleri): aynı sayı, TR/EN, rastgele gezinti, telefon düzeni
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+      - name: Ekran testleri
+        run: |
+          pip install playwright==1.* && python3 -m playwright install --with-deps chromium
+          node tools/serve.mjs 8080 > sunucu.log 2>&1 &
+          for i in $(seq 1 30); do curl -fs http://localhost:8080/ > /dev/null && break; sleep 1; done
+          python3 tests/ekran/ekran_testleri.py --adres http://localhost:8080/ --ayar tests/ekran/ekran.json
