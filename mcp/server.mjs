@@ -207,7 +207,7 @@ server.registerTool('devir_belgesi', {
   const md = handoverMarkdown(t, x, L, EX, { by: hazirlayan || '', to: devralan || '', date: new Date().toISOString().slice(0, 10), file: yollar.map(p => path.basename(p)).join(', ') });
   if (kaydet) {
     if (!/\.md$/i.test(kaydet)) return text('Yalnız .md uzantılı dosyaya yazılır / only .md files.');
-    const target = await checkTarget(kaydet); await fs.writeFile(target, md, 'utf8');
+    const target = await checkTarget(kaydet); await fs.writeFile(target, md, { encoding: 'utf8', flag: 'wx' });
     return text(`Kaydedildi / saved: ${target}\n\n${md}`);
   }
   return text(md);
@@ -259,7 +259,8 @@ async function checkTarget(p) {
   const abs = path.resolve(p), parent = path.dirname(abs);
   const real = await fs.realpath(parent);
   if (!ROOTS.some(r => real === r || real.startsWith(r.endsWith(path.sep) ? r : r + path.sep))) throw new Error(`Kopya izinli klasörlerin dışına yazılamaz / outside allowed folders: ${abs}`);
-  try { await fs.access(abs); throw new Error(`Hedef zaten var, üzerine yazılmaz / target exists: ${abs}`); } catch (e) { if (e.code !== 'ENOENT') throw e; }
+  // lstat: dışarıyı gösteren kırık bağlantı (symlink) da "var" sayılır; access onu "yok" görüp dışarı yazdırıyordu (tur 2)
+  try { await fs.lstat(abs); throw new Error(`Hedef zaten var, üzerine yazılmaz / target exists: ${abs}`); } catch (e) { if (e.code !== 'ENOENT') throw e; }
   return abs;
 }
 function selectionFrom(x, ogeler, kapsam, notFound) {
@@ -328,10 +329,10 @@ server.registerTool('temiz_kopya_olustur', {
     for (const rel of out.deleted) await fs.rm(path.join(target, ...rel.split('/')), { force: true });
   } else if (/\.pbit$/i.test(real)) {
     target = await checkTarget(hedef || real.replace(/\.pbit$/i, `.${word}.pbit`));
-    await fs.writeFile(target, await packCopy(r.extraction.source, out, JSZip));
+    await fs.writeFile(target, await packCopy(r.extraction.source, out, JSZip), { flag: 'wx' });
   } else {
     target = await checkTarget(hedef || real.replace(/(\.[^.]+)$/, `.${word}$1`));
-    const [bytes] = [...out.changed.values()]; await fs.writeFile(target, bytes);
+    const [bytes] = [...out.changed.values()]; await fs.writeFile(target, bytes, { flag: 'wx' });
   }
   const k = v.counts;
   lines.push(`${!v.ok ? t('c.fail') : plan.skipped.length ? t('c.partial', { r: plan.removed.length, s: plan.skipped.length }) : t('c.ok')} → ${target}`, t('c.counts', { mb: k.before.measure, ma: k.after.measure, cb: k.before.column, ca: k.after.column, tb: k.before.table, ta: k.after.table }));
