@@ -7,6 +7,8 @@
 [![Tests](https://github.com/ysfdurak/measure-sieve/actions/workflows/test.yml/badge.svg)](https://github.com/ysfdurak/measure-sieve/actions/workflows/test.yml)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
 
+[![Measure Sieve MCP server – quality and maintenance score on Glama](https://glama.ai/mcp/servers/ysfdurak/measure-sieve/badges/card.svg)](https://glama.ai/mcp/servers/ysfdurak/measure-sieve)
+
 ![Measure Sieve: unused measures with reasons, a safe removal order and a verified cleaned copy](docs/media/demo.gif)
 
 | Where does this number come from? | Cleaned copy, verified |
