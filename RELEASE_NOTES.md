@@ -1,5 +1,10 @@
 # Sürüm notları
 
+## 1.4.1 · 19 Aralık 2026
+
+- **MCP araç açıklamaları İngilizce.** Yapay zekâ aracı açıklamaya bakarak seçer; dizinlerde (Glama) İngilizce kullanan da ne yaptığını görür. Araç adları ve yanıt dili (`dil`) değişmedi.
+- **English.** MCP tool and parameter descriptions are now in English; tool names and the answer language are unchanged.
+
 ## 1.4.0 · 16 Aralık 2026 (güvenli silme)
 
 Çok gözlü denetimde, kullanılan öğelere "kullanılmıyor gibi" denebildiği ve doğrulamanın bunu fark etmediği durumlar bulundu. İlke: emin olunmayan öğe aday olmaz; "dolaylı kullanım" ya da "kontrol et" olur ve nedeni yazılır.
