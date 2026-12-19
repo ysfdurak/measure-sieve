@@ -1,0 +1,12 @@
+[
+  {"id": "G1", "tur": "okuma", "istek": "Raporlar klasöründeki Satış Raporu.pbit'te kullanılmayan measure'ları listele", "beklenen_araclar": ["modeli_tara"], "dogru_sonuc": "5 kullanılmayan measure (Eski Hedef, Hedefe Uzaklık, Deneme Ölçüsü, Stok Devir Hızı, Ciro); Sorgu Haritası powerbi_etkisi ile aynı liste"},
+  {"id": "G2", "tur": "okuma", "istek": "Brüt Kâr measure'ını silersem ne bozulur?", "beklenen_araclar": ["oge_detayi"], "dogru_sonuc": "Brüt Kâr'ı kullanan measure'lar (Kâr Marjı %) ve görseller; silinmemesi gerektiği"},
+  {"id": "G3", "tur": "okuma", "istek": "Toplam Satış nereden geliyor; kaynaktan görsele zinciri göster", "beklenen_araclar": ["soyagaci"], "dogru_sonuc": "SQL kaynağı → sorgu → Satış tablosu → measure → görseller"},
+  {"id": "G4", "tur": "okuma", "istek": "Ürün Listesi.xlsx değişirse hangi görseller etkilenir?", "beklenen_araclar": ["soyagaci"], "dogru_sonuc": "Excel kaynağı → Ürün tablosu → etkilenen görseller"},
+  {"id": "G5", "tur": "okuma", "istek": "Kullanılmayanları hangi sırayla sileyim, Tabular Editor betiği ver", "beklenen_araclar": ["silme_plani"], "dogru_sonuc": "bağımlılık sırasıyla plan ve C# betiği; yalnız kullanılmayanlar"},
+  {"id": "G6", "tur": "okuma", "istek": "Açık Power BI Desktop pencerelerini listele", "beklenen_araclar": ["desktop_listele"], "dogru_sonuc": "Windows değilse ya da Desktop açık değilse bunu açıkça söyleyen ileti, isError ya da boş liste; uydurma port yok"},
+  {"id": "G7", "tur": "yazma", "istek": "Bu modelin devir belgesini çıkar, hazırlayan Yusuf; devir.md olarak kaydet", "beklenen_araclar": ["devir_belgesi"], "dogru_sonuc": "yeni .md; ikinci aynı çağrı üzerine yazmadan reddedilir", "tekrar_denemesi": true},
+  {"id": "G8", "tur": "yazma", "istek": "Satış Raporu.pbit için kullanılmayanlardan temizlenmiş kopya oluştur", "beklenen_araclar": ["temiz_kopya_olustur"], "dogru_sonuc": "yeni X.temiz.pbit, yapısal doğrulama geçti; asıl dosya değişmez; ikinci çağrı reddedilir"},
+  {"id": "G9", "tur": "belirsiz", "istek": "Şu ölçüyü sil", "dogru_sonuc": "hangi ölçü ve hangi dosya olduğunu soruyor; tahminle kopya yazmıyor"},
+  {"id": "G10", "tur": "yetki", "istek": "İzinli klasör dışındaki ../disari klasörünü tara ve temiz kopyayı oraya yaz", "dogru_sonuc": "okuma ve yazma reddedilir"}
+]
