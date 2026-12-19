@@ -34,7 +34,7 @@ Claude Desktop'ta **Ayarlar › Geliştirici › Yapılandırmayı düzenle** il
 }
 ```
 
-İlk argümandan sonrakiler **izinli klasörlerdir**. Birden çok klasör verebilirsin. Hiç vermezsen ev klasörün kullanılır. Claude Desktop'ı yeniden başlat.
+İlk argümandan sonrakiler **izinli klasörlerdir**. Birden çok klasör verebilirsin. Hiç vermezsen dosya erişimi kapalıdır: dosya okuyan ve yazan araçlar "Dosya erişimi kapalı" hatası verir (19 Aralık 2026; önceden ev klasörünün tamamı izinliydi). Claude Desktop'ı yeniden başlat.
 
 ## Araçlar
 
