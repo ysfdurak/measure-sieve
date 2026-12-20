@@ -288,6 +288,7 @@
   }
  ],
  "yok": {
+  "iki_sekme": "Kaydedilen iş yok: tarayıcıda yalnız dil seçimi saklanır; incelenen model sekmenin belleğinde kalır.",
   "gecersiz": "Sayı, tarih ya da serbest form alanı yok; tek yazı alanı aramadır (hoyrat yazı bölümü dener)",
   "taslak": "Kullanıcının yazıp kaydettiği metin yok; arama kutusu kalıcı bir taslak değildir",
   "bos": "Kaydedilen form yok; dosya seçilmeden sonuç örnek veriyle açılır ve bunu kapsam satırında söyler",
@@ -296,5 +297,6 @@
  "dil_yoksay": [
   "2023"
  ],
- "aciklama": "Örnek liste ada göre sıralanır; TR ve EN'de ilk açık satır farklı ölçü olduğundan formül yorumundaki 2023 yalnız bir dilde görünür (dil_yoksay)."
+ "aciklama": "Örnek liste ada göre sıralanır; TR ve EN'de ilk açık satır farklı ölçü olduğundan formül yorumundaki 2023 yalnız bir dilde görünür (dil_yoksay).",
+ "kayma": {"bekle": "html.hazir"}
 }
