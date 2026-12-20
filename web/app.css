@@ -283,9 +283,12 @@ ul.plain code { font: 13px var(--f-mono); background: var(--code); padding: 1px 
 
 /* Açılışta örnek model arka planda incelenir; sonuç kutusu dolana kadar yeri ayrılır ki
    altındaki liste aşağı kaymasın (CLS). Değerler örnek modelin sonuç yüksekliğidir; ilk çizimden sonra kalkar. */
-html:not(.hazir) .verdict { min-height: 326px }
-@media (max-width: 880px) { html:not(.hazir) .verdict { min-height: 318px } }
-@media (max-width: 600px) { html:not(.hazir) .verdict { min-height: 457px } }
+html:not(.hazir) .verdict { min-height: 363px }
+@media (max-width: 880px) { html:not(.hazir) .verdict { min-height: 385px } }
+@media (max-width: 600px) { html:not(.hazir) .verdict { min-height: 522px } }
+/* Kaynak satırı (örnek dosya adı) ve masaüstünde ilk ekrana giren liste de dolunca itmesin (Aralık 2026, ekran testi kayma: CLS 0,638) */
+html:not(.hazir) #sources { min-height: 28px }
+@media (min-width: 881px) { html:not(.hazir) .work { min-height: 1300px } }
 
 /* Ortak arayüz: başlık bağlantıları telefonda rahat dokunulsun (ysfdurak.com docs/ORTAK_ARAYUZ.md; ajan telefon personası 32 px altını bulgu sayar) */
 .bar a, .bar button { display: inline-flex; align-items: center; min-height: 32px }
