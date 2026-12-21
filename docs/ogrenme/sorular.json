@@ -1029,6 +1029,139 @@
           "alinti": "Power BI okuyucu ve \"kullanılmıyor\" kararı ortak oldu ve **kaynağı burası**"
         }
       ]
+    },
+    {
+      "id": "ms-39",
+      "unite": "u7",
+      "tur": "senaryo",
+      "soru": "Paylaşılan bir klasörde biri `Satis.temiz.pbit` adıyla, izinli klasörün dışını (ör. ~/.config/...) gösteren kırık bir sembolik bağlantı bıraktı. MCP'ye `Satis.pbit` için temiz kopya oluşturmasını söyledin. Eski kod ne yapıyordu, şimdi ne oluyor?",
+      "cevap": "Eski kodda \"hedef zaten var mı\" denetimi fs.access ile yapılıyordu; access bağlantıyı izler, gösterdiği dosya olmadığı için \"yok\" der. Ardından writeFile de bağlantıyı izleyip kopyayı izinli klasörün dışına yazıyordu. Şimdi checkTarget fs.lstat kullanır: lstat bağlantının kendisine bakar, kırık bağlantı da \"var\" sayılır ve \"Hedef zaten var, üzerine yazılmaz\" hatası döner. Ek kat olarak yazma `wx` bayrağıyla yapılır: yalnız yeni dosya oluşturur, yolda herhangi bir giriş (bağlantı dahil) varsa başarısız olur; denetimle yazma arasındaki kısa aralıkta bağlantı konsa da dışarı yazılmaz. Koruma: tests/tur2.test.mjs (eski kodda kırmızı).",
+      "anahtar": [
+        "access",
+        "lstat",
+        "wx|yalnız yeni",
+        "izler|takip",
+        "dışına"
+      ],
+      "ipuclari": [
+        "mcp/server.mjs › checkTarget",
+        "Bağlantıyı izleyen ve izlemeyen iki dosya sistemi çağrısı",
+        "access onu \"yok\" görüp…"
+      ],
+      "kaynak": [
+        {
+          "dosya": "mcp/server.mjs",
+          "alinti": "// lstat: dışarıyı gösteren kırık bağlantı (symlink) da \"var\" sayılır; access onu \"yok\" görüp dışarı yazdırıyordu (tur 2)"
+        },
+        {
+          "dosya": "mcp/server.mjs",
+          "alinti": "await fs.writeFile(target, await packCopy(r.extraction.source, out, JSZip), { flag: 'wx' });"
+        },
+        {
+          "dosya": "tests/tur2.test.mjs",
+          "alinti": "test('MCP temiz_kopya_olustur: hedef kırık bağlantıysa izinli klasörün dışına yazılmaz'"
+        }
+      ]
+    },
+    {
+      "id": "ms-40",
+      "unite": "u7",
+      "tur": "bozarak",
+      "soru": "checkTarget izin denetimini hedefin üst klasörünün gerçek yolu (fs.realpath) üzerinden yapıyor. path.resolve ile yetinseydin ne bozulurdu? Neden dosyanın değil üst klasörün gerçek yolu, son parça için ne yapılıyor?",
+      "cevap": "path.resolve yalnız metni düzeltir (.., göreli yol), diske bakmaz. İzinli klasörün içindeki bir alt klasör dışarıyı gösteren bir bağlantı olabilir: metin olarak yol izinli kökle başlar ama yazma dışarıya gider. realpath bütün bağlantıları çözüp yazmanın gerçekten gideceği yeri verir; karşılaştırma onunla yapılır. Hedef dosya henüz yok (yeni kopya), gerçek yolu alınamaz; bu yüzden üst klasörün gerçek yolu denetlenir, son parça için lstat (var olan hiçbir giriş, kırık bağlantı dahil, kabul edilmez) ve `wx` bayrağı kullanılır. Kök karşılaştırmasında sona ayırıcı eklenir: /izinli kökü /izinli-baska klasörünü kapsamaz.",
+      "anahtar": [
+        "metin|diske bakmaz",
+        "bağlantı|symlink",
+        "gerçek yer|çözer",
+        "henüz yok|yeni dosya",
+        "lstat",
+        "ayırıcı|path.sep"
+      ],
+      "ipuclari": [
+        "mcp/server.mjs › checkTarget",
+        "parent = path.dirname(abs)",
+        "startsWith neden r + path.sep ile?"
+      ],
+      "kaynak": [
+        {
+          "dosya": "mcp/server.mjs",
+          "alinti": "const real = await fs.realpath(parent);"
+        },
+        {
+          "dosya": "mcp/server.mjs",
+          "alinti": "real.startsWith(r.endsWith(path.sep) ? r : r + path.sep)"
+        },
+        {
+          "dosya": "mcp/server.mjs",
+          "alinti": "try { await fs.lstat(abs); throw new Error(`Hedef zaten var, üzerine yazılmaz / target exists: ${abs}`); }"
+        }
+      ]
+    },
+    {
+      "id": "ms-41",
+      "unite": "u1",
+      "tur": "mulakatci",
+      "soru": "Measure Sieve 14 Aralık 2026'da PolyForm Shield 1.0.0'dan Apache-2.0'a geçti. Kim neyi yapabilir hâle geldi, hangi şartlar kaldı, eski sürümler ne oldu?",
+      "cevap": "PolyForm Shield kaynağı açık ama açık kaynak sayılmayan bir lisanstı: okumak ve kurum içinde kullanmak serbestti, lisans verenin ürünleriyle rekabet eden bir ürün yapmak ya da satmak yasaktı (izne bağlıydı). Apache-2.0 ile kişiler, okullar ve şirketler ücretsiz kullanabilir, değiştirebilir, dağıtabilir ve kendi ürünlerine (ticari olanlar dahil) koyabilir; izin gerekmez. Lisans katkı verenlerden açık bir patent hakkı da verir. Şartlar: dağıtılan kopyada LICENSE ve NOTICE korunur, değiştirilen dosyada değişiklik belirtilir; \"Measure Sieve\" adı ve logosu kullanılamaz; garanti yok. 14 Aralık 2026'dan önce yayımlanan kod ve paketler Shield ile kalır: lisans geriye dönük değişmez. Gerekçe: geliştirici ve veri araçları yaygınlık için açık lisansa geçer, sektöre özgü araçlar ve iş uygulamaları Shield'da kalır. \"Kurumunuzda kullanıyorsanız haber verin\" notu zorunluluk değil, rica.",
+      "anahtar": [
+        "rekabet|satmak",
+        "kendi ürün|ticari",
+        "izin gerekmez|izin almak",
+        "NOTICE",
+        "ad ve logo|logo",
+        "önce yayımlanan|geriye dönük",
+        "patent"
+      ],
+      "ipuclari": [
+        "README.md › Lisans",
+        "NOTICE",
+        "Önceki sürümlerin lisansı değişir mi?"
+      ],
+      "kaynak": [
+        {
+          "dosya": "README.md",
+          "alinti": "- **Serbest:** Kişiler, okullar ve şirketler ücretsiz kullanabilir, değiştirebilir, dağıtabilir ve kendi ürünlerinde kullanabilir. İzin almak gerekmez."
+        },
+        {
+          "dosya": "README.md",
+          "alinti": "Lisans \"Measure Sieve\" adını ve logosunu kullanma hakkı vermez."
+        },
+        {
+          "dosya": "NOTICE",
+          "alinti": "were released under PolyForm Shield 1.0.0 and stay under that licence;"
+        },
+        {
+          "dosya": "LICENSE",
+          "alinti": "3. Grant of Patent License."
+        }
+      ]
+    },
+    {
+      "id": "ms-42",
+      "unite": "u1",
+      "tur": "bosluk",
+      "soru": "Apache-2.0 ile yayınlanan Measure Sieve'in dağıtılan bir kopyasında lisans metniyle birlikte ___ dosyası da korunmalıdır.",
+      "secenekler": [
+        "NOTICE",
+        "CHANGELOG.md",
+        "SECURITY.md",
+        "package-lock.json"
+      ],
+      "cevap": "NOTICE",
+      "anahtar": [
+        "NOTICE"
+      ],
+      "ipuclari": [
+        "README.md › Lisans › Şartlar",
+        "Proje adı, telif ve üçüncü taraf bileşenleri yazan dosya",
+        "Apache-2.0 madde 4(d)"
+      ],
+      "kaynak": [
+        {
+          "dosya": "README.md",
+          "alinti": "Dağıtılan kopyalarda lisans metni ve [NOTICE](NOTICE) dosyası korunur"
+        }
+      ]
     }
   ]
 }
