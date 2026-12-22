@@ -86,3 +86,9 @@ TMDL düzenlemeleri satır satır diff ile de kontrol edildi: yalnızca hedef bl
 - Hiyerarşi düzeyi adı sütun adıyla aynıysa çözülemiyordu.
 - PBIX okuyucu: SQLite'ta tablo düzeyinde `PRIMARY KEY("ID" ASC)` ile tanımlanan kimlikler okunmuyordu; measure tablosu olarak kullanılan bazı tablolar (SystemFlags=2) yanlışlıkla sistem tablosu sanılıyordu.
 - Temizlik: perspektif dosyaları okuma sırasında atlandığı için ilk sürümde güncellenmiyordu; son blok silinince dosya sonundaki satır sonu kayboluyordu.
+
+## Tüm Microsoft örnekleri, bağımsız denetimle (22 Aralık 2026)
+
+`microsoft/powerbi-desktop-samples` deposundaki 59 dosyanın hepsi (2018–2026 arası Desktop sürümleri; 922 ölçü) okundu. Çökme ve okunamayan dosya yok; en uzunu 1,2 saniye.
+
+"Kullanılmıyor" denen 1.923 ölçü ve sütun ayrı bir yoldan denetlendi: raporun ham JSON'u hiç ayrıştırılmadan metin olarak arandı. Yalnız 4 dosyada 2 ad geçti (`Sales[Sparkline Line]`, `Cost Element[Cost Element Group]`); ikisi de tablodan çıkarılmış alandan geriye kalan **sütun genişliği** ayarı (`selector.metadata`), yani alan gerçekten kullanılmıyor. Yanlış aday: 0.
