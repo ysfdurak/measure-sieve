@@ -302,6 +302,8 @@ Web ve MCP aynı modülleri kullanır; bu yüzden MCP'nin `devir_belgesi` aracı
 
 ### Değişiklik günlüğü
 
+- **22 Aralık 2026 · ortak çatı:** Rapor tarihi cihazın gününe göre (ortak tarih parçası): gece 00.00–03.00 arası bir önceki gün yazılıyordu.
+
 - **28 Kasım 2026 · 1.2.1:** Windows testi bulguları: görsel sayısı iki ekranda tutarlı (metin kutusu farkı söyleniyor, gruplar sayılmıyor), aynı başlıklı görseller ayrı, yerel SQL sunucusu ("."), klasörsüz seçilen PBIP için uyarı.
 
 - **26 Kasım 2026 · 1.2.0 (ek):** Devir belgesine devralan kontrol listesi.

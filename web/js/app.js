@@ -9,6 +9,7 @@ import { explainAll } from './explain.js';
 import { docHeadHtml, docTabsHtml, docBodyHtml, exportHtml, defaultStart, DOC_TABS, sampleByStatus, cleanResultHtml, listed, sieveHtml, mapStep, docFileName, sameExtraction, missingNames, resultTsv, scriptWarning } from './docview.js';
 import { handoverMarkdown, handoverHtml } from './docgen.js';
 import { redactedView, redactSecrets } from './redact.js';
+import { yerelGun } from './ortak-zaman.js';
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -386,7 +387,7 @@ function openLineage(kind, id) {
 /* ---------- Devir belgesi ---------- */
 function exportDoc(kind) {
   const d = docData(); if (!d || !d.R.hasModel) return;
-  const meta = { by: state.doc.by, to: state.doc.to, date: new Date().toISOString().slice(0, 10), file: state.sample ? sampleName(lang) : docFileName(state.projects, state.pi, state.extractions) };
+  const meta = { by: state.doc.by, to: state.doc.to, date: yerelGun(), file: state.sample ? sampleName(lang) : docFileName(state.projects, state.pi, state.extractions) };
   const ascii = x => x.replace(/[çÇğĞıİöÖşŞüÜ]/g, ch => ({ ç: 'c', Ç: 'C', ğ: 'g', Ğ: 'G', ı: 'i', İ: 'I', ö: 'o', Ö: 'O', ş: 's', Ş: 'S', ü: 'u', Ü: 'U' }[ch])).normalize('NFKD').replace(/[^\w.\- ]+/g, '').trim() || 'model';
   const base = ascii((meta.file.split(',')[0] || 'model').replace(/\.(pbix|pbit|pbip|zip)$/i, '')) + (lang === 'tr' ? '-devir-belgesi' : '-handover');
   if (kind === 'md') {

@@ -24,6 +24,7 @@ import { explainAll } from '../web/js/explain.js';
 import { chainFor, sourceLabel, visualLabel, queryLabel, missingNames, scriptWarning } from '../web/js/docview.js';
 import { redactedView, redactSecrets } from '../web/js/redact.js';
 import { handoverMarkdown } from '../web/js/docgen.js';
+import { yerelGun } from '../web/js/ortak-zaman.js';
 
 const args = process.argv.slice(2).filter(a => !a.startsWith('--'));
 const ROOTS = args.map(r => path.resolve(r));
@@ -209,7 +210,7 @@ server.registerTool('devir_belgesi', {
   if (!x) return text(errorNotes(t, r).join('\n') || 'Model bulunamadı.');
   if (!x.hasModel) return text(t('doc.noModel'));
   const L = buildLineage(x), EX = explainAll(x, lang);
-  const md = handoverMarkdown(t, x, L, EX, { by: hazirlayan || '', to: devralan || '', date: new Date().toISOString().slice(0, 10), file: yollar.map(p => path.basename(p)).join(', ') });
+  const md = handoverMarkdown(t, x, L, EX, { by: hazirlayan || '', to: devralan || '', date: yerelGun(), file: yollar.map(p => path.basename(p)).join(', ') });
   if (kaydet) {
     if (!/\.md$/i.test(kaydet)) return text('Yalnız .md uzantılı dosyaya yazılır / only .md files.');
     const target = await checkTarget(kaydet); await fs.writeFile(target, md, { encoding: 'utf8', flag: 'wx' });
