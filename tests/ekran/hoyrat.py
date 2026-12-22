@@ -148,6 +148,10 @@ class Hoyrat(Kosu):
             self.not_et(bolum, "donma", ad, f"{time.time() - t:.0f} sn yanıt yok ({s.hareket})")
         if v["calisti"]:
             self.not_et(bolum, "yazılan HTML çalıştı", ad, f"metin kod gibi çalıştı ({s.hareket})")
+        if len(v["metin"].strip()) < 15:   # sayfa o an yeniden yükleniyor olabilir (Enter bağlantıyı açtı): biraz bekleyip yeniden bakılır
+            with contextlib.suppress(Error):
+                s.wait_for_timeout(2500)
+                v["metin"] = s.evaluate("() => document.body.innerText")
         if len(v["metin"].strip()) < 15:
             self.not_et(bolum, "boş ekran", ad, f"ekranda yazı yok ({s.hareket})")
         if not s.hareket.startswith("json") and (m := next((x for x in SIZINTI.finditer(v["metin"].replace(HTML, "")) if x[0].lower() not in self.izin), None)):   # JSON'daki null kullanıcının kendi verisidir
