@@ -298,5 +298,11 @@
   "2023"
  ],
  "aciklama": "Örnek liste ada göre sıralanır; TR ve EN'de ilk açık satır farklı ölçü olduğundan formül yorumundaki 2023 yalnız bir dilde görünür (dil_yoksay).",
- "kayma": {"bekle": "html.hazir"}
+ "kayma": {
+  "bekle": "html.hazir"
+ },
+ "artik_izin": [
+  "null"
+ ],
+ "_artik_izin_neden": "Kaynaklar ekranında tablonun kendi M kodu gösterilir; null M dilinde bir değerdir."
 }
