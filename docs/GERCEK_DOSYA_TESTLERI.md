@@ -74,7 +74,7 @@ Bütün adaylar seçilip kopya üretildi, ardından kopya yeniden tarandı:
 
 TMDL düzenlemeleri satır satır diff ile de kontrol edildi: yalnızca hedef bloklar ve ilgili `ref table` / perspektif satırları çıkıyor.
 
-**Henüz yapılmadı:** Temizlenmiş kopyaların Power BI Desktop'ta açılması ve sayısal doğrulamanın gerçek bir Desktop'a bağlanması. Bu ortamda Windows ve Power BI Desktop yok. PowerShell köprüsü sahte motorla uçtan uca test edildi (sorgu gönderme, JSON dönüşü, karşılaştırma). Gerçek bağlantı ilk kullanımda doğrulanmalı.
+**Sonra yapıldı (23–24 Kasım 2026, Windows):** Temizlenmiş PBIP ve PBIT kopyaları Power BI Desktop'ta açıldı; sayısal doğrulama gerçek Desktop motoruna bağlandı (Store Sales: 27 sorgu, fark yok; bilerek bozulan ölçü 22 sorguda yakalandı). Ayrıntı: [TEST_MATRISI.md](TEST_MATRISI.md).
 
 ## Bu testlerin bulduğu ve düzeltilen hatalar
 

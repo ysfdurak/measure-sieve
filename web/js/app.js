@@ -35,7 +35,7 @@ function applyStatic() {
 
 /* ---------- Durum ---------- */
 const state = { extractions: [], projects: [], pi: 0, res: null, view: null, // res: asıl sonuç (plan, betik, kopya) · view: maskelenmiş hâli (ekrana ve belgeye giden her şey)
-  tab: 'measure', filter: 'all', q: '', open: new Set(), selected: new Set(), sample: true, loadNotes: [], busy: false, limit: PAGE,
+  tab: 'measure', filter: 'all', q: '', open: new Set(), selected: new Set(), answered: new Set(), allGroups: new Set(), sample: true, loadNotes: [], busy: false, limit: PAGE,
   mode: /^#(belgele|document)$/i.test(location.hash) ? 'doc' : 'clean', doc: { tab: 'lineage', start: null, q: '', by: '', to: '', msg: '' }, lin: null, ex: null };
 /** Soyağacı ve açıklamalar yalnız Belgele açılınca hesaplanır (Temizle'yi yavaşlatmasın). */
 function docData() {
@@ -46,10 +46,14 @@ function docData() {
 }
 const key = (kind, id) => (kind === 'table' ? 't:' : 'n:') + id;
 
+/** Kurumda bir modele birkaç rapor bağlı olur. Yalnız biri yüklüyse "kullanılmıyor" onun için doğrudur: başka rapor olup olmadığı sorulur,
+ *  cevap gelene kadar adaylar kendiliğinden seçilmez ve "bozulan yok" denmez (MSV-02). Örnek model kurgudur, sorulmaz. */
+const askReports = () => !!state.res && state.res.hasModel && !state.sample && state.res.reports.length < 2 && !state.answered.has(state.pi);
+const selectCandidates = () => state.res.items.filter(n => n.kind === 'measure' && CANDIDATE(n.status) && n.origin !== 'reportOnly').forEach(n => state.selected.add(key('node', n.id)));
 /** fresh: az önce yüklenen dosyalar. Sonuç onlara geçer; yoksa yeni dosya yalnız listeye eklenmiş gibi görünürdü. */
 function setProjects(extractions, fresh = []) {
   const { projects, notes } = buildProjects(extractions);
-  state.projects = projects; state.projectNotes = notes;
+  state.projects = projects; state.projectNotes = notes; state.answered = new Set();   // dosya listesi değişti: soru yeniden sorulur
   const best = projects.reduce((b, p, i) => (p.model && p.reports.length && (b < 0 || !projects[b].reports.length)) ? i : b, -1);
   const pick = newestProject(projects, fresh);
   selectProject(pick >= 0 ? pick : best >= 0 ? best : 0);
@@ -58,9 +62,9 @@ function selectProject(i) {
   state.pi = i;
   const p = state.projects[i];
   state.res = p ? analyze(p) : null; state.view = redactedView(state.res); resetClean(); state.lin = null; state.ex = null; state.doc.q = ''; state.doc.msg = '';
-  state.selected = new Set(); state.filter = 'all'; state.q = ''; state.limit = PAGE; $('#search').value = '';
+  state.selected = new Set(); state.allGroups = new Set(); state.filter = 'all'; state.q = ''; state.limit = PAGE; $('#search').value = '';
   if (state.res) {
-    state.res.items.filter(n => n.kind === 'measure' && CANDIDATE(n.status) && n.origin !== 'reportOnly').forEach(n => state.selected.add(key('node', n.id)));
+    if (!askReports()) selectCandidates();
     const counts = k => state.res.items.filter(n => n.kind === k).length;
     if (!counts(state.tab) && state.tab !== 'table') state.tab = counts('measure') ? 'measure' : 'column';
     const first = sorted().find(n => n.status === 'unused' && n.uses && n.uses.size) || sorted()[0];
@@ -175,12 +179,8 @@ function renderTop() {
   else if (!R.hasModel && R.live) notes.push({ code: 'live' });
   if (!R.hasReport && R.hasModel) notes.push({ code: 'noReport' });
   let html = notesHtml(notes);
-  if (R.duplicates.length && state.tab === 'measure') {
-    html += `<div class="notice info"><b>${esc(t('dup.title', { n: R.duplicates.length }))}</b><span>${esc(t('dup.text'))}</span><div class="links">${R.duplicates.map(g => g.map(id => `<button class="jump" type="button" data-jump="n:${esc(id)}">${esc(R.nodes[id].name)}</button>`).join(' = ')).join('<span class="muted">·</span>')}</div></div>`;
-  }
-  if (R.sameExpr.length && state.tab === 'measure') {
-    html += `<div class="notice info"><b>${esc(t('near.title', { n: R.sameExpr.length }))}</b><span>${esc(t('near.text'))}</span><div class="links">${R.sameExpr.map(g => g.map(id => `<button class="jump" type="button" data-jump="n:${esc(id)}">${esc(R.nodes[id].name)}</button>`).join(' ~ ')).join('<span class="muted">·</span>')}</div></div>`;
-  }
+  if (R.duplicates.length && state.tab === 'measure') html += groupsHtml('dup', R.duplicates, ' = ', R);
+  if (R.sameExpr.length && state.tab === 'measure') html += groupsHtml('near', R.sameExpr, ' ~ ', R);
   if (R.broken.length) html += `<div class="notice err"><b>${esc(t('brk.title', { n: R.broken.length }))}</b><span>${esc(t('brk.text', { names: listNames(t, brokenNames(R), 6) }))}</span></div>`;
   if (R.missing.length) html += `<div class="notice err"><b>${esc(t('miss.title', { n: R.missing.length }))}</b><span>${esc(t('miss.text', { names: listNames(t, missingNames(t, R), 6) }))}</span></div>`;
   if (R.autoDate && state.tab !== 'measure') html += `<div class="notice info"><b>${esc(t('auto.title', { n: R.autoDate }))}</b><span>${esc(t('auto.text'))}</span></div>`;
@@ -193,6 +193,13 @@ function renderTop() {
   const present = STATUS_ORDER.filter(s => n(s));
   $('#chips').innerHTML = [`<button class="chip" type="button" data-filter="all" aria-pressed="${esc(state.filter === 'all')}"><b>${items.length}</b> ${esc(t('chip.all'))}</button>`,
     ...present.map(s => `<button class="chip" type="button" data-filter="${esc(s)}" aria-pressed="${esc(state.filter === s)}"><span class="cell small" data-s="${esc(s)}"></span><b>${n(s)}</b> ${esc(t('st.' + s))}</button>`)].join('');
+}
+/** Aynı formüllü gruplar: ilk beşi yazılır, gerisi düğmenin altında. Büyük modelde 560 grup açık yazılınca asıl liste 4 ekran aşağı iniyordu (MSV-01). */
+const GROUP_MAX = 5, NAME_MAX = 8;
+function groupsHtml(kind, groups, sep, R) {
+  const all = state.allGroups.has(kind), big = groups.length > GROUP_MAX || groups.some(g => g.length > NAME_MAX), shown = all ? groups : groups.slice(0, GROUP_MAX);
+  const one = g => { const ids = all ? g : g.slice(0, NAME_MAX); return ids.map(id => `<button class="jump" type="button" data-jump="n:${esc(id)}">${esc(R.nodes[id].name)}</button>`).join(sep) + (ids.length < g.length ? ` <span class="muted">+${g.length - ids.length}</span>` : ''); };
+  return `<div class="notice info"><b>${esc(t(kind + '.title', { n: groups.length }))}</b><span>${esc(t(kind + '.text'))}</span><div class="links">${shown.map(one).join('<span class="muted">·</span>')}</div>${big ? `<div><button class="btn" type="button" data-groups="${kind}" aria-expanded="${all}">${esc(t(all ? 'grp.less' : 'grp.all', { n: groups.length }))}</button></div>` : ''}</div>`;
 }
 function notesHtml(notes) {
   const seen = new Set();
@@ -287,12 +294,15 @@ function renderPanel() {
   });
   const hasReport = plan.units.some(u => u.kind === 'node' && R.nodes[u.id].origin === 'report');
   const hasData = plan.units.some(u => u.kind === 'node' && R.nodes[u.id].kind === 'column' && !R.nodes[u.id].calculated);
+  const ask = askReports() ? `<div class="impact part" id="askReports"><b>${esc(t('ask.title'))}</b><span>${esc(t(R.reports.length ? 'ask.text' : 'ask.none'))}</span>
+      <div class="btns"><button class="btn" type="button" id="askAdd">${esc(t('ask.add'))}</button><button class="btn" type="button" id="askNo">${esc(t('ask.no'))}</button></div></div>` : '';
   $('#panel').innerHTML = `<h2>${esc(t('panel.title'))}</h2>
+    ${ask}
     ${plan.units.length ? `
       <p class="muted">${esc(t('panel.count', { n: plan.units.length }))}</p>
       <ol class="order">${plan.labels.map(l => `<li>${esc(l)}</li>`).join('')}</ol>
       ${warn.length ? `<div class="impact warn"><b>${esc(t('panel.warn'))}</b><ul>${warn.slice(0, 6).map(w => `<li>${w}</li>`).join('')}</ul>${warn.length > 6 ? `<span>${esc(t('panel.more', { n: warn.length - 6 }))}</span>` : ''}</div>`
-        : `<div class="impact"><b>${esc(t('panel.safe'))}</b><span>${esc(t('panel.safeSub'))}</span></div>`}
+        : ask ? '' : `<div class="impact"><b>${esc(t('panel.safe'))}</b><span>${esc(t('panel.safeSub'))}</span></div>`}
       ${secret ? `<div class="impact warn" id="scriptSecret"><b>${esc(secret)}</b></div>` : ''}
       <div class="btns">
         <button class="btn primary" type="button" data-copy="script">${esc(t('btn.script'))}</button>
@@ -434,8 +444,11 @@ function jumpTo(k) {
   if (el) { el.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); el.querySelector('.rowmain').focus({ preventScroll: true }); }
 }
 document.addEventListener('click', e => {
-  const el = e.target.closest('[data-jump],[data-toggle],[data-filter],[data-copy],[data-tab],#showMore'); if (!el) return;
+  const el = e.target.closest('[data-jump],[data-toggle],[data-filter],[data-copy],[data-tab],[data-groups],#askAdd,#askNo,#showMore'); if (!el) return;
   if (el.id === 'showMore') { state.limit += PAGE; renderList(); return; }
+  if (el.dataset.groups) { const k = el.dataset.groups; state.allGroups.has(k) ? state.allGroups.delete(k) : state.allGroups.add(k); renderTop(); document.querySelector(`[data-groups="${k}"]`).focus(); return; }
+  if (el.id === 'askAdd') { $('#fileInput').click(); return; }
+  if (el.id === 'askNo') { state.answered.add(state.pi); if (!state.selected.size) selectCandidates(); resetClean(); renderList(); renderPanel(); $('#panel').focus({ preventScroll: true }); return; }
   if (el.dataset.jump) { jumpTo(el.dataset.jump); return; }
   if (el.dataset.toggle) { const k = el.dataset.toggle; state.open.has(k) ? state.open.delete(k) : state.open.add(k); renderList(); const b = document.querySelector(`[data-toggle="${esc(k)}"]`); if (b) b.focus(); return; }
   if (el.dataset.tab) { state.tab = el.dataset.tab; state.filter = 'all'; state.limit = PAGE; renderTop(); renderList(); document.querySelector(`[data-tab="${esc(state.tab)}"]`).focus(); return; }
