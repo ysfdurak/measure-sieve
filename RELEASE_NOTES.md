@@ -1,5 +1,11 @@
 # Sürüm notları
 
+## 1.4.4 · 24 Aralık 2026
+
+- **Başka rapor var mı?** Modele bağlı tek rapor yüklüyken (ya da hiç rapor yokken) temizlik listesi bunu sorar. "Yok, bu kadar" deyince adaylar seçilir, "Rapor ekle" deyince öbür raporu da okur. Önceden adaylar baştan seçili gelir ve yeşil kutuda "bozulan bir şey yok" yazardı; başka bir raporun kullandığı ölçü bu yüzden silinebilirdi. MCP'nin silme planı da aynı uyarıyı yazar.
+- **Büyük modelde liste yukarıda.** Aynı formüle sahip ölçü gruplarının ilk beşi görünür, gerisi "Tümünü göster (560)" düğmesinin altındadır.
+- **English.** With only one report loaded, the cleanup list asks whether other reports use the model before it preselects anything or says nothing breaks. The first five groups of measures with the same formula are shown, the rest behind "Show all".
+
 ## 1.4.3 · 22 Aralık 2026 (kurum paketi)
 
 - **Kurum paketi: nginx örneği düzeldi.** Örnek ayarla kurulunca tarayıcı uygulamayı açmak yerine dosyayı indiriyordu. Önceki paketi nginx'e kuranlar `types {` satırının üstüne `include /etc/nginx/mime.types;` ekleyerek de düzeltebilir.

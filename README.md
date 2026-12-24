@@ -125,7 +125,7 @@ npm run web                                  # (mcp klasöründe) tarayıcı sü
 node tools/build-artifact.mjs               # dist/measure-sieve.html
 ```
 
-Ayrıntılı anlatım: [docs/PROJE_REHBERI.md](docs/PROJE_REHBERI.md) · Desktop test planı: [docs/DESKTOP_TEST_PLANI.md](docs/DESKTOP_TEST_PLANI.md) · Claude ile kullanım: [docs/MCP.md](docs/MCP.md) · Test sonuçları: [docs/GERCEK_DOSYA_TESTLERI.md](docs/GERCEK_DOSYA_TESTLERI.md)
+Ayrıntılı anlatım: [docs/PROJE.md](docs/PROJE.md) · Desktop test planı: [docs/DESKTOP_TEST_PLANI.md](docs/DESKTOP_TEST_PLANI.md) · Claude ile kullanım: [docs/MCP.md](docs/MCP.md) · Test sonuçları: [docs/GERCEK_DOSYA_TESTLERI.md](docs/GERCEK_DOSYA_TESTLERI.md)
 
 ## Güvenlik ve gizlilik
 

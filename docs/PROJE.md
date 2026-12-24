@@ -1,6 +1,18 @@
-# Measure Sieve · Proje rehberi
+# Measure Sieve · Proje dokümanı
 
-Bu belge, projeyi anlatabilmen ve sorulara cevap verebilmen için yazıldı. Kod okumadan da takip edilebilir; kod parçaları yalnızca "nerede" sorusunu yanıtlamak için var.
+Bu belge, projeyi anlatabilmen ve sorulara cevap verebilmen için yazıldı. Kod okumadan da takip edilebilir; kod parçaları yalnızca "nerede" sorusunu yanıtlamak için var. Kod değişince belge de aynı değişiklikte güncellenir.
+
+**Nasıl okunur:** 15 dakikan varsa bu tablo, 1, 4 ve 6. bölüm yeter. Bir saatin varsa 2, 8, 9 ve 14'ü ekle. Mülakattan önce 13. bölümü ve "Kendini test et"i kapalı kitap dene.
+
+| | |
+|---|---|
+| Ne | Power BI modelinde kullanılmayan ölçü, sütun ve tabloları nedeniyle bulan (Temizle) ve modelin devir belgesini çıkaran (Belgele) tarayıcı aracı |
+| Kimin için | Rapor geliştiren ya da başkasından rapor devralan kişi |
+| Canlı | https://measure-sieve.ysfdurak.com |
+| Depo | github.com/ysfdurak/measure-sieve · Apache-2.0 |
+| Durum | 1.4.4 (24 Aralık 2026); güncel durum `DURUM.md`'de |
+| Sunucu | Yok. Dosya tarayıcıda okunur, hiçbir yere gönderilmez |
+| Claude ile | Bilgisayarda çalışan MCP sunucusu, 9 araç |
 
 ## 1. Problem ve çözüm, bir cümlede
 
@@ -36,6 +48,20 @@ Soru: *"PBIX'e neden yazmıyorsun?"* → Okumak güvenli, yazmak değil: modeli 
 ```
 dosyalar ──▶ extractGroup()  ──▶ buildProjects() ──▶ analyze() ──▶ removalPlan() ──▶ teScript()
             (oku: model+rapor)  (raporu modele bağla)  (grafik + durum)  (silme sırası)   (betik)
+```
+
+Aynı akış ekrandan bakınca:
+
+```mermaid
+flowchart LR
+  D[PBIX, PBIT, PBIP] --> O[Okuyucular<br/>pbix.js, core.js]
+  O --> G[Bağımlılık grafiği<br/>analyze]
+  G --> T[Temizle<br/>liste, silme planı]
+  G --> B[Belgele<br/>soyağacı, devir belgesi]
+  T --> S{Başka rapor<br/>var mı?}
+  S -->|ekle| O
+  S -->|yok| P[Betik ya da<br/>temizlenmiş kopya]
+  G --> M[MCP: Claude]
 ```
 
 Hepsi `web/js/core.js` içinde. Bu dosya DOM'a, ağa, diske dokunmaz; sadece "giriş" listesi alır: `{ path, read() }`. Bu sayede:
@@ -76,6 +102,18 @@ Tam bir DAX ayrıştırıcı değil; sadece başvuruları bulur: `[Ad]`, `Tablo[
 - `[Ad]` tek başınaysa önce measure aranır, bulunamazsa sütun (`SUMX(Satış, [Tutar])` gibi). Belirsizse aynı adlı tüm sütunlar kullanılıyor sayılır: yanlışlıkla "silinebilir" demektense ihtiyatlı davranırız.
 - **Türkçe İ/i ve I/ı** (`foldName`): motor Türkçe modelde `[SATIŞ İADESİ]` ile `[Satış İadesi]` adını eşler, başka dilde eşlemeyebilir. Hangi kuralın geçerli olduğunu dosyadan kesin bilemediğimiz için iki eşleme de kullanım sayılır. Ad aynen yazılmışsa yalnız o öğe alınır. Bu kural Analysis Services motorunda denenmedi; bilerek ihtiyatlı taraf seçildi.
 
+### Sonuç nesnesi (veri modeli)
+
+Veritabanı yok; dosya kapanınca her şey silinir. `analyze()` tek bir nesne döndürür, web ve MCP bunu okur:
+
+| Alan | İçinde ne var |
+|---|---|
+| `nodes` | Bütün ölçü ve sütunlar: adı, tablosu, formülü, durumu (`unused`, `chain`, `review`, `indirect`, `used`) ve nedeni, `uses` ve `usedBy` |
+| `items`, `tableItems` | Ekranda görünen ölçü/sütunlar ve tablolar |
+| `duplicates`, `sameExpr` | Aynı formüllü gruplar; ikincisi biçimi farklı olanlar |
+| `broken`, `missing` | Kırık formül başvuruları ve raporda olup modelde olmayan alanlar |
+| `reports` | Yüklenen raporlar, sayfa ve görsel sayısı. Birden azsa "başka rapor var mı?" sorusu çıkar |
+
 ## 5. Tablolar
 
 Bir tablo, içindeki hiçbir measure ya da sütun "içerik olarak" kullanılmıyorsa adaydır. İlişki anahtarları sayılmaz; yoksa ilişkisi olan her tablo kullanılıyor görünürdü. İstisna: iki kullanılan tabloyu birbirine bağlayan **köprü tablo** silinmez. Daha uzun yolda (kar tanesi: Kategori → Alt kategori → Ürün → Satış) filtre bir uçtan girip öbüründen çıkabiliyorsa aradaki her tablo korunur; silinse hata çıkmaz ama rakamlar değişirdi. Bir ölçüde bütün olarak anılan ya da başka bir Power Query sorgusunun kaynağı olan tablo da kullanılıyor sayılır. Otomatik tarih tabloları (`LocalDateTable_...`) listede gösterilmez; sayıları bilgi notu olarak verilir.
@@ -88,11 +126,19 @@ Bir tablo, içindeki hiçbir measure ya da sütun "içerik olarak" kullanılmıy
 - **Tabular Editor C# betiği**: measure, hesaplanmış sütun ve tablo silme komutları.
 - **Power Query adımı**: veri sütunları için `Table.RemoveColumns`. Neden? Veri sütununu sadece modelden silersen sorgu hâlâ onu getirir; doğru yer Power Query.
 
+**Tek raporla karar verilmez (1.4.4).** Kurumda bir modele birkaç rapor bağlanır. Yalnız biri yüklüyken "kullanılmıyor" sonucu o rapor için doğrudur, model için değil. Eskiden adaylar baştan işaretli gelir ve yeşil kutuda "Yüklenen dosyalarda bozulan bir şey yok" yazardı; cümle doğruydu ama kullanıcı onu "silebilirsin" diye okurdu. Şimdi önce soru gelir:
+
+```js
+const askReports = () => !!state.res && state.res.hasModel && !state.sample && state.res.reports.length < 2 && !state.answered.has(state.pi);
+```
+
+Satır satır: model okunmuş olmalı, örnek dosya olmamalı (örnekte başka rapor yoktur), ikiden az rapor yüklü olmalı ve bu model için cevap verilmemiş olmalı. "Yok, bu kadar" denince adaylar seçilir; "Rapor ekle" dosya seçiciyi açar, yeni rapor gelince her şey baştan hesaplanır. **Yanlış yol** olurdu: uyarıyı gri küçük yazıyla kenara koymak. Önceden öyleydi; denetimde yeşil kutunun o notu bastırdığı görüldü.
+
 Uygulama hiçbir zaman dosyayı kendisi değiştirmez. Bu bilinçli: silme geri dönüşü zor bir işlem, son karar ve son tuş kullanıcıda.
 
 ## 7. Ek kontroller
 
-- **Aynı formül**: Yorum ve anlamsız boşluklar atılıp küçük harfe çevrilen formüller karşılaştırılır (`"0 %"` ve `[a b]` içindeki boşluğa dokunulmaz). Biçimi, KPI'sı ya da detay satırları farklı olanlar ayrı listelenir, birleştirme önerilmez. `SUM(Satış[Tutar])` ile `sum( Satış[Tutar] )` aynı sayılır. Kafa karışıklığının en sık nedeni.
+- **Aynı formül**: Yorum ve anlamsız boşluklar atılıp küçük harfe çevrilen formüller karşılaştırılır (`"0 %"` ve `[a b]` içindeki boşluğa dokunulmaz). Biçimi, KPI'sı ya da detay satırları farklı olanlar ayrı listelenir, birleştirme önerilmez. `SUM(Satış[Tutar])` ile `sum( Satış[Tutar] )` aynı sayılır. Kafa karışıklığının en sık nedeni. Büyük modelde yüzlerce grup çıkabilir; ilk 5'i yazılır, gerisi düğmenin altındadır (`groupsHtml`). 560 grubun hepsi açıkken ilk işaretlenebilir ölçü sayfanın 3.432. pikselindeydi.
 - **Raporda olup modelde olmayan alan**: Silinmiş ya da adı değişmiş bir sütuna bakan görsel/filtre. Gerçek bir Microsoft örneğinde bile çıktı.
 - **Kırık formül**: Modelde olmayan bir öğeye başvuran formül (silinmiş ölçü, adı değişmiş sütun). Formülün kendi ürettiği sütunlar (`ADDCOLUMNS(…, "Ad", …)`) ayrılır.
 - **Parola ve anahtar** (`web/js/redact.js`): tek kural dosyası. `redactedView(res)` sonucun maskelenmiş görünümünü verir (formül, KPI ve biçim ifadesi, rol filtresi, açıklama, görsel başlığı); ekran, devir belgesi, Excel kopyası ve MCP yalnız bunu okur. Kaynak ve parametreler soyağacı kurulurken aynı kuraldan geçer. Asıl sonucu yalnız silme planı, Tabular Editor betiği ve temizlenmiş kopya kullanır: çalıştırılacak ya da yeniden yüklenecek şey maskelenmez, betikte gizliye benzeyen değer varsa uyarı çıkar. Ad kuralı sözcüğe bakar: `AppKey` ve `Anahtar` gizlidir, `CustomerKey`, `KeyAccount` ve `Anahtar Müşteri` değildir; niteliği bilinmeyen anahtarda değerin biçimine bakılır. DAX'ta yalnız metinler ve yorumlar değişir, başvurular değişmez. Ada ve biçime bakan bir tahmindir, her gizli değeri tanıyacağı garanti değildir; arayüz de bunu söyler.
@@ -144,6 +190,8 @@ Soru: *"Silinen şeyler hiçbir görsele ulaşmıyorsa rakam neden değişsin?"*
 
 ## 11. Testler
 
+`cd mcp && npm test` 14 dosyada 125 test çalıştırır (biri PowerShell ister, yoksa atlanır). CI ayrıca iki tarayıcı testi koşar: `tests/ekran/ekran_testleri.py` (aynı sayı her yerde aynı mı, TR/EN, telefon) ve `tests/ekran/temizlik_testi.py` (tek raporla silme sorusu, 4.000 ölçülü modelde listenin yeri).
+
 - `tests/core.test.mjs`: örnek rapor, çok modelli PBIP, TMDL, PBIX, DAX okuyucu, silme sırası, İngilizce metinler.
 - `tests/pbix-clean.test.mjs`: SQLite okuyucu (taşma sayfaları dahil), PBIX metadata eşlemesi, temizlenmiş kopya ve doğrulama, TMDL düzenlemeleri.
 - `tests/guvenli-silme.test.mjs`: "güvenle silinebilir" sözü. Kullanımın gizlenebildiği her yer (bütün tablo, ara tablo, takvim, Power Query, OLS, telefon düzeni…), kopyada artık kayıt, doğrulamanın ne kadarını söylediği.
@@ -153,14 +201,48 @@ Soru: *"Silinen şeyler hiçbir görsele ulaşmıyorsa rakam neden değişsin?"*
 - `tests/mcp.test.mjs`: sunucuyu gerçekten başlatır, araçları MCP protokolüyle çağırır, izinli klasör dışını ve üzerine yazmayı reddettiğini doğrular. `MEASURE_SIEVE_PWSH` verilirse PowerShell köprüsünü sahte motorla uçtan uca dener.
 - `tests/lineage.test.mjs`: M kodundan kaynak çıkarma (yorum/metin içi, iç içe çağrı, parametre, önceki adım), iki yönlü soyağacı, ilişki uyarıları.
 - `tests/explain.test.mjs`: 20 ölçülük doğruluk seti, açıklanmaması gereken kalıplar, parantez (gruplama) korunumu.
+- `tests/okunamayan-parca.test.mjs`, `tests/tur2.test.mjs`, `tests/bagimlilik-guvenligi.test.mjs`: okunamayan rapor parçasında aday çıkmaması, kırık bağlantıyla izinli klasör dışına yazılmaması, bağımlılık zinciri.
 - `tests/gercek-dosyalar.mjs`: elle deneme betiği. Sonuçlar: [GERCEK_DOSYA_TESTLERI.md](GERCEK_DOSYA_TESTLERI.md).
+
+### Ölçülmüş sayılar
+
+| Ne | Sonuç | Kaynak |
+|---|---|---|
+| Microsoft'un örnek dosyaları | 59 dosya, 922 ölçü; "kullanılmıyor" denen 1.923 öğede yanlış aday 0; en uzunu 1,2 sn | `GERCEK_DOSYA_TESTLERI.md`, 22 Aralık 2026 |
+| Gerçek Desktop motoru | Store Sales'te 12 ölçü silindi, 27 sorguda fark yok; bilerek bozulan ölçü 22 sorguda yakalandı | `TEST_MATRISI.md` 7.3 ve 7.4 |
+| Kaynağı bulunan sorgu | 258 sorgunun 253'ü | bölüm 14 |
+| Otomatik açıklama | 733 ölçünün %77'si; 46 örneklemde yanlış yok | bölüm 14 |
+
+### Şunu değiştirmek istersem
+
+| İstek | Dokunulacak yer |
+|---|---|
+| Ekrandaki bir cümle | `web/js/i18n.js`, iki dilde; MCP aynı cümleyi kullanır |
+| Yeni bir "kullanım" yeri tanınsın | `core.js` → `analyze`; test `tests/guvenli-silme.test.mjs`. Sonra Sorgu Haritası'nda `node tools/ortak-esitle.mjs` (bölüm 15) |
+| Yeni veri kaynağı bağlayıcısı | `lineage.js` → `sourcesOfM`; test `tests/lineage.test.mjs` |
+| Yeni DAX işlevi açıklansın | `explain.js`; test `tests/explain.test.mjs` |
+| Gizli sayılacak yeni ad | `redact.js`; test `tests/gizli-bilgi.test.mjs` |
+| Yeni sürüm | `mcp/package.json`, `package-lock.json`, `server.mjs`, `RELEASE_NOTES.md`, `DURUM.md`; `node tools/durum-kontrol.mjs` |
+
+### Yayın ve sorun giderme
+
+`main`'e giren değişikliği Cloudflare statik dosya olarak yayımlar (`wrangler.jsonc`); `DURUM.md` sürümü artınca kurum paketi GitHub'da kendiliğinden oluşur.
+
+| Belirti | Olası neden | Ne yap |
+|---|---|---|
+| "Geçerli dosya değil" ya da korumalı uyarısı | Duyarlılık etiketi dosyayı şifrelemiş | Etiketi kaldırıp yeniden kaydet |
+| Rapor yok görünüyor | PBIP parçaları tek tek seçildi, klasör yolu kayboldu | "Klasör seç" ya da sürükle bırak |
+| Hiç aday çıkmıyor | Raporun bir parçası okunamadı; emin olunmadığı için hepsi "kontrol et" | Uyarıdaki dosyayı düzelt |
+| Hepsi kullanılmıyor görünüyor | Yalnız model yüklendi | Raporları ekle |
+| MCP "dosya erişimi kapalı" | Başlatırken klasör verilmedi | Ayara izinli klasörü ekle ([MCP.md](MCP.md)) |
 
 ## 12. Bilinen sınırlar
 
 - Yüklenmeyen raporlar, Excel pivotları, sayfalandırılmış raporlar, dışarıdan yazılan DAX sorguları görünmez. Bu yüzden "kullanılmıyor" değil "kullanılmıyor gibi" diyoruz.
 - `SELECTEDMEASURE()` kullanan hesaplama grupları her measure'a uygulanabilir; grubun içindeki açık başvurular izlenir.
 - PBIX'e yazılmaz; temizlenmiş kopya PBIT ve PBIP için.
-- Sayısal doğrulama yalnızca Windows'ta, Power BI Desktop açıkken; gerçek bir Desktop ile henüz denenmedi (bkz. test belgesi).
+- Sayısal doğrulama yalnızca Windows'ta, Power BI Desktop açıkken çalışır. Microsoft Store sürümüyle denendi (23–24 Kasım 2026); yükleyici sürümü denenmedi.
+- Başka rapor olup olmadığını araç bilemez, yalnız sorar; cevap kullanıcının sorumluluğundadır.
 - Veri sütunları ve içe aktarılan tablolar otomatik kaldırılmaz; Power Query adımı üretilir.
 - Q&A (doğal dil sorusu) önerileri ve görsel dışı kişisel ayarlar izlenmez.
 
@@ -169,6 +251,8 @@ Soru: *"Silinen şeyler hiçbir görsele ulaşmıyorsa rakam neden değişsin?"*
 **"Measure Killer varken neden bu?"** Kurulum istemiyor, dosya bilgisayardan çıkmıyor, Türkçe; her sonucun nedenini cümleyle söylüyor, temizlenmiş kopyayı kendisi üretip doğruluyor ve aynı analizi Claude'a MCP olarak açıyor.
 
 **"Bir measure'ı yanlışlıkla 'kullanılmıyor' derse?"** En sık neden, aynı modeli kullanan başka bir raporun yüklenmemiş olmasıdır. O raporları da ekleyince sonuç güncellenir. Ayrıca betik çalıştırmadan önce kopya almak her ekranda hatırlatılıyor.
+
+**"Tek raporla silme kararı verilir mi?"** Verilmez. Araç bu yüzden tek rapor yüklüyken aday seçmiyor, önce modele bağlı başka rapor olup olmadığını soruyor. Çünkü "bu dosyada kullanılmıyor" ile "hiç kullanılmıyor" aynı şey değil.
 
 **"Neden sütunları da gösteriyor?"** Measure'lar kafa karıştırır, kullanılmayan sütunlar ise modeli büyütür (her sütun bellekte yer kaplar). İkisi birlikte temizlenince fayda büyür.
 
@@ -228,7 +312,7 @@ Web ve MCP aynı modülleri kullanır; bu yüzden MCP'nin `devir_belgesi` aracı
 
 | Adım | Beklenen | Gözlenen | Durum |
 |---|---|---|---|
-| `npm test` | Tüm testler geçer | 35/35 | ✓ |
+| `npm test` (1.2.0'da) | Tüm testler geçer | 35/35 | ✓ |
 | Aynı rapor 5 biçimde M ve parametre karşılaştırması | Aynı özet | 5/5 aynı | ✓ |
 | 25 gerçek PBIX'te tablo sorgusu kaynağı | Çoğu bulunur, kalan açıklanır | 258 sorgunun 253'ü; kalan 5 başka sorgu/fonksiyondan üretiliyor | ✓ |
 | Açıklama kapsaması ve doğruluğu (gerçek 733 measure) | Yanlış açıklama yok | %77 açıklamalı; 46 örneklemde yanlış yok | ✓ |
@@ -286,6 +370,8 @@ Web ve MCP aynı modülleri kullanır; bu yüzden MCP'nin `devir_belgesi` aracı
 
 <details><summary>4. PBIT'te parametre değeri neden "değer yok" görünüyor?</summary>Şablon dosyası parametre değerlerini bilerek boşaltır (`null meta [...]`); PBIX ve PBIP'te değer görünür.</details>
 
+<details><summary>5. Tek rapor yüklüyken "bozulan bir şey yok" cümlesi doğruydu. Neden kaldırıldı?</summary>Cümle yalnız yüklenen dosya için doğruydu; okuyan ise bütün kurum için doğru sanıyordu. Doğru ama yanlış anlaşılan bilgi silme kararında tehlikelidir.</details>
+
 ### Elle yapılacak alıştırma
 
 1. `web/js/explain.js` içinde `L.tr.agg` nesnesine `MEDIAN: c => \`${c} sütununun ortancası\`` ekle; İngilizce için `MEDIAN: c => \`the median of ${c}\``.
@@ -300,7 +386,22 @@ Web ve MCP aynı modülleri kullanır; bu yüzden MCP'nin `devir_belgesi` aracı
 5. Measure açıklamaları: biri modeldeki açıklama, biri formülden otomatik (1 dk).
 6. Devir belgesini indir, yazdırma önizlemesini aç (1 dk).
 
+### Kavram sözlüğü
+
+| Terim | Sade anlamı |
+|---|---|
+| Ölçü (measure) | Formülle hesaplanan değer; veri değil tarif saklar |
+| Bağımlılık grafiği | Kimin kimi kullandığını gösteren harita; ürün ağacı gibi |
+| Kök | Kesin kullanıldığı bilinen yer: görsel, filtre, güvenlik rolü |
+| Zincirleme | Yalnız kullanılmayan bir öğenin kullandığı öğe |
+| Topolojik sıra | Önce kullananı, sonra kullanılanı silme sırası; kolinin üstündekini önce almak gibi |
+| PBIP, TMDL, PBIR | Power BI dosyasının klasör ve metin hâli; değişiklik satır satır görülür |
+| Tabular Editor | Modeli betikle değiştiren ayrı bir program |
+| MCP | Claude'un bu aracı kullanmasını sağlayan bağlantı biçimi |
+
 ### Değişiklik günlüğü
+
+- **24 Aralık 2026 · 1.4.4:** Tek raporla silme sorusu; aynı formül gruplarının ilk 5'i. Belge `PROJE_REHBERI.md` adından `PROJE.md`'ye geçti; bakış tablosu, veri modeli, değişiklik haritası, sorun giderme ve sözlük eklendi.
 
 - **22 Aralık 2026 · ortak çatı:** Rapor tarihi cihazın gününe göre (ortak tarih parçası): gece 00.00–03.00 arası bir önceki gün yazılıyordu.
 

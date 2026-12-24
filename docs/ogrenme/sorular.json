@@ -56,13 +56,13 @@
         "Belgele|devir"
       ],
       "ipuclari": [
-        "docs/PROJE_REHBERI.md",
+        "docs/PROJE.md",
         "Bölüm 1: Problem ve çözüm",
         "Power BI modelleri zamanla…"
       ],
       "kaynak": [
         {
-          "dosya": "docs/PROJE_REHBERI.md",
+          "dosya": "docs/PROJE.md",
           "alinti": "her öğenin nerede kullanıldığını bir bağımlılık grafiğinde"
         }
       ]
@@ -81,13 +81,13 @@
         "MCP"
       ],
       "ipuclari": [
-        "docs/PROJE_REHBERI.md",
+        "docs/PROJE.md",
         "Bölüm 13: Sık sorulabilecek sorular",
         "Kurulum istemiyor…"
       ],
       "kaynak": [
         {
-          "dosya": "docs/PROJE_REHBERI.md",
+          "dosya": "docs/PROJE.md",
           "alinti": "Measure Killer varken neden bu?"
         }
       ]
@@ -104,13 +104,13 @@
         "sayfalandırılmış|dışarıdan"
       ],
       "ipuclari": [
-        "docs/PROJE_REHBERI.md",
+        "docs/PROJE.md",
         "Bölüm 12: Bilinen sınırlar",
         "Yüklenmeyen raporlar…"
       ],
       "kaynak": [
         {
-          "dosya": "docs/PROJE_REHBERI.md",
+          "dosya": "docs/PROJE.md",
           "alinti": "Bu yüzden \"kullanılmıyor\" değil \"kullanılmıyor gibi\" diyoruz."
         }
       ]
@@ -128,17 +128,17 @@
         "TMDL|PBIR"
       ],
       "ipuclari": [
-        "docs/PROJE_REHBERI.md",
+        "docs/PROJE.md",
         "Bölüm 2: Power BI dosyası içinde ne var?",
         "Tablonun üç satırı: PBIX, PBIT, PBIP"
       ],
       "kaynak": [
         {
-          "dosya": "docs/PROJE_REHBERI.md",
+          "dosya": "docs/PROJE.md",
           "alinti": "| PBIT | ZIP. Veri yok; model `DataModelSchema` adlı JSON (TMSL biçimi) | Model + rapor |"
         },
         {
-          "dosya": "docs/PROJE_REHBERI.md",
+          "dosya": "docs/PROJE.md",
           "alinti": "Model + rapor. Model ikili ve Xpress9 ile sıkıştırılmış"
         }
       ]
@@ -162,7 +162,7 @@
       ],
       "kaynak": [
         {
-          "dosya": "docs/PROJE_REHBERI.md",
+          "dosya": "docs/PROJE.md",
           "alinti": "**Xpress9 açma.**"
         },
         {
@@ -187,13 +187,13 @@
         "pbixray"
       ],
       "ipuclari": [
-        "docs/PROJE_REHBERI.md",
+        "docs/PROJE.md",
         "Bölüm 2, PBIX okuma adımlarının hemen altı",
         "Python'da PBIX okuyan açık kaynak araç"
       ],
       "kaynak": [
         {
-          "dosya": "docs/PROJE_REHBERI.md",
+          "dosya": "docs/PROJE.md",
           "alinti": "17 gerçek PBIX'te sonuç, Python'daki pbixray aracıyla birebir aynı çıktı."
         }
       ]
@@ -211,13 +211,13 @@
         "PBIP|Tabular Editor"
       ],
       "ipuclari": [
-        "docs/PROJE_REHBERI.md",
+        "docs/PROJE.md",
         "Bölüm 2: \"PBIX'e neden yazmıyorsun?\"",
         "Okumak güvenli, …"
       ],
       "kaynak": [
         {
-          "dosya": "docs/PROJE_REHBERI.md",
+          "dosya": "docs/PROJE.md",
           "alinti": "Okumak güvenli, yazmak değil"
         }
       ]
@@ -236,13 +236,13 @@
         "byPath|hangi modele"
       ],
       "ipuclari": [
-        "docs/PROJE_REHBERI.md",
+        "docs/PROJE.md",
         "Bölüm 2, tablonun altındaki madde işaretleri",
         "Biri tek dosya, biri çok dosya"
       ],
       "kaynak": [
         {
-          "dosya": "docs/PROJE_REHBERI.md",
+          "dosya": "docs/PROJE.md",
           "alinti": "**TMDL**: modeli girintili metin dosyalarına böler"
         }
       ]
@@ -295,7 +295,7 @@
       ],
       "kaynak": [
         {
-          "dosya": "docs/PROJE_REHBERI.md",
+          "dosya": "docs/PROJE.md",
           "alinti": "Buna **\"tek çekirdek, iki arayüz\"** diyoruz"
         }
       ]
@@ -317,13 +317,13 @@
         "read"
       ],
       "ipuclari": [
-        "docs/PROJE_REHBERI.md",
+        "docs/PROJE.md",
         "Bölüm 3",
         "Bir yol ve bir okuma fonksiyonu"
       ],
       "kaynak": [
         {
-          "dosya": "docs/PROJE_REHBERI.md",
+          "dosya": "docs/PROJE.md",
           "alinti": "sadece \"giriş\" listesi alır: `{ path, read() }`"
         }
       ]
@@ -343,13 +343,13 @@
         "hesaplama grubu|hesaplama grupları"
       ],
       "ipuclari": [
-        "docs/PROJE_REHBERI.md",
+        "docs/PROJE.md",
         "Bölüm 4: **Kök** noktalar",
         "İki liste var: rapor ve yapısal"
       ],
       "kaynak": [
         {
-          "dosya": "docs/PROJE_REHBERI.md",
+          "dosya": "docs/PROJE.md",
           "alinti": "**Kök** (kesin kullanılan) noktalar:"
         }
       ]
@@ -367,13 +367,13 @@
         "karar kullanıcı"
       ],
       "ipuclari": [
-        "docs/PROJE_REHBERI.md",
+        "docs/PROJE.md",
         "Bölüm 4, graf taramasının altı",
         "Eski Hedef örneği"
       ],
       "kaynak": [
         {
-          "dosya": "docs/PROJE_REHBERI.md",
+          "dosya": "docs/PROJE.md",
           "alinti": "Yalnızca kullanılmayanlar kullanıyorsa → **Zincirleme**"
         }
       ]
@@ -391,13 +391,13 @@
         "bozul"
       ],
       "ipuclari": [
-        "docs/PROJE_REHBERI.md",
+        "docs/PROJE.md",
         "Bölüm 4: \"Neden sadece görsellere bakmıyorsun?\"",
         "Üç gizli kullanım yeri"
       ],
       "kaynak": [
         {
-          "dosya": "docs/PROJE_REHBERI.md",
+          "dosya": "docs/PROJE.md",
           "alinti": "Görselde olmayan bir measure başka bir measure'ın içinde"
         }
       ]
@@ -424,7 +424,7 @@
           "alinti": "function tokenizeDax"
         },
         {
-          "dosya": "docs/PROJE_REHBERI.md",
+          "dosya": "docs/PROJE.md",
           "alinti": "başvuru **sayılmaz**"
         }
       ]
@@ -442,13 +442,13 @@
         "ihtiyatlı|yanlışlıkla"
       ],
       "ipuclari": [
-        "docs/PROJE_REHBERI.md",
+        "docs/PROJE.md",
         "Bölüm 4: DAX okuyucu, ikinci madde",
         "Yanlış hangi yönde yapılmalı?"
       ],
       "kaynak": [
         {
-          "dosya": "docs/PROJE_REHBERI.md",
+          "dosya": "docs/PROJE.md",
           "alinti": "Belirsizse aynı adlı tüm sütunlar kullanılıyor sayılır"
         }
       ]
@@ -465,13 +465,13 @@
         "ulaş|kullanılıyor"
       ],
       "ipuclari": [
-        "docs/PROJE_REHBERI.md",
+        "docs/PROJE.md",
         "Bölüm 4: kenar türleri",
         "Ocak, Şubat… hangi sırayla dizilir?"
       ],
       "kaynak": [
         {
-          "dosya": "docs/PROJE_REHBERI.md",
+          "dosya": "docs/PROJE.md",
           "alinti": "**Sıralama sütunu**"
         }
       ]
@@ -489,13 +489,13 @@
         "LocalDateTable|otomatik tarih"
       ],
       "ipuclari": [
-        "docs/PROJE_REHBERI.md",
+        "docs/PROJE.md",
         "Bölüm 5: Tablolar",
         "İki tablonun arasında duran tablo"
       ],
       "kaynak": [
         {
-          "dosya": "docs/PROJE_REHBERI.md",
+          "dosya": "docs/PROJE.md",
           "alinti": "İstisna: iki kullanılan tabloyu birbirine bağlayan **köprü tablo** silinmez."
         }
       ]
@@ -522,7 +522,7 @@
           "alinti": "function removalPlan"
         },
         {
-          "dosya": "docs/PROJE_REHBERI.md",
+          "dosya": "docs/PROJE.md",
           "alinti": "seçilen öğeleri **topolojik sırayla** dizer"
         }
       ]
@@ -549,7 +549,7 @@
           "alinti": "Table.RemoveColumns"
         },
         {
-          "dosya": "docs/PROJE_REHBERI.md",
+          "dosya": "docs/PROJE.md",
           "alinti": "Veri sütununu sadece modelden silersen sorgu hâlâ onu getirir"
         }
       ]
@@ -567,13 +567,13 @@
         "asl|değiştirmez"
       ],
       "ipuclari": [
-        "docs/PROJE_REHBERI.md",
+        "docs/PROJE.md",
         "Bölüm 6'nın son paragrafı",
         "Bilinçli bir karar"
       ],
       "kaynak": [
         {
-          "dosya": "docs/PROJE_REHBERI.md",
+          "dosya": "docs/PROJE.md",
           "alinti": "Uygulama hiçbir zaman dosyayı kendisi değiştirmez."
         }
       ]
@@ -601,7 +601,7 @@
           "alinti": "function cleanupPlan"
         },
         {
-          "dosya": "docs/PROJE_REHBERI.md",
+          "dosya": "docs/PROJE.md",
           "alinti": "bu kontrol, sonuç değişmeyene kadar tekrarlanır"
         }
       ]
@@ -631,7 +631,7 @@
           "alinti": "function verifyCopy"
         },
         {
-          "dosya": "docs/PROJE_REHBERI.md",
+          "dosya": "docs/PROJE.md",
           "alinti": "Kopya baştan, aslıyla aynı okuyucuyla taranır"
         }
       ]
@@ -652,13 +652,13 @@
         "UTF-16"
       ],
       "ipuclari": [
-        "docs/PROJE_REHBERI.md",
+        "docs/PROJE.md",
         "Bölüm 8, TMSL maddesi",
         "UTF-8 değil"
       ],
       "kaynak": [
         {
-          "dosya": "docs/PROJE_REHBERI.md",
+          "dosya": "docs/PROJE.md",
           "alinti": "PBIT'teki dosya aynı karakter kodlamasıyla (UTF-16) geri yazılır."
         }
       ]
@@ -688,7 +688,7 @@
           "alinti": "Yalnızca EVALUATE sorguları gönderilir; model değişmez."
         },
         {
-          "dosya": "docs/PROJE_REHBERI.md",
+          "dosya": "docs/PROJE.md",
           "alinti": "`SUMMARIZECOLUMNS` ile sütunlar ve measure'lar, en fazla 500 satır"
         }
       ]
@@ -705,13 +705,13 @@
         "Windows|Desktop"
       ],
       "ipuclari": [
-        "docs/PROJE_REHBERI.md",
+        "docs/PROJE.md",
         "Bölüm 9'un son sorusu",
         "Beklenen ile kanıtlanan"
       ],
       "kaynak": [
         {
-          "dosya": "docs/PROJE_REHBERI.md",
+          "dosya": "docs/PROJE.md",
           "alinti": "Bu adım bunu varsaymak yerine kanıtlar."
         }
       ]
@@ -739,7 +739,7 @@
           "alinti": "Measure Sieve MCP sunucusu (stdio, salt okunur)"
         },
         {
-          "dosya": "docs/PROJE_REHBERI.md",
+          "dosya": "docs/PROJE.md",
           "alinti": "Sunucu kullanıcının bilgisayarında çalışır, ağa çıkmaz. VPS gerekmez."
         }
       ]
@@ -762,7 +762,7 @@
       ],
       "kaynak": [
         {
-          "dosya": "docs/PROJE_REHBERI.md",
+          "dosya": "docs/PROJE.md",
           "alinti": "Tek yazan araç yeni bir kopya oluşturur, var olan dosyanın üzerine yazmaz."
         }
       ]
@@ -790,7 +790,7 @@
           "alinti": "default-src 'none'"
         },
         {
-          "dosya": "docs/PROJE_REHBERI.md",
+          "dosya": "docs/PROJE.md",
           "alinti": "Adlarına `<script>` ve `onerror` konmuş bir dosyayla denedim"
         }
       ]
@@ -817,7 +817,7 @@
       ],
       "kaynak": [
         {
-          "dosya": "docs/PROJE_REHBERI.md",
+          "dosya": "docs/PROJE.md",
           "alinti": "aynı çekirdeği Claude'a dokuz araçla açar"
         }
       ]
@@ -835,13 +835,13 @@
         "derin"
       ],
       "ipuclari": [
-        "docs/PROJE_REHBERI.md",
+        "docs/PROJE.md",
         "Bölüm 14: Kararlar ve nedenleri",
         "Kodun ne kadarı ortak?"
       ],
       "kaynak": [
         {
-          "dosya": "docs/PROJE_REHBERI.md",
+          "dosya": "docs/PROJE.md",
           "alinti": "kodun yaklaşık %70'i"
         }
       ]
@@ -871,7 +871,7 @@
           "alinti": "function sourcesOfM"
         },
         {
-          "dosya": "docs/PROJE_REHBERI.md",
+          "dosya": "docs/PROJE.md",
           "alinti": "Hayır, çalıştırmıyorum; metin olarak okuyorum."
         }
       ]
@@ -894,7 +894,7 @@
       ],
       "kaynak": [
         {
-          "dosya": "docs/PROJE_REHBERI.md",
+          "dosya": "docs/PROJE.md",
           "alinti": "Önceki adımı okuyan bağlayıcı yeni kaynak sayılmaz."
         }
       ]
@@ -922,7 +922,7 @@
           "alinti": "NOPE"
         },
         {
-          "dosya": "docs/PROJE_REHBERI.md",
+          "dosya": "docs/PROJE.md",
           "alinti": "Herhangi bir düğüm tanınmazsa `NOPE` atılır ve **hiç açıklama üretilmez**."
         }
       ]
@@ -943,13 +943,13 @@
         "77"
       ],
       "ipuclari": [
-        "docs/PROJE_REHBERI.md",
+        "docs/PROJE.md",
         "Bölüm 14: Testler (örneklem)",
         "Dörtte üçten biraz fazla"
       ],
       "kaynak": [
         {
-          "dosya": "docs/PROJE_REHBERI.md",
+          "dosya": "docs/PROJE.md",
           "alinti": "%77 açıklamalı; 46 örneklemde yanlış yok"
         }
       ]
@@ -973,7 +973,7 @@
       ],
       "kaynak": [
         {
-          "dosya": "docs/PROJE_REHBERI.md",
+          "dosya": "docs/PROJE.md",
           "alinti": "Olgu tablosu = ilişkilerde \"çok\" tarafında olan."
         }
       ]
@@ -1001,7 +1001,7 @@
           "alinti": "export const visualKey"
         },
         {
-          "dosya": "docs/PROJE_REHBERI.md",
+          "dosya": "docs/PROJE.md",
           "alinti": "**Anahtar seçimi gizli bir hataydı.**"
         }
       ]
@@ -1019,13 +1019,13 @@
         "iki yönlü|karşılaştır"
       ],
       "ipuclari": [
-        "docs/PROJE_REHBERI.md",
+        "docs/PROJE.md",
         "Bölüm 15: Sorgu Haritası ile ortak yapı",
         "KAYNAK.json"
       ],
       "kaynak": [
         {
-          "dosya": "docs/PROJE_REHBERI.md",
+          "dosya": "docs/PROJE.md",
           "alinti": "Power BI okuyucu ve \"kullanılmıyor\" kararı ortak oldu ve **kaynağı burası**"
         }
       ]
