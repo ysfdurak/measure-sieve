@@ -26,6 +26,10 @@ import { redactedView, redactSecrets } from '../web/js/redact.js';
 import { handoverMarkdown } from '../web/js/docgen.js';
 import { yerelGun } from '../web/js/ortak-zaman.js';
 
+// Katı girdi: tanınmayan alan sessizce atılmaz, geçerli alanlarla birlikte söylenir. Yanlış yazılan ayar yok sayılınca
+// araç başka bir işi yapıp başarılı görünüyordu (MCP turu, 24 Aralık 2026; ilk kez Teşvik'te görüldü, TSV-01).
+const kati = (sekil) => z.strictObject(sekil, { error: (i) => (i.code === 'unrecognized_keys' ? `Tanınmayan alan / unknown field: ${i.keys.join(', ')}. Geçerli alanlar / valid fields: ${Object.keys(sekil).join(', ') || '-'}` : undefined) });
+
 const args = process.argv.slice(2).filter(a => !a.startsWith('--'));
 const ROOTS = args.map(r => path.resolve(r));
 const KLASORSUZ = 'Dosya erişimi kapalı: sunucu izinli klasör verilmeden başlatıldı. MCP ayarında komutun sonuna klasörü ekleyin (node mcp/server.mjs <klasör>). / File access is off: start the server with an allowed folder.';
@@ -85,7 +89,7 @@ const server = new McpServer({ name: 'measure-sieve', version: '1.4.3' }, {
 server.registerTool('modeli_tara', {
   title: 'Modeli tara',
   description: 'Scans a Power BI model and its reports and lists measures, columns and tables that look unused, with the reasons. Also reports measures with identical formulas and fields used in reports but missing from the model. Read only. Start here; then use oge_detayi or soyagaci for one item, silme_plani or temiz_kopya_olustur to remove candidates, and devir_belgesi for documentation.',
-  inputSchema: z.object({ yollar: PATHS, model: MODEL, dil: LANG, tumu: z.boolean().optional().describe('true: also list the items that are used') }),
+  inputSchema: kati({ yollar: PATHS, model: MODEL, dil: LANG, tumu: z.boolean().optional().describe('true: also list the items that are used') }),
   annotations: { readOnlyHint: true, openWorldHint: false }
 }, async ({ yollar, model, dil, tumu }) => {
   const t = makeT(dil || 'tr'), r = await load(yollar), out = errorNotes(t, r);
@@ -117,7 +121,7 @@ server.registerTool('modeli_tara', {
 server.registerTool('oge_detayi', {
   title: 'Item detail',
   description: 'Shows the formula of a single measure, column or table, where it is used in the reports, and the items that use it and that it uses. Read only. Use it to check one candidate from modeli_tara before removing it; for the full chain to sources and visuals use soyagaci.',
-  inputSchema: z.object({ yollar: PATHS, ad: z.string().describe('Item name: "Total Sales", "Sales[Amount]" or a table name'), model: MODEL, dil: LANG }),
+  inputSchema: kati({ yollar: PATHS, ad: z.string().describe('Item name: "Total Sales", "Sales[Amount]" or a table name'), model: MODEL, dil: LANG }),
   annotations: { readOnlyHint: true, openWorldHint: false }
 }, async ({ yollar, ad, model, dil }) => {
   const t = makeT(dil || 'tr'), r = await load(yollar), x = pickView(r, model);
@@ -171,7 +175,7 @@ function findStart(x, L, t, ad) {
 server.registerTool('soyagaci', {
   title: 'Data lineage',
   description: 'Shows the chain for a measure, column, table, data source or visual: source → Power Query query → table → measure/column → report visual. For visuals and measures it answers "where does this number come from?", for sources and tables "what is affected if this changes?". Sources are read from the M code; the code is not run. Read only.',
-  inputSchema: z.object({ yollar: PATHS, ad: z.string().describe('A measure ("Total Sales"), column ("Sales[Amount]"), table name, part of a source location ("sales.xlsx") or a visual ("Overview › Revenue")'), model: MODEL, dil: LANG }),
+  inputSchema: kati({ yollar: PATHS, ad: z.string().describe('A measure ("Total Sales"), column ("Sales[Amount]"), table name, part of a source location ("sales.xlsx") or a visual ("Overview › Revenue")'), model: MODEL, dil: LANG }),
   annotations: { readOnlyHint: true, openWorldHint: false }
 }, async ({ yollar, ad, model, dil }) => {
   const t = makeT(dil || 'tr'), r = await load(yollar), x = pickView(r, model);
@@ -201,7 +205,7 @@ server.registerTool('soyagaci', {
 server.registerTool('devir_belgesi', {
   title: 'Devir belgesi',
   description: 'Writes a Markdown handover document for the person taking over the model: data sources and parameters, tables and relationships, points of attention (risky relationships, unused items, duplicate formulas), measure descriptions (from the model or rule-based from the formula), visuals page by page and security roles. Same document as "Download Markdown" in the web version. Values that look like passwords or keys are masked with ***; this is a heuristic, so review the document before sharing it. Writes a file only when a path is given; otherwise returns the document.',
-  inputSchema: z.object({ yollar: PATHS, model: MODEL, dil: LANG,
+  inputSchema: kati({ yollar: PATHS, model: MODEL, dil: LANG,
     hazirlayan: z.string().max(80).optional().describe('The "Prepared by" line in the document'), devralan: z.string().max(80).optional().describe('The "Handed over to" line in the document'),
     kaydet: z.string().optional().describe('Optional: .md path for the document (inside the allowed folder; an existing file is never overwritten)') }),
   annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false }
@@ -222,7 +226,7 @@ server.registerTool('devir_belgesi', {
 server.registerTool('silme_plani', {
   title: 'Removal plan',
   description: 'For the selected items (all removal candidates when none are given) produces a safe removal order, its impact, a Tabular Editor C# script and a Power Query step. Deletes nothing. Use it when the user wants to remove items themselves (Tabular Editor or Power Query); to get a cleaned file directly use temiz_kopya_olustur.',
-  inputSchema: z.object({
+  inputSchema: kati({
     yollar: PATHS, model: MODEL, dil: LANG,
     ogeler: z.array(z.string()).optional().describe('Items to remove: "Measure name", "Table[Column]" or "\'Table\'". Candidates are used when empty.'),
     kapsam: z.array(z.enum(['measure', 'sutun', 'tablo'])).optional().describe('When ogeler is empty, which candidate types to take (default: measure)')
@@ -290,7 +294,7 @@ function selectionFrom(x, ogeler, kapsam, notFound) {
 server.registerTool('temiz_kopya_olustur', {
   title: 'Create a cleaned copy',
   description: 'Writes a NEW copy with the selected (or candidate) measures, calculated columns and calculated tables removed, then rescans the copy and compares it with the original (structural check). The original is not touched and no existing file is overwritten. Works for PBIT, a PBIP folder and model.bim; not for PBIX. For numeric verification run degerleri_olc on the original before, and degerleri_karsilastir on the copy after.',
-  inputSchema: z.object({
+  inputSchema: kati({
     yol: z.string().describe('PBIT file, PBIP folder or model.bim'), model: MODEL, dil: LANG,
     ogeler: z.array(z.string()).optional().describe('Items to remove; candidates when empty'),
     kapsam: z.array(z.enum(['measure', 'sutun', 'tablo'])).optional().describe('When ogeler is empty, which candidates (default: measure)'),
@@ -359,7 +363,7 @@ const winOnly = 'Bu araç yalnızca Windows\'ta, Power BI Desktop açıkken çal
 server.registerTool('desktop_listele', {
   title: 'Open Power BI Desktop windows',
   description: 'Lists the local engine ports of the Power BI Desktop windows open on this computer (for numeric verification). Read only. Call it before degerleri_olc when several Desktop windows are open.',
-  inputSchema: z.object({}), annotations: { readOnlyHint: true, openWorldHint: false }
+  inputSchema: kati({}), annotations: { readOnlyHint: true, openWorldHint: false }
 }, async () => {
   if (process.platform !== 'win32' && !process.env.MEASURE_SIEVE_MOCK) return text(winOnly);
   const ports = await findDesktopPorts();
@@ -370,7 +374,7 @@ server.registerTool('desktop_listele', {
 server.registerTool('degerleri_olc', {
   title: 'Measure values',
   description: 'Has the open Power BI Desktop calculate and records the values of the report visuals and the measures they use. Run BEFORE cleaning; after cleaning compare with degerleri_karsilastir. Read only. Needs Power BI Desktop open on this computer; see desktop_listele.',
-  inputSchema: z.object({ yollar: PATHS.describe('Report file to read the visuals from (the PBIX/PBIT/PBIP of the one open in Desktop)'), model: MODEL, port: z.number().int().optional().describe('When empty, chosen among the open Desktop windows by matching model tables'), dil: LANG }),
+  inputSchema: kati({ yollar: PATHS.describe('Report file to read the visuals from (the PBIX/PBIT/PBIP of the one open in Desktop)'), model: MODEL, port: z.number().int().optional().describe('When empty, chosen among the open Desktop windows by matching model tables'), dil: LANG }),
   annotations: { readOnlyHint: true, openWorldHint: false }
 }, async ({ yollar, model, port, dil }) => {
   if (process.platform !== 'win32' && !process.env.MEASURE_SIEVE_MOCK) return text(winOnly);
@@ -392,7 +396,7 @@ server.registerTool('degerleri_olc', {
 server.registerTool('degerleri_karsilastir', {
   title: 'Compare values',
   description: 'Reruns the queries of a degerleri_olc measurement in the open Power BI Desktop and compares the results row by row. Read only. Use it after temiz_kopya_olustur with the cleaned copy open in Desktop.',
-  inputSchema: z.object({ olcum: z.string().describe('Id returned by degerleri_olc (olcum-1) or a file path'), port: z.number().int().optional().describe('Desktop port where the cleaned file is open; the measurement port when empty') }),
+  inputSchema: kati({ olcum: z.string().describe('Id returned by degerleri_olc (olcum-1) or a file path'), port: z.number().int().optional().describe('Desktop port where the cleaned file is open; the measurement port when empty') }),
   annotations: { readOnlyHint: true, openWorldHint: false }
 }, async ({ olcum, port }) => {
   if (process.platform !== 'win32' && !process.env.MEASURE_SIEVE_MOCK) return text(winOnly);
