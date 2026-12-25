@@ -36,6 +36,7 @@ jobs:
           node tools/serve.mjs 8080 > sunucu.log 2>&1 &
           for i in $(seq 1 30); do curl -fs http://localhost:8080/ > /dev/null && break; sleep 1; done
           python3 tests/ekran/ekran_testleri.py --adres http://localhost:8080/ --ayar tests/ekran/ekran.json
+          python3 tests/ekran/zaman_matrisi.py --adres http://localhost:8080/ --ayar tests/ekran/ekran.json   # zaman matrisi: 38 an (ay/yıl sonu, gece yarısı, vardiya, boş dönem), aynı sunucu
       # Tek raporla silme sorusu ve büyük modelde grup listesi (24 Aralık 2026)
       - name: Temizlik listesi testi
         run: python3 tests/ekran/temizlik_testi.py --adres http://localhost:8080/
