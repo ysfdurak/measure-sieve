@@ -27,8 +27,12 @@ export function cleanupPlan(res, selection) {
   const skipped = new Map(); // unit index → {code, detail}
   const units = plan.units;
   const label = u => u.kind === 'table' ? `'${T[u.id].name}'` : nodeLabel(N[u.id]);
+  // Modelin tanınmayan bir parçası varsa (K5) ya da nesneler olağan dosyaların dışına dağılmışsa kopyadan hiçbir şey silinmez:
+  // ilkinde orada neyin kullanıldığı bilinmez, ikincisinde silinecek blok bu aracın düzenlediği dosyada değildir.
+  const stop = (res.modelUnread || []).length ? 'modelUnread' : res.splitLayout ? 'splitLayout' : null;
   // Önce türe göre ele
   units.forEach((u, i) => {
+    if (stop) return skipped.set(i, { code: stop });
     if (u.kind === 'table') {
       const t = T[u.id];
       if (!t.calculated || t.calcGroup) return skipped.set(i, { code: t.calcGroup ? 'calcGroup' : 'importTable' });

@@ -146,7 +146,8 @@ Uygulama hiçbir zaman dosyayı kendisi değiştirmez. Bu bilinçli: silme geri 
 - **Güvenlik rolü denetimi (1.3.0)**: `roleAudit(model)` dört durumu bildirir: boş rol (RLS ve OLS yok), her zaman doğru filtre, ilişkisiz tabloya filtre, Read dışı izin. Mantık: etkisiz bir rol, kullanılmayan bir measure gibi "temizlenecek" bir nesnedir ama tehlikesi daha büyüktür; rapor paylaşılırken sessiz veri sızıntısı demektir. Okuyucular rol tanımını ayrıca (`roleDefs`) toplar; kullanım analizindeki `roles` listesi değişmedi. PBIX'te OLS değeri kesin bilinmediğinde OLS var sayılır, böylece yanlış "boş rol" uyarısı çıkmaz.
   - **Şöyle daha iyi olur:** Rol üyeleri dosyada yok (Service'te atanır); "üyesi olmayan rol" denetimi ancak Service API ile yapılabilir.
   - **Burada bir test daha yapalım:** Gerçek bir PBIX'te RLS rolü olan bir rapor (Windows testi) ile `.pbix` okuyucusundaki `ModelPermission` eşlemesini doğrula.
-  - Tabular Editor 3 v28'in "nesne başına bir dosya" TMDL düzeni doğrulanamadı (resmî örnek yok); örnek klasör bulununca okuyucu testi eklenecek.
+  - Tabular Editor 3 v28'in "nesne başına bir dosya" TMDL düzeni okunuyor (27 Aralık 2026, `tests/okunmayan-model-parcasi.test.mjs`): okuyucu dosya adına değil içeriğe bakar, `ref table …` ile başlayan dosyadaki ölçü, sütun ve bölümü tablosuna ekler; ilişki ve işlev hangi dosyada olursa olsun okunur. Düzen Tabular Editor belgesine göre elle kuruldu; gerçek Tabular Editor çıktısıyla denenmedi. Bu düzende temizlenmiş kopya üretilmez (`splitLayout`).
+  - **Okunmayan parça "yok" sonucu doğurmaz (ortak kural K5):** okuyucunun tanımadığı nesne türü ya da ifade özelliği `model.unread` listesine yazılır; liste doluyken `analyze` hiçbir öğeyi aday yapmaz (`modelPartUnread`), not çıkar (`modelPartUnreadable`) ve `cleanupPlan` her seçimi `modelUnread` koduyla atlar. Yeni bir ifade özelliği eklerken: okuyucuya ekle, model.bim için `BIM_EXPR` listesine yolunu yaz.
 
 ## 8. Temizlenmiş kopya
 

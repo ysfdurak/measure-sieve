@@ -228,9 +228,10 @@ export function scanM(expr) {
 /* ---------------------------------------------------------------- Model okuyucular */
 
 const AUTO_DATE = /^(LocalDateTable|DateTableTemplate)_/i;
-function emptyModel() { return { tables: [], relationships: [], roles: [], roleDefs: [], functions: [], expressions: [], dataSources: [] }; }
+// unread: aracın tanımadığı nesne ya da ifade (K5: varken hiçbir öğe aday olmaz). split: nesneler olağan dosyaların dışına dağılmış (temiz kopya üretilmez).
+function emptyModel() { return { tables: [], relationships: [], roles: [], roleDefs: [], functions: [], expressions: [], dataSources: [], unread: [], split: false }; }
 function newTable(name) {
-  return { name, hidden: false, system: AUTO_DATE.test(name), dataCategory: '', calculated: false, expr: '', calcGroup: false, calcItems: [], columns: [], measures: [], hierarchies: [], queries: [], parts: [], calendars: [], selectionExprs: [], refresh: '', description: '' };
+  return { name, hidden: false, system: AUTO_DATE.test(name), dataCategory: '', calculated: false, expr: '', calcGroup: false, calcItems: [], columns: [], measures: [], hierarchies: [], queries: [], parts: [], calendars: [], selectionExprs: [], others: [], refresh: '', description: '' };
 }
 
 /** Toplama tablosu sütununun ayrıntı karşılığı: { table, column|null } */
@@ -249,15 +250,43 @@ export function dataSourceOf(d) {
 /** Ölçünün formülü dışındaki ifadeleri: { target, status, trend, format, detail }; yalnız dolu olanlar. */
 const measureMore = o => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, joinExpr(v).trim()]).filter(([, v]) => v));
 
+/* TMSL'de ifade taşıyan ve bu okuyucunun okuduğu yerler. Adı "expression" ya da "definition" ile biten başka bir alan
+   bulunursa (yeni bir model özelliği) içinde kullanılan öğe bilinmez: model.unread'e yazılır, hiçbir öğe aday olmaz. */
+const SEL = ['', '.expression', '.formatStringDefinition', '.formatStringDefinition.expression'];
+const BIM_EXPR = new Set(['tables.columns.expression', 'tables.measures.expression', 'tables.measures.formatStringDefinition', 'tables.measures.formatStringDefinition.expression',
+  'tables.measures.detailRowsDefinition', 'tables.measures.detailRowsDefinition.expression', 'tables.measures.kpi.targetExpression', 'tables.measures.kpi.statusExpression', 'tables.measures.kpi.trendExpression',
+  'tables.defaultDetailRowsDefinition', 'tables.defaultDetailRowsDefinition.expression', 'tables.partitions.source.expression', 'tables.partitions.dataCoverageDefinition', 'tables.partitions.dataCoverageDefinition.expression',
+  'tables.refreshPolicy.sourceExpression', 'tables.refreshPolicy.pollingExpression', ...SEL.slice(1).map(x => 'tables.calculationGroup.calculationItems' + x),
+  ...SEL.map(x => 'tables.calculationGroup.noSelectionExpression' + x), ...SEL.map(x => 'tables.calculationGroup.multipleOrEmptySelectionExpression' + x),
+  'expressions.expression', 'roles.tablePermissions.filterExpression', 'functions.expression']);
+const BIM_NO_DAX = new Set(['annotations', 'extendedProperties', 'changedProperties', 'cultures', 'perspectives', 'linguisticMetadata', 'queryGroups', 'dataSources']);
+function bimUnread(m) {
+  const out = new Set();
+  const walk = (v, path) => {
+    if (Array.isArray(v)) { v.forEach(x => walk(x, path)); return; }
+    if (!v || typeof v !== 'object') return;
+    Object.entries(v).forEach(([k, x]) => {
+      if (BIM_NO_DAX.has(k)) return;
+      const p = path ? path + '.' + k : k;
+      if (/(expression|definition)$/i.test(k) && x != null && x !== '' && !BIM_EXPR.has(p)) { out.add(p); return; }
+      walk(x, p);
+    });
+  };
+  walk(m, ''); return [...out];
+}
+
 /** TMSL biçimi: PBIT içindeki DataModelSchema ve PBIP içindeki model.bim. */
 export function modelFromBim(json) {
   const m = json.model || json, out = emptyModel();
+  out.unread.push(...bimUnread(m));
   (m.tables || []).forEach(t => {
     const tbl = newTable(t.name);
     tbl.hidden = !!t.isHidden;
     if (t.showAsVariationsOnly) tbl.system = true;
     tbl.dataCategory = t.dataCategory || '';
     tbl.description = joinExpr(t.description);
+    // Tablonun varsayılan ayrıntı satırları ifadesi: yalnız burada geçen sütun ve ölçü silinirse ifade bozulur
+    if (t.defaultDetailRowsDefinition && t.defaultDetailRowsDefinition.expression) tbl.others.push({ what: 'detailRows', label: t.name + ' › defaultDetailRowsDefinition', expr: joinExpr(t.defaultDetailRowsDefinition.expression) });
     (t.columns || []).forEach(c => {
       if (c.type === 'rowNumber' || /^RowNumber-/.test(c.name)) return;
       tbl.columns.push({
@@ -279,6 +308,9 @@ export function modelFromBim(json) {
     if (t.refreshPolicy) tbl.refresh = [t.refreshPolicy.sourceExpression, t.refreshPolicy.pollingExpression].filter(Boolean).map(joinExpr).join('\n');
     (t.hierarchies || []).forEach(h => tbl.hierarchies.push({ name: h.name, levels: (h.levels || []).map(l => ({ name: l.name, column: l.column })) }));
     (t.partitions || []).forEach(p => {
+      // Karma tabloda DirectQuery bölümünün kapsadığı veri (DAX)
+      if (p.dataCoverageDefinition && p.dataCoverageDefinition.expression) tbl.others.push({ what: 'coverage', label: `${t.name} › ${p.name || t.name} › dataCoverageDefinition`, expr: joinExpr(p.dataCoverageDefinition.expression) });
+      if (p.source && p.source.expression && p.source.type !== 'calculated' && p.source.type !== 'm') out.unread.push(`tables.partitions.source.expression (${t.name} › ${p.name || t.name}, ${p.source.type || '?'})`);
       if (p.source && p.source.type === 'calculated') { tbl.calculated = true; tbl.expr += joinExpr(p.source.expression) + '\n'; }
       else if (p.source && p.source.type === 'm') tbl.queries.push({ name: p.name || t.name, expr: joinExpr(p.source.expression), mode: p.mode || 'import' });
       else if (p.source && p.source.type === 'entity') tbl.parts.push({ name: p.name || t.name, kind: 'entity', source: p.source.expressionSource || p.source.dataSource || '', entity: p.source.entityName || '', mode: p.mode || 'import' });
@@ -293,6 +325,7 @@ export function modelFromBim(json) {
   });
   (m.relationships || []).forEach(r => out.relationships.push({ fromTable: r.fromTable, fromColumn: r.fromColumn, toTable: r.toTable, toColumn: r.toColumn, active: r.isActive !== false,
     crossFilter: r.crossFilteringBehavior === 'bothDirections' ? 'both' : 'single', fromCard: r.fromCardinality || 'many', toCard: r.toCardinality || 'one' }));
+  (m.expressions || []).forEach(e => { if (!(e.kind === undefined || e.kind === 'm') && e.expression) out.unread.push(`expressions (${e.name}, ${e.kind})`); });
   (m.expressions || []).forEach(e => { if (e.kind === undefined || e.kind === 'm') out.expressions.push({ name: e.name, expr: joinExpr(e.expression), description: joinExpr(e.description), valuesColumn: paramColumn(e.parameterValuesColumn) }); });
   (m.dataSources || []).forEach(d => out.dataSources.push(dataSourceOf(d)));
   (m.roles || []).forEach(r => (r.tablePermissions || []).forEach(tp => { if (tp.filterExpression) out.roles.push({ name: r.name + ' › ' + tp.name, table: tp.name, expr: joinExpr(tp.filterExpression) }); }));
@@ -411,10 +444,20 @@ function tmdlSource(rest) {
   return dedent(m[2].split('\n').filter(l => !TMDL_SKIP.test(l.trim()) && !/^[\t ]*[A-Za-z]\w*\s*:/.test(l)).join('\n'));
 }
 
+/** Özellik satırı: "ad: değer" ya da tek başına bayrak (isHidden). */
+const TMDL_PROP = /^[A-Za-z]\w*(\s*:.*)?$/;
+/** İfade taşıyan satır: "ad = …" ya da "tür Ad = …" */
+const TMDL_ASSIGN = /^[A-Za-z]\w*(\s+('(?:[^']|'')*'|[^\s=]+))?\s*=/;
+/** Üst düzeyde DAX taşımayan, bilerek okunmayan nesneler ("ref …" sıra satırları dahil) */
+const TMDL_TOP_KNOWN = /^(model|database|cultureInfo|perspective|queryGroup|ref|annotation|extendedProperty|changedProperty)\b/;
+/** "ad = ifade" bloğunun metni, girinti düzeyine bakmadan (yalnız başvuru taraması için) */
+const tmdlLoose = block => { const m = /^\w+\s*=([\s\S]*)$/.exec(block[0].trim()); return stripFence((m ? m[1] : '') + '\n' + tmdlDaxLines(block.slice(1))).trim(); };
+
 export function modelFromTmdl(files) {
-  const out = emptyModel();
+  const out = emptyModel(), byName = new Map();
   files.forEach(f => {
     const lines = f.text.replace(/\r/g, '').split('\n'), lp = f.path.toLowerCase(), base = f.path.split('/').pop();
+    const miss = what => out.unread.push(`${base}: ${what}`);
     // Klasörsüz seçilen rol dosyası da içeriğinden tanınır; yoksa yalnız güvenlik kuralında geçen öğe "kullanılmıyor" görünürdü
     if (/(^|\/)roles\//.test(lp) || lines.some(l => /^role\s/.test(l))) {
       const def = { name: base.replace(/\.tmdl$/i, ''), permission: 'read', tables: [] };
@@ -435,46 +478,52 @@ export function modelFromTmdl(files) {
       out.roleDefs.push(def);
       return;
     }
-    if (/(^|\/)functions\.tmdl$/.test(lp)) { out.functions.push({ name: base, expr: tmdlDaxLines(lines) }); return; }
-    if (/(^|\/)expressions\.tmdl$/.test(lp)) {
-      tmdlBlocks(lines, 0).forEach(b => {
-        if (!/^expression\b/.test(b[0].trim())) return;
+    // Dosya adına değil içeriğe bakılır: nesne hangi dosyada olursa olsun okunur (Tabular Editor'ın "nesne başına dosya" düzeni,
+    // model.tmdl içindeki ilişki, tek dosyada iki tablo). Tanınmayan nesne türü sessizce atlanmaz, model.unread'e yazılır.
+    const top = tmdlBlocks(lines, 0), tableBlocks = top.filter(b => /^(createOrReplace\s+)?table\s/.test(b[0].trim())).length;
+    top.forEach(b => {
+      const h = b[0].trim(), kw = h.split(/\s/)[0];
+      if (kw === 'function') { const o = tmdlObject(b, 0); out.functions.push({ name: o.name, expr: tmdlDaxLines(b) }); return; }
+      if (kw === 'expression') {
         const o = tmdlObject(b, 0);
         const vc = tmdlProps(o.rest, 1).parameterValuesColumn, pc = typeof vc === 'string' ? tmdlDotted(vc) : null;
         out.expressions.push({ name: o.name, expr: dedent(o.expr), description: tmdlDesc(lines, b[0]), valuesColumn: pc ? { table: pc[0], column: pc[1] } : null });
-      });
-      return;
-    }
-    if (/(^|\/)datasources\.tmdl$/.test(lp) || /(^|\/)datasources\//.test(lp)) {
-      tmdlBlocks(lines, 0).forEach(b => {
-        if (!/^dataSource\b/.test(b[0].trim())) return;
+        return;
+      }
+      if (kw === 'dataSource') {
         const o = tmdlObject(b, 0), dp = tmdlProps(o.rest, 1), str = v => (typeof v === 'string' ? v.replace(/^"(.*)"$/, '$1') : null);
         out.dataSources.push(dataSourceOf({ name: o.name, provider: str(dp.provider), connectionString: str(dp.connectionString) || o.rest.map(l => l.trim()).filter(l => /^(server|database)\s*[:=]/.test(l)).map(l => l.replace(/\s*[:=]\s*/, '=')).join(';') }));
-      });
-      return;
-    }
-    if (/(^|\/)relationships\.tmdl$/.test(lp)) {
-      tmdlBlocks(lines, 0).forEach(b => {
-        if (!/^relationship\b/.test(b[0].trim())) return;
-        const p = tmdlProps(b.slice(1), 1); if (!p.fromColumn || !p.toColumn) return;
+        return;
+      }
+      if (kw === 'relationship') {
+        if (!/(^|\/)relationships\.tmdl$/.test(lp)) out.split = true;
+        const p = tmdlProps(b.slice(1), 1); if (typeof p.fromColumn !== 'string' || typeof p.toColumn !== 'string') { miss('relationship'); return; }
         const [ft, fc] = tmdlDotted(p.fromColumn), [tt, tc] = tmdlDotted(p.toColumn);
         out.relationships.push({ fromTable: ft, fromColumn: fc, toTable: tt, toColumn: tc, active: p.isActive !== 'false',
           crossFilter: p.crossFilteringBehavior === 'bothDirections' ? 'both' : 'single', fromCard: typeof p.fromCardinality === 'string' ? p.fromCardinality : 'many', toCard: typeof p.toCardinality === 'string' ? p.toCardinality : 'one' });
-      });
-      return;
+        return;
+      }
+      const tm = /^(?:createOrReplace\s+)?(ref\s+)?table\s+(.*)$/.exec(h);
+      // Harfle başlamayan satır nesne başlığı olamaz (şablon dosyasında girintisiz kalmış {{YER_TUTUCU}} gibi): nesne sayılmaz
+      if (!tm) { if (/^[A-Za-z]/.test(h) && !TMDL_TOP_KNOWN.test(h)) miss(kw); return; }
+      const tname = tmdlName(tm[2]).name, body = b.slice(1), isRef = !!tm[1];
+      if (isRef && !body.some(l => l.trim())) return;                    // model.tmdl içindeki "ref table X" sıra satırı
+      if (isRef || tableBlocks > 1 || /(^|\/)(model|relationships|expressions|functions|datasources)\.tmdl$/.test(lp)) out.split = true;
+      let tbl = byName.get(norm(tname));
+      if (!tbl) { tbl = newTable(tname); byName.set(norm(tname), tbl); out.tables.push(tbl); }
+    if (!isRef) {
+      const tp = tmdlProps(body, 1);
+      tbl.hidden = !!tp.isHidden && tp.isHidden !== 'false';
+      if (tp.showAsVariationsOnly) tbl.system = true;
+      tbl.dataCategory = typeof tp.dataCategory === 'string' ? tp.dataCategory : '';
+      tbl.description = tmdlDesc(lines, b[0]);
     }
-    const hdrIdx = lines.findIndex(l => /^(createOrReplace\s+)?table\s/.test(l.trim()) && indentOf(l) === 0);
-    if (hdrIdx < 0) return;
-    const tname = tmdlName(lines[hdrIdx].trim().replace(/^(createOrReplace\s+)?table\s+/, '')).name;
-    const tbl = newTable(tname), body = lines.slice(hdrIdx + 1);
-    const tp = tmdlProps(body, 1);
-    tbl.hidden = !!tp.isHidden && tp.isHidden !== 'false';
-    if (tp.showAsVariationsOnly) tbl.system = true;
-    tbl.dataCategory = typeof tp.dataCategory === 'string' ? tp.dataCategory : '';
-    tbl.description = tmdlDesc(lines, lines[hdrIdx]);
     tmdlBlocks(body, 1).forEach(block => {
-      const kw = block[0].trim().split(/\s/)[0];
-      if (kw === 'measure') {
+      const kw = block[0].trim().split(/\s/)[0], bh = block[0].trim();
+      if (kw === 'defaultDetailRowsDefinition') {
+        // Tablonun varsayılan ayrıntı satırları ifadesi: yalnız burada geçen sütun ve ölçü silinirse ifade bozulur
+        tbl.others.push({ what: 'detailRows', label: tname + ' › defaultDetailRowsDefinition', expr: tmdlLoose(block) });
+      } else if (kw === 'measure') {
         const o = tmdlObject(block, 1), p = tmdlProps(o.rest, 2);
         tbl.measures.push({ name: o.name, expr: o.expr, extras: tmdlDaxLines(o.rest), format: typeof p.formatString === 'string' ? p.formatString : '', hidden: !!p.isHidden && p.isHidden !== 'false', folder: typeof p.displayFolder === 'string' ? p.displayFolder : '', description: tmdlDesc(lines, block[0]), more: tmdlMeasureMore(o.rest) });
       } else if (kw === 'column') {
@@ -482,6 +531,7 @@ export function modelFromTmdl(files) {
         const vt = [], groupBy = []; let paramMeta = false, alternateOf = null;
         tmdlBlocks(o.rest, 2).forEach(sb => {
           const h = sb[0].trim();
+          if (TMDL_ASSIGN.test(h) && !TMDL_SKIP.test(h)) miss(`${tname}[${o.name}] › ${/^\w*/.exec(h)[0]}`);
           if (/^relatedColumnDetails\b/.test(h)) sb.slice(1).forEach(l => { const g = /^\s*groupByColumn\s*:\s*(.+)$/.exec(l); if (g) groupBy.push(tmdlName(g[1]).name); });
           if (/^extendedProperty\s+'?ParameterMetadata\b/.test(h)) paramMeta = true;
           if (/^alternateOf\b/.test(h)) {
@@ -500,6 +550,12 @@ export function modelFromTmdl(files) {
         });
       } else if (kw === 'partition') {
         const o = tmdlObject(block, 1);
+        tmdlBlocks(o.rest, 2).forEach(pb => {
+          const ph = pb[0].trim(), pk = /^\w*/.exec(ph)[0];
+          // Karma tabloda DirectQuery bölümünün kapsadığı veri (DAX)
+          if (pk === 'dataCoverageDefinition') tbl.others.push({ what: 'coverage', label: `${tname} › ${o.name} › dataCoverageDefinition`, expr: tmdlLoose(pb) });
+          else if (pk !== 'source' && TMDL_ASSIGN.test(ph) && !TMDL_SKIP.test(ph)) miss(`${tname} › ${o.name} › ${pk}`);
+        });
         if (/^calculated/i.test(o.expr)) {
           const txt = stripFence(o.rest.join('\n')), m = /source\s*=\s*([\s\S]*)$/.exec(txt);
           if (m) { tbl.calculated = true; tbl.expr += m[1].split('\n').filter(l => !TMDL_SKIP.test(l.trim())).join('\n') + '\n'; }
@@ -521,15 +577,17 @@ export function modelFromTmdl(files) {
         tbl.refresh = stripFence(block.slice(1).map(l => l.replace(/^(\s*(?:pollingExpression|sourceExpression))\s*=/, '')).filter(l => !/^\s*[A-Za-z]\w*\s*:/.test(l)).join('\n'));
       } else if (kw === 'calculationGroup') {
         tbl.calcGroup = true;
+        tmdlBlocks(block.slice(1), 2).forEach(ib => { const ih = ib[0].trim(); if (TMDL_ASSIGN.test(ih) && !TMDL_SKIP.test(ih) && !/^(noSelectionExpression|multipleOrEmptySelectionExpression|calculationItem)\b/.test(ih)) miss(`${tname} › calculationGroup › ${/^\w*/.exec(ih)[0]}`); });
         tmdlBlocks(block.slice(1), 2).forEach(ib => {
           const sm = /^(noSelectionExpression|multipleOrEmptySelectionExpression)\b\s*(=.*)?$/.exec(ib[0].trim());
           if (sm) { const o = tmdlObject(["\t\tx " + sm[1] + ' ' + (sm[2] || '='), ...ib.slice(1)], 2); tbl.selectionExprs.push({ name: sm[1], expr: o.expr + '\n' + tmdlDaxLines(o.rest) }); }
         });
         tmdlBlocks(block.slice(1), 2).forEach(ib => { if (/^calculationItem\b/.test(ib[0].trim())) { const o = tmdlObject(ib, 2); const f = tmdlBlocks(o.rest, 3).find(b => /^formatStringDefinition\b/.test(b[0].trim())); tbl.calcItems.push({ name: o.name, expr: o.expr + '\n' + tmdlDaxLines(o.rest), dax: o.expr, formatExpr: f ? tmdlExpr(f, 3) : '' }); } });
-      }
+      } else if (!TMDL_SKIP.test(bh) && !TMDL_PROP.test(bh)) miss(`${tname} › ${kw}`);   // tablo altında tanınmayan nesne ya da ifade
     });
-    out.tables.push(tbl);
+    });
   });
+  out.unread = [...new Set(out.unread)];
   return out;
 }
 
@@ -941,7 +999,7 @@ export function analyze(project) {
         colsByName.add(c.name, n);
         (c.variationTables || []).forEach(vt => systemOwner.set(norm(vt), n));
       });
-      tbl.hierarchies = t.hierarchies; tbl.calcItems = t.calcItems; tbl.selectionExprs = t.selectionExprs || []; tbl.refresh = t.refresh || '';
+      tbl.hierarchies = t.hierarchies; tbl.others = t.others || []; tbl.calcItems = t.calcItems; tbl.selectionExprs = t.selectionExprs || []; tbl.refresh = t.refresh || '';
       t.measures.forEach(me => { measureIdx.add(me.name, mkNode('measure', me, tbl, 'model')); });
       (t.calendars || []).forEach(k => calendarIdx.add(k.name, { table: tbl, name: k.name, columns: k.columns || [] }));
       tbl.calendars = t.calendars || [];
@@ -1060,6 +1118,8 @@ export function analyze(project) {
       (x.olsColumns || []).forEach(c => { const n = colOf(x.table, c.column); if (n) mark(n, 'role', `${r.name} › ${x.table} (OLS)`); });
     }));
     model.functions.forEach(f => markDax(f.expr, null, 'function', f.name));
+    // Tablonun varsayılan ayrıntı satırları ve bölümün veri kapsamı ifadeleri: içlerinde geçen öğe silinirse ifade bozulur
+    tables.forEach(t => (t.others || []).forEach(o => markDax(o.expr, t.name, o.what, o.label)));
     // Hesaplama grubunun kendi sütunları grubun parçasıdır, tek başına silinemez
     tables.filter(t => t.calcGroup).forEach(t => t.nodes.map(i => nodes[i]).filter(n => n.kind === 'column').forEach(n => mark(n, 'calcGroup', t.name)));
     tables.forEach(t => [...(t.calcItems || []), ...(t.selectionExprs || [])].forEach(ci => {
@@ -1214,6 +1274,9 @@ export function analyze(project) {
   // Raporun bir parçası okunamadıysa (bozuk JSON, çakışma işareti) orada kullanılan öğe bilinmez: hiçbir şey aday olmaz
   const unread = [...new Set(reports.flatMap(r => r.unread || []))];
   if (unread.length) [...items, ...tableItems].forEach(n => { if (CANDIDATE(n.status)) { n.status = 'review'; n.reason = { code: 'partUnread', names: unread }; } });
+  // Modelin tanınmayan bir parçası (yeni nesne türü, yeni ifade özelliği) için de aynı kural (K5): orada kullanılan öğe bilinmez
+  const modelUnread = model ? [...new Set(model.unread || [])] : [], splitLayout = !!(model && model.split && project.source && project.source.format === 'tmdl');
+  if (modelUnread.length) [...items, ...tableItems].forEach(n => { if (CANDIDATE(n.status)) { n.status = 'review'; n.reason = { code: 'modelPartUnread', names: modelUnread }; } });
 
   // Aynı formüle sahip measure'lar (kafa karışıklığının en sık kaynağı)
   const byFormula = new Map();
@@ -1236,9 +1299,9 @@ export function analyze(project) {
   const autoDate = tables.filter(t => t.system).length;
   const roleFindings = roleAudit(model);
   return {
-    label: project.label, source: project.source || null, hasModel, hasReport, nodes, items, tables, tableItems, duplicates, sameExpr, broken, autoDate,
+    label: project.label, source: project.source || null, hasModel, hasReport, modelUnread, splitLayout, nodes, items, tables, tableItems, duplicates, sameExpr, broken, autoDate,
     reports: reports.map(r => ({ name: r.name, pages: r.pages, visuals: r.visuals, pageOrder: r.pageOrder || [] })),
-    missing: [...missing.values()], notes: [...(project.notes || []), ...(unread.length ? [{ code: 'reportPartUnreadable', err: true, args: { name: unread.join(', ') } }] : []), ...roleFindings.map(roleNote)], binary: !!project.binary, live: !!project.live, roleFindings,
+    missing: [...missing.values()], notes: [...(project.notes || []), ...(unread.length ? [{ code: 'reportPartUnreadable', err: true, args: { name: unread.join(', ') } }] : []), ...(modelUnread.length ? [{ code: 'modelPartUnreadable', err: true, args: { name: modelUnread.join(', ') } }] : []), ...(splitLayout ? [{ code: 'splitLayout', args: { name: project.label } }] : []), ...roleFindings.map(roleNote)], binary: !!project.binary, live: !!project.live, roleFindings,
     relationships: model ? model.relationships : [], roles: model ? model.roles : [], roleDefs: model ? (model.roleDefs || []) : [], expressions: model ? (model.expressions || []) : [], dataSources: model ? (model.dataSources || []).map(d => (d.type ? d : dataSourceOf(d))) : []
   };
 }
