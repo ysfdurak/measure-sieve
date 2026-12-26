@@ -5,7 +5,7 @@ CVD-02  İnternetsizken İngilizce adres (?lang=en) de açılır.
 CVD-03  Uygulama bir alt klasöre kurulmuşken de (kurum kiti) aynı şekilde çalışır.
 CVD-04  İnternetsizken yüklenen dosya çözümlenir (dosya okuma ağ istemez).
 
-Kullanım: python3 tests/ekran/cevrimdisi_testi.py   (web/ klasörünü kendisi sunar; service worker yalnız localhost ve HTTPS'te açılır)
+Kullanım: python3 tests/ekran/cevrimdisi_testi.py   (web/ klasörünü kendisi sunar ve service worker'ı kendisi kaydeder; uygulama yalnız HTTPS'te kaydeder)
 """
 import functools
 import http.server
@@ -69,6 +69,8 @@ def dene(br, adres, ad):
     p.on('pageerror', lambda e: hatalar.append(str(e)))
     p.goto(adres)
     p.wait_for_function('() => window.__sieve && window.__sieve.state.res')
+    # Uygulama worker'ı yalnız HTTPS'te kaydeder; burada (localhost) test kendisi kaydeder. Sınanan sw.js ve önbellek listesidir.
+    p.evaluate("() => navigator.serviceWorker.register('sw.js')")
     # Service worker kurulup sayfayı devralana kadar bekle; önbellek listesinin tamamı inmiş olur.
     p.wait_for_function('() => navigator.serviceWorker && navigator.serviceWorker.controller', timeout=30000)
     p.evaluate('() => navigator.serviceWorker.ready')

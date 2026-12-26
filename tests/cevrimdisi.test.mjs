@@ -40,5 +40,8 @@ test('sayfa bildirimi bağlar, kayıt satır içi betikle yapılmaz (CSP script-
   assert.ok(h.includes('<link rel="manifest" href="manifest.webmanifest">'));
   assert.ok(!/<script>[^<]*serviceWorker/.test(h));
   assert.ok(oku('js/app.js').includes("navigator.serviceWorker.register('sw.js')"));
+  // Yalnız HTTPS: yerel http'de kaydedilirse route() kullanan ekran testlerinde istekler worker'dan kaçar.
+  assert.match(oku('js/app.js'), /location\.protocol === 'https:' && document\.querySelector\('link\[rel="manifest"\]'\)/);
+  assert.ok(!/localhost|127\.0\.0\.1/.test(oku('js/app.js').split('// Çevrimdışı çalışma')[1]));
   assert.match(oku('_headers'), /\/sw\.js\n\s+Cache-Control: no-cache/);
 });
