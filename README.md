@@ -2,6 +2,12 @@
 
 **Find and safely remove unused measures, columns and tables in Power BI, and document what the model does.** Reads PBIX, PBIT and PBIP in your browser. Your file never leaves your computer.
 
+| | Three ways to use it |
+|---|---|
+| **1. Try it** | Open [measure-sieve.ysfdurak.com](https://measure-sieve.ysfdurak.com/?lang=en). A sample model loads by itself: nothing to install, no account. |
+| **2. Run it on your own computer** | Open the same address in Chrome or Edge and choose **Install** (icon in the address bar, or menu → *Install Measure Sieve*). It gets its own window and keeps working without internet; no administrator rights needed. Your Power BI file is read inside the browser and is never uploaded. To check: load the page once, switch off the network, open your file. |
+| **3. Deploy it in your organisation** | A package for your own intranet web server, with checksums and an IT fact sheet: [KURULUM.md](KURULUM.md) (English summary at the end). |
+
 [![Live demo](https://img.shields.io/badge/live%20demo-try%20it-0f766e)](https://measure-sieve.ysfdurak.com/?lang=en)
 [![MCP server](https://img.shields.io/badge/MCP-server-6b46c1)](docs/MCP.md)
 [![Tests](https://github.com/ysfdurak/measure-sieve/actions/workflows/test.yml/badge.svg)](https://github.com/ysfdurak/measure-sieve/actions/workflows/test.yml)
@@ -27,6 +33,13 @@ Power BI modelini iki açıdan ele alır:
 - **Belgele:** Modelin ne yaptığını gösterir. Bir sayının hangi kaynaktan geldiğini (veri soyağacı), tabloların nasıl bağlandığını, measure'ların ne hesapladığını anlatır ve raporu devralacak kişi için tek dosyalık bir devir belgesi üretir.
 
 **Canlı:** https://measure-sieve.ysfdurak.com · [English](#english)
+
+| | Üç kullanım yolu |
+|---|---|
+| **1. Dene** | [measure-sieve.ysfdurak.com](https://measure-sieve.ysfdurak.com/) adresini aç. Örnek model kendiliğinden yüklenir: kurulum yok, hesap yok. |
+| **2. Kendi bilgisayarında çalıştır** | Aynı adresi Chrome ya da Edge'de aç, **Yükle**'yi seç (adres çubuğundaki simge ya da menü → *Measure Sieve'i yükle*). Kendi penceresinde açılır ve internetsiz de çalışır; yönetici izni istemez. Power BI dosyan tarayıcının içinde okunur, hiçbir yere yüklenmez. Sınamak için: sayfayı bir kez aç, interneti kapat, dosyanı aç. |
+| **3. Kurumda kur** | Kendi iç ağ sunucun için paket, özet değerleri ve BT bilgi tablosu: [KURULUM.md](KURULUM.md). |
+
 
 - **Dosyan bilgisayarından çıkmaz.** Analiz tarayıcıda yapılır, sunucu yoktur. Veri satırları hiç okunmaz; yalnızca model tanımı.
 - **PBIX, PBIT, PBIP** (TMSL ve TMDL; eski ve PBIR rapor biçimi) ve model.bim okur. PBIX'in sıkıştırılmış modeli tarayıcıda açılır.

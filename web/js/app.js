@@ -561,3 +561,9 @@ applyStatic();
 loadSample();
 // Testler ve hata ayıklama için
 window.__sieve = { state, ingest };
+
+// Çevrimdışı çalışma ve "uygulama olarak yükle": yalnız HTTPS'te ya da bu bilgisayarda (localhost) açılır.
+// Kayıt başarısız olursa uygulama aynen çalışır; yalnız internetsiz açılamaz. Tek dosyalık sürümde (bildirim bağı yok) denenmez.
+if ('serviceWorker' in navigator && document.querySelector('link[rel="manifest"]') && (location.protocol === 'https:' || ['localhost', '127.0.0.1'].includes(location.hostname))) {
+  addEventListener('load', () => { navigator.serviceWorker.register('sw.js').catch(() => {}); });
+}

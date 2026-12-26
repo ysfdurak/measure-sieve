@@ -14,6 +14,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with: { fetch-depth: 0 }   # önbellek adı denetimi taban commit'i okur
       - uses: actions/setup-node@v7
         with: { node-version: 26, cache: npm, cache-dependency-path: mcp/package-lock.json }
       - run: npm ci
@@ -22,6 +23,12 @@ jobs:
         run: npm test
         working-directory: mcp
         env: { MEASURE_SIEVE_PWSH: pwsh }
+      # Çevrimdışı çalışma (26 Aralık 2026): önbellek listesi web/ ile aynı, önbelleğe giren dosya değiştiyse ad da değişmiş
+      - name: Çevrimdışı önbellek listesi ve adı
+        run: |
+          node tools/sw-liste.mjs
+          node --test tools/sw-kontrol.test.mjs
+          node tools/sw-kontrol.mjs "${{ github.event.pull_request.base.sha || github.event.before }}"
       - name: Tek dosyalık sürüm derlenir
         run: node tools/build-artifact.mjs
       - name: Öğrenme soru bankası kaynakları yerinde
@@ -40,3 +47,6 @@ jobs:
       # Tek raporla silme sorusu ve büyük modelde grup listesi (24 Aralık 2026)
       - name: Temizlik listesi testi
         run: python3 tests/ekran/temizlik_testi.py --adres http://localhost:8080/
+      # İnternet kesilince yeniden açılır mı; kökte ve alt klasörde (kendi sunucusunu açar)
+      - name: Çevrimdışı testi
+        run: python3 tests/ekran/cevrimdisi_testi.py
