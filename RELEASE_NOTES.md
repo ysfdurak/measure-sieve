@@ -1,5 +1,12 @@
 # Sürüm notları
 
+## Sıradaki sürüm (yayımlanmadı)
+
+- **Uygulama olarak yüklenir, internetsiz çalışır.** Chrome ve Edge'de adres çubuğundaki "Yükle" ile kendi penceresinde açılır; ilk açılıştan sonra internet olmadan da çalışır. Yönetici izni istemez. Power BI dosyaları önbelleğe girmez. Kurum paketinde alt klasöre kurulduğunda da aynıdır.
+- **Açılış sayfası üç kullanım yoluyla başlıyor:** Dene, Kendi bilgisayarında çalıştır, Kurumda kur.
+- **Düzeltme (belge):** Kurulum belgesi "telefona kurulabilir ve çevrimdışı çalışır" diyordu, ama uygulamada bu yoktu. Artık var ve her değişiklikte sınanıyor.
+- **English.** Installable from the browser (Chrome, Edge) and works offline after the first visit; no administrator rights. The README now opens with three ways to use it: try it, run it on your own computer, deploy it in your organisation.
+
 ## 1.4.4 · 24 Aralık 2026
 
 - **Başka rapor var mı?** Modele bağlı tek rapor yüklüyken (ya da hiç rapor yokken) temizlik listesi bunu sorar. "Yok, bu kadar" deyince adaylar seçilir, "Rapor ekle" deyince öbür raporu da okur. Önceden adaylar baştan seçili gelir ve yeşil kutuda "bozulan bir şey yok" yazardı; başka bir raporun kullandığı ölçü bu yüzden silinebilirdi. MCP'nin silme planı da aynı uyarıyı yazar.

@@ -26,8 +26,9 @@ sha256sum -c SHA256SUMS.txt --ignore-missing
 | **Apache** | Klasörü `DocumentRoot` altına kopyalayın; güvenlik başlıklarını `nginx-ornek.conf`'taki `add_header` satırlarından `Header always set` biçimine çevirin. |
 | **Yalnız deneme** | Klasörde `python -m http.server 8000` → `http://localhost:8000` (kalıcı kullanım için değil). |
 
-**HTTPS gerekir:** uygulama telefona kurulabilir (PWA) ve çevrimdışı çalışır; tarayıcılar bunu yalnız HTTPS'te
-(ya da `localhost`'ta) açar. Kurumun iç sertifikası yeterlidir.
+**HTTPS gerekir:** uygulama tarayıcıdan "Yükle" ile kurulabilir (PWA) ve ilk açılıştan sonra çevrimdışı çalışır; bu yalnız
+HTTPS'te açılır. Kurumun iç sertifikası yeterlidir; alt klasöre kurulum da desteklenir. Düz http'de uygulama aynen çalışır,
+yalnız yükleme ve çevrimdışı açılış olmaz. IIS'te `.webmanifest` için MIME türü `application/manifest+json` ekleyin.
 
 ## 3. BT için: veri nerede, dışarıya ne gider?
 

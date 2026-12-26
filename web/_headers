@@ -9,3 +9,7 @@
 
 /js/*
   Cache-Control: no-cache
+
+# Service worker her açılışta yeniden sorulur; yoksa yeni sürüm kurulu kullanıcıya geç ulaşır.
+/sw.js
+  Cache-Control: no-cache

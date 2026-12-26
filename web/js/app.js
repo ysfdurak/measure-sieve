@@ -561,3 +561,11 @@ applyStatic();
 loadSample();
 // Testler ve hata ayıklama için
 window.__sieve = { state, ingest };
+
+// Çevrimdışı çalışma ve "uygulama olarak yükle": yalnız HTTPS'te kaydedilir (Sırdaş ve İngilizce Atölyesi'ndeki gibi).
+// Yerel http adresinde kaydedilmez: orada koşan tarayıcı testleri istekleri route() ile yönetir ve service worker'ın
+// kendi istekleri route()'a uğramaz (ysfdurak.com hata defteri, 24 Aralık 2026). Çevrimdışı testi worker'ı kendisi kaydeder.
+// Kayıt başarısız olursa uygulama aynen çalışır; yalnız internetsiz açılamaz. Tek dosyalık sürümde (bildirim bağı yok) denenmez.
+if ('serviceWorker' in navigator && location.protocol === 'https:' && document.querySelector('link[rel="manifest"]')) {
+  addEventListener('load', () => { navigator.serviceWorker.register('sw.js').catch(() => {}); });
+}
