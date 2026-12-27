@@ -89,8 +89,9 @@ def kostur(surum, soru):
         liste, aday = hesap.liste_yargi(durum, ogeler, dict(pr["tablolar"]))
         betik = hesap.betik_oku(pr["betik"]) + hesap.power_query_oku(pr["pq"]) + hesap.betik_oku(pr.get("elleBetik", ""))
         silme, silinen = hesap.silme_yargi(betik, durum, d["dep"])
-        yarim, _ = hesap.silme_yargi(hesap.betik_oku(pr.get("yarimBetik", "")) + hesap.power_query_oku(pr.get("yarimPq", "")), durum, d["dep"])
-        top["elleKirilan"] += [yarim["kirilan"]] if yarim["kirilan"] else []
+        for b, pq in pr.get("yarim", []):
+            yarim, _ = hesap.silme_yargi(hesap.betik_oku(b) + hesap.power_query_oku(pq), durum, d["dep"])
+            top["elleKirilan"] += [yarim["kirilan"]] if yarim["kirilan"] else []
         kopya, kaldirilan = hesap.silme_yargi(pr["kaldirilan"], durum, d["dep"])
         # Hesaplanmış tablonun sütunu betikle silinemez, betik bunu yorum satırında söyler
         soylenen = set(re.findall(r"^// .*?([^\s:']+(?: [^\[\n]*)?\[[^\n]*?\])", pr["betik"], re.M))

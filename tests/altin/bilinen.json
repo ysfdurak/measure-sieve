@@ -30,11 +30,11 @@
   },
   {
    "soru": "defterden-015",
-   "neden": "Uygulama hatası, düzeltilecek: elle hem bir ölçü ya da sütun hem de onu formülünde kullanan hesaplanmış tablonun sütunu seçilince betik ilkini siler, tabloyu silemez (yorum satırı yazar); tablonun formülü bozulur. Kendiliğinden seçilen adaylarda olmaz."
+   "neden": "Uygulama hatası, düzeltilecek: elle hem bir ölçü ya da sütun hem de onu formülünde kullanan hesaplanmış tablonun sütunu seçilince betik ilkini siler, tabloyu silemez (yorum satırı yazar); tablonun formülü bozulur. Kendiliğinden seçilen adaylarda olmaz. Düzeltme PR 63'te; birleşince iki satır silinir."
   },
   {
    "soru": "defterden-016",
-   "neden": "Uygulama hatası, düzeltilecek: elle hem bir ölçü ya da sütun hem de onu formülünde kullanan hesaplanmış tablonun sütunu seçilince betik ilkini siler, tabloyu silemez (yorum satırı yazar); tablonun formülü bozulur. Kendiliğinden seçilen adaylarda olmaz."
+   "neden": "Uygulama hatası, düzeltilecek: elle hem bir ölçü ya da sütun hem de onu formülünde kullanan hesaplanmış tablonun sütunu seçilince betik ilkini siler, tabloyu silemez (yorum satırı yazar); tablonun formülü bozulur. Kendiliğinden seçilen adaylarda olmaz. Düzeltme PR 63'te; birleşince iki satır silinir."
   }
  ],
  "kabul": [],

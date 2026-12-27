@@ -47,7 +47,7 @@ Her öğe üç durumdan birindedir: **kullanılıyor** (aday olursa yanlış), *
 ## Bilinen açıklar ve sorulmayanlar
 
 - **Tabular Editor JSON klasörü** okunmuyor, uygulama söylüyor. **Tek dosyasının sonunda satır sonu olmayan model** gereksiz yere kapalı kalıyor, nedeni yazıyor. İkisi de `bilinen.json`'da.
-- **Uygulama hatası (`defterden-015`, `-016`):** elle hem bir ölçü hem de onu formülünde kullanan hesaplanmış tablonun sütunu seçilince betik ölçüyü siler, tabloyu silemez; tablonun formülü bozulur. Kendiliğinden seçilen adaylarda olmaz.
+- **Uygulama hatası (`defterden-015`, `-016`):** elle hem bir ölçü hem de onu formülünde kullanan hesaplanmış tablonun sütunu seçilince betik ölçüyü siler, tabloyu silemez; tablonun formülü bozulur. Kendiliğinden seçilen adaylarda olmaz. Düzeltme PR 63'te; birleşince iki satır silinir.
 - **Tam satır sonunda kesilmiş TMDL dosyası** kesildiğini belli etmez; uygulama yanlış aday verebilir. Sorulmuyor, çünkü doğru cevabı dosyadan bulmanın yolu yok.
 - **Defterde olup burada sorulmayanlar:** ekrandaki sayı, düğme, metin ve düzen kayıtları (`tests/ekran`, `tests/ekran-ve-belge.test.mjs`); görsel sayımı ve başlıksız görseller (`tests/lineage.test.mjs`); PBIX okuma ve Desktop bağlantısı (`tests/pbix-clean.test.mjs`, `tests/desktop.test.mjs`); MCP'nin klasör sınırı (`tests/mcp.test.mjs`); yayın ve sürüm kayıtları.
 - Modeller üretilmiştir, gerçek kurum modeli yoktur. PBIX (ikili) sorulmaz.

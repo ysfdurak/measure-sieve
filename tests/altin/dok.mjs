@@ -30,8 +30,8 @@ async function cekirdek(files, boz) {
     if (x.kapali) x.elleBetik = c.teScript(r, c.removalPlan(r, r.items.filter(n => n.origin === 'model').map(n => ({ kind: 'node', id: n.id }))), t).script;
     const hepsi = r.items.filter(n => n.origin === 'model').map(n => ({ kind: 'node', id: n.id }));
     if (x.kapali) x.elleKopya = cl.cleanupPlan(r, hepsi).removedUnits.length;
-    // Elle seçimde yalnız her ikinci öğe: kalan bir formülün kullandığı öğe betiğe girmemeli
-    else { const e = c.teScript(r, c.removalPlan(r, hepsi.filter((_, i) => i % 2)), t); Object.assign(x, { yarimBetik: e.script, yarimPq: e.powerQuery }); }
+    // Elle seçimde öğelerin yarısı, sonra öteki yarısı: kalan bir formülün kullandığı öğe betiğe girmemeli
+    else x.yarim = [0, 1].map(k => { const e = c.teScript(r, c.removalPlan(r, hepsi.filter((_, i) => i % 2 === k)), t); return [e.script, e.powerQuery]; });
     const cp = cl.cleanupPlan(r, sec);
     x.kaldirilan = cp.removedUnits.map(u => (u.kind === 'table' ? 't|' + r.tables[u.id].name : key(r.nodes[u.id])));
     if (!cp.removedUnits.length) continue;
