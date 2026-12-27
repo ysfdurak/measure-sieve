@@ -37,6 +37,7 @@ async function cekirdek(files, boz) {
     if (!cp.removedUnits.length) continue;
     const b = await cl.buildCleanFiles(r, cp.rm);
     x.degisen = Object.fromEntries([...b.changed].map(([p_, v]) => [p_, v == null ? null : c.decode(v)]));
+    x.cikan = [...b.deleted];
     const v = await cl.verifyCopy(r, r.source.group, b, cp);
     x.dogrulama = v.ok ? 'tamam' : JSON.stringify(v.checks.filter(q => !q.ok)).slice(0, 300);
     if (!boz) continue;
@@ -63,7 +64,7 @@ async function mcpAc() {
   await istemci.connect(new StdioClientTransport({ command: process.execPath, args: [path.join(KOK, 'mcp/server.mjs'), tmp] }));
 }
 let sira = 0;
-async function mcp(files, modeller, ogeler) {
+async function mcp(files, modeller, ogeler, secilen) {
   if (!istemci) await mcpAc();
   const d = path.join(tmp, 's' + sira++), cagir = async (name, a) => (await istemci.callTool({ name, arguments: { yollar: [d], ...a } })).content[0].text;
   for (const [p, s] of Object.entries(files)) { const y = path.join(d, p); fs.mkdirSync(path.dirname(y), { recursive: true }); fs.writeFileSync(y, enc(s)); }
@@ -87,6 +88,10 @@ async function mcp(files, modeller, ogeler) {
       cikti.dar.push(dar);
     }
   }
+  if (secilen) {
+    const p = await cagir('silme_plani', { ogeler: secilen, dil: 'tr' }), al_ = d_ => (new RegExp('```' + d_ + '\\n([\\s\\S]*?)\\n```').exec(p) ?? [, ''])[1];
+    cikti.secilen = { metin: p, betik: al_('csharp'), pq: al_('powerquery') };
+  }
   if (modeller.length === 1 && !ogeler) {
     // Kopyayı sunucu diske yazar: değişen dosyalar geri okunur
     const hedef = path.join(tmp, 'k' + sira), y = await istemci.callTool({ name: 'temiz_kopya_olustur', arguments: { yol: d, hedef, kapsam: ['measure', 'sutun', 'tablo'], dil: 'tr' } });
@@ -108,7 +113,7 @@ for await (const l of readline.createInterface({ input: process.stdin })) {
     const k = JSON.parse(l);
     if (k.gizli !== undefined) { const { redactSecrets } = await al('web/js/redact.js'); o = { gizli: redactSecrets(k.gizli, k.tur ?? 'text') }; }
     else if (k.hucre !== undefined) o = { hucre: c.tsvCell(k.hucre) };
-    else { o = await cekirdek(k.files, k.boz); if (k.mcp) o.mcp = await mcp(k.files, k.mcp, k.ogeler); }
+    else { o = await cekirdek(k.files, k.boz); if (k.mcp) o.mcp = await mcp(k.files, k.mcp, k.ogeler, k.secilen); }
   } catch (e) { o = { cokme: String(e?.stack ?? e).split('\n').slice(0, 2).join(' ').slice(0, 300) }; }
   process.stdout.write(JSON.stringify(o) + '\n');
 }

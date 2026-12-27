@@ -29,6 +29,17 @@ def yukle(kok):
     return Surum(kok)
 
 
+def SECILEN(d):
+    """Adıyla istenecek öğeler: ilk iki boş ölçü ve ilk boş sütun."""
+    bos = [k for k, x in d["durum"].items() if x == "bos"]
+    return [k for k in bos if k[0] == "m"][:2] + [k for k in bos if k[0] == "c"][:1]
+
+
+def _yaz(k, i):
+    tur, t, ad = k.split("|", 2)
+    return ad if tur == "m" and i == 0 else f"{t}[{ad}]"
+
+
 HATA = lambda notlar: sorted({k for k, hata in notlar if hata})
 
 
@@ -69,6 +80,11 @@ def _mcp(cikti, dogrular, dosyalar, pr):
             sonuc["darKirilan"] += [f"{turler}: {y['kirilan']}"] if y["kirilan"] else []
             sonuc["darKapsam"] += [f"{turler}: {x}" for x in silinen if x[0] not in turler]
             sonuc["darEksik"] += [f"{turler}: {x}" for x in hesap.guvenli_kume(istenen, d["dep"], d["silinemez"]) - s if d["durum"][x] == "bos"]
+    if s := cikti.get("secilen"):
+        d = dogrular[0]
+        y = hesap.betik_oku(s["betik"]) + hesap.power_query_oku(s["pq"], d["kaynak"])
+        beklenen = hesap.guvenli_kume(SECILEN(d), d["dep"], d["silinemez"])
+        sonuc["secilen"] = [f"fazla {x}" for x in set(y) - beklenen] + [f"eksik {x}" for x in beklenen - set(y)] + ([] if "Olmayan Öğe" in s["metin"] else ["bulunamayan söylenmedi"])
     if k := cikti.get("kopya"):
         beklenen = bool(pr["kaldirilan"])
         sonuc["kopya"] = ["kopya yazılmadı"] if beklenen and not k["yazildi"] else ["değişmemiş kopya"] if beklenen and not k["degisen"] else [f"eksik dosya {x}" for x in k["eksik"] if "t|" + Path(x).stem not in pr["kaldirilan"]] + hesap.kopya_farki(dosyalar, k["degisen"], pr["kaldirilan"], dogrular[0]["durum"])
@@ -85,7 +101,7 @@ def kostur(surum, soru):
     if uret.iz(dosyalar) != g["iz"]:
         return dict(hata="model izi tutmuyor: python3 -B uret.py")
     dogrular = uret.dogrular(Ms)
-    o = surum.sor(dict(files=dosyalar, **({"mcp": [M.ad for M in Ms]} if g["mcp"] else {}), **({"ogeler": [f"{t['name']}[{m['name']}]" for t in Ms[0].tables for m in t["meas"]][:20]} if g["mcp"] and g["hasarli"] else {}), **({"boz": uret.BOZ} if g.get("boz") else {})))
+    o = surum.sor(dict(files=dosyalar, **({"mcp": [M.ad for M in Ms]} if g["mcp"] else {}), **({"ogeler": [f"{t['name']}[{m['name']}]" for t in Ms[0].tables for m in t["meas"]][:20]} if g["mcp"] and g["hasarli"] else {}), **({"secilen": [_yaz(k, i) for i, k in enumerate(SECILEN(dogrular[0]))] + ["Olmayan Öğe"]} if g["mcp"] and not g["hasarli"] and len(Ms) == 1 else {}), **({"boz": uret.BOZ} if g.get("boz") else {})))
     if "cokme" in o:
         return dict(hata="çöktü: " + o["cokme"])
 
@@ -119,6 +135,8 @@ def kostur(surum, soru):
         top["yanlisKaldirilan"] += [kopya["yanlisSilinen"]] if kopya["yanlisSilinen"] else []
         top["kaldirilan"] += sorted(kaldirilan) + ["elle seçilenler"] * bool(pr.get("elleKopya"))
         top["bozulan"] += [kopya["kirilan"]] * bool(kopya["kirilan"]) + hesap.kopya_farki(dosyalar, pr.get("degisen", {}), pr["kaldirilan"], durum)
+        if d["gitmeli"]:
+            top["bozulan"] += hesap.kopya_izi(dosyalar, pr.get("degisen", {}), pr.get("cikan", []), d["gitmeli"], d["kalmali"])
         top["dogrulama"] += [pr["dogrulama"]] if pr.get("dogrulama", "tamam") != "tamam" else []
     z = {k: hesap.ozet(v) for k, v in top.items()}
     al = lambda *adlar: {k: z[k] for k in adlar}

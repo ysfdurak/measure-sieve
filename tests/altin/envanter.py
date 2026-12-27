@@ -74,7 +74,7 @@ def sorgu(baslangic, ortak=None):
         Y["cols"], B["cols"] = [kol("Kur Kodu"), kol("Kur Değeri", "double"), kol("Kur Notu")], [kol("Kod")]
         M.tables += [Y, B]
         S = M.tables[0]
-        S["m"] = f'let\n    K = Sql.Database("s", "d"),\n    B = Table.NestedJoin(K, {{"Köşe"}}, {baslangic}, {{"Kur Kodu"}}, "Y"),\n    G = Table.ExpandTableColumn(B, "Y", {{"Kur Değeri"}})\n    // Bağımsız Liste yalnız yorumda\nin\n    G'
+        S["m"] = f'let\n    K = Sql.Database("s", "d"),\n    B = Table.NestedJoin(K, {{"Köşe"}}, {baslangic}, {{"Kur Kodu"}}, "Y"),\n    G = Table.ExpandTableColumn(B, "Y", {{"Kur Değeri"}})\n    // #"Bağımsız Liste" yalnız yorumda, "Kod"\n    /* #"Bağımsız Liste" */,\n    Son = Table.SelectColumns(G, {{"Kod", "Köşe"}}) meta [Belge = "Bağımsız Liste"]\nin\n    Son'
         if ortak:
             M.expressions.append(ortak)
         kullan(M, C("Kur Tablosu", "Kur Kodu"), C("Kur Tablosu", "Kur Değeri"))
@@ -194,6 +194,75 @@ def gizli(M):
     M.tables[0]["cols"][3]["hidden"] = True
 
 
+def islev_tablo_adi(M):
+    """Tablo adı bir DAX işlevinin ya da aralık sözcüğünün adıyla aynı: DATE(…) o tabloyu kullanmaz."""
+    t, a = tablo("Date"), tablo("Month")
+    t["cols"], a["cols"] = [kol("Boş Gün")], [kol("Boş Ay")]
+    M.tables += [t, a]
+    olcu_ekle(M, "Kullanan", "CALCULATE([Köşe Ölçüsü], 'Satış'[Köşe] > DATE(2024, 1, 1), DATEADD('Satış'[Köşe], -1, MONTH))", [KM, KS])
+
+
+def tarih_duzeyi(M):
+    """'Satış'[Köşe].[Yıl]: ikinci parça otomatik tarih düzeyidir; aynı adlı sütun kullanılmış olmaz."""
+    M.t("Ürün")["cols"].append(kol("Yıl"))
+    olcu_ekle(M, "Kullanan", "MAX('Satış'[Köşe].[Yıl])", [KS])
+
+
+def degisken_sutunu(M):
+    """ADDCOLUMNS ile üretilen [Ara] sütunu modeldeki bir öğe değildir."""
+    olcu_ekle(M, "Kullanan", "VAR t = ADDCOLUMNS(VALUES('Ürün'[Marka]), \"Ara\", [Köşe Ölçüsü]) RETURN SUMX(t, [Ara])", [C("Ürün", "Marka"), KM])
+
+
+def niteliksiz_sutun(M):
+    """SUMX('Satış', [Köşe]): niteliksiz ad, anılan tablonun sütunudur; aynı adlı ölçü olmadığında bulunur."""
+    M.tables.append({**tablo("Ölçüler"), "cols": [kol("Yer Tutucu")], "meas": [olc("Kullanan", "SUMX('Satış', [Köşe])", [KS])]})
+    goster(M, ("m", "Ölçüler", "Kullanan"))
+
+
+def iliskili_bos_tablo(M):
+    """Kullanılmayan hesaplanmış tablo bir ilişkinin ucunda: tablo da ilişki de kopyadan çıkar."""
+    H = tablo("Silinecek Tablo")
+    H.update(part="calculated", texpr="DISTINCT('Ürün'[Ürün No])", tdeps=[C("Ürün", "Ürün No")], cols=[dict(kol("Ürün No", "int64"), src="Ürün[Ürün No]")])
+    M.tables.append(H)
+    M.rels.append(dict(f=("Satış", "Köşe"), t=("Silinecek Tablo", "Ürün No"), active=True, both=False))
+    M.gri |= {KS}
+    M.gitmeli, M.kalmali = ["Silinecek Tablo"], ["Ürün No", "Toplam Tutar"]
+
+
+def ceviriler(M):
+    """Silinen ölçünün, sütunun ve hiyerarşinin çevirisi, eş anlamlısı ve perspektif kaydı da gider; kalanlarınki durur."""
+    M.tables[0]["meas"].append(olc("Silinecek Ölçü", "1", []))
+    c = kol("Silinecek Sütun")
+    c.update(expr="1")
+    M.tables[0]["cols"].append(c)
+    M.tables[0]["hier"].append(dict(name="Silinecek Hiyerarşi", levels=["Silinecek Sütun"]))
+    M.persp.append(dict(name="Dar", tables=[("Satış", ["Toplam Tutar", "Silinecek Ölçü"], ["Tutar", "Silinecek Sütun"])]))
+    M.gitmeli, M.kalmali = ["Silinecek Ölçü", "Silinecek Sütun", "Silinecek Hiyerarşi", "To be removed"], ["Total Amount", "Toplam Tutar", "tutar eşanlamı"]
+
+
+def _dil(ad, tr):
+    return {"Definition": {"Binding": {"ConceptualEntity": "Satış", "ConceptualProperty": ad}}, "Terms": [{tr: {"State": "Generated"}}]}
+
+
+def _ceviri_dosyasi(M, d):
+    ozellik = {"Version": "1.0.0", "Language": "en-US", "Entities": {"satış.tutar": _dil("Toplam Tutar", "tutar eşanlamı"), "satış.silinecek": _dil("Silinecek Ölçü", "To be removed too")}}
+    for p in list(d):
+        if p.endswith("model.tmdl"):
+            j = "\n".join("\t\t\t" + s for s in json.dumps(ozellik, ensure_ascii=False, indent=2).split("\n"))
+            d[p] = d[p].replace("ref cultureInfo tr-TR\n", "ref cultureInfo tr-TR\nref cultureInfo en-US\n")
+            d[p.replace("model.tmdl", "cultures/en-US.tmdl")] = (
+                "cultureInfo en-US\n\n\ttranslations\n\t\tmodel Model\n\n\t\t\ttable Satış\n\t\t\t\tcaption: Sales\n\n\t\t\t\tmeasure 'Toplam Tutar'\n\t\t\t\t\tcaption: Total Amount\n\n"
+                "\t\t\t\tmeasure 'Silinecek Ölçü'\n\t\t\t\t\tcaption: To be removed\n\n\t\t\t\tcolumn 'Silinecek Sütun'\n\t\t\t\t\tcaption: To be removed\n\n"
+                "\t\t\t\thierarchy 'Silinecek Hiyerarşi'\n\t\t\t\t\tcaption: To be removed\n\n\tlinguisticMetadata =\n" + j + "\n\t\tcontentType: json\n\n")
+        elif p.endswith("model.bim"):
+            j = json.loads(d[p])
+            j["model"]["cultures"].append({"name": "en-US", "translations": {"model": {"name": "Model", "tables": [{"name": "Satış", "translatedCaption": "Sales",
+                "measures": [{"name": "Toplam Tutar", "translatedCaption": "Total Amount"}, {"name": "Silinecek Ölçü", "translatedCaption": "To be removed"}],
+                "columns": [{"name": "Silinecek Sütun", "translatedCaption": "To be removed"}], "hierarchies": [{"name": "Silinecek Hiyerarşi", "translatedCaption": "To be removed"}]}]}},
+                "linguisticMetadata": {"content": ozellik, "contentType": "json"}})
+            d[p] = json.dumps(j, ensure_ascii=False, indent=2)
+
+
 # ---- dosyada yapılan ekler: üretecin yazmadığı seyrek nesneler
 def ekle(tablo_, tm, bm):
     """TMDL tablo dosyasına metin, BIM tablosuna alan ekler."""
@@ -301,6 +370,12 @@ MODEL = [
     ("çift yönlü köprü tablo", kopru_cift_yon, None),
     ("üç adımlık süzgeç yolu", uzun_yol, None),
     ("kullanılmayan boyut", cikmaz_dal, None),
+    ("tablo adı işlev adıyla aynı", islev_tablo_adi, None),
+    ("tarih düzeyi yazımı", tarih_duzeyi, None),
+    ("formülün ürettiği sütun", degisken_sutunu, None),
+    ("SUMX içinde niteliksiz sütun", niteliksiz_sutun, None),
+    ("ilişkideki kullanılmayan hesaplanmış tablo", iliskili_bos_tablo, None),
+    ("çeviri, eş anlamlı ve perspektif kaydı", ceviriler, _ceviri_dosyasi),
     ("anahtar işaretli sütun", tarih_anahtari, None),
     ("perspektifteki öğe kullanım sayılmaz", perspektif, None),
     ("birlikte giden sıralama sütunu", siralama_ile_giden, None),
@@ -445,16 +520,44 @@ def pods(M, d):
             d[p] = json.dumps(j, ensure_ascii=False)
 
 
+def ayni_adli_rapor_olcusu(M):
+    """Rapor, modeldeki ölçünün adıyla başka formül tanımlıyor: hangisinin geçerli olduğu bilinmez, ikisi de durmalı."""
+    R = M.reports[0]
+    R["ext"].append(dict(name="Köşe Ölçüsü", table="Satış", expr="[Toplam Tutar] * 2"))
+    R["pages"][0]["visuals"].append(gorsel(20, [KM]))
+    R["kok"].append((KM, "aynı adlı rapor ölçüsü"))
+
+
+def rapor_ayari(M, d):
+    for p in d:
+        if p.endswith("definition/report.json"):
+            j = json.loads(d[p])
+            j["objects"]["ek"] = renk(KM)
+            d[p] = json.dumps(j, ensure_ascii=False)
+        elif p.endswith("report.json"):
+            j = json.loads(d[p])
+            c = json.loads(j["config"])
+            c["objects"] = {"ek": renk(KM)}
+            j["config"] = json.dumps(c, ensure_ascii=False)
+            d[p] = json.dumps(j, ensure_ascii=False)
+
+
 def kok(*x):
     return lambda M: M.reports[0]["kok"].extend((y, "dosyada") for y in x)
 
 
 GRUP = {"GroupRef": {"Expression": {"SourceRef": {"Entity": "Satış"}}, "Property": "Köşe", "GroupedColumns": []}}
+YALIN_VARY = {"PropertyVariationSource": {"Expression": {"SourceRef": {"Entity": "Satış"}}, "Name": "Variation", "Property": "Köşe"}}
+YANLIS_TUR = {"Column": {"Expression": {"SourceRef": {"Entity": "Satış"}}, "Property": "Köşe Ölçüsü"}}
 VARY = {"HierarchyLevel": {"Expression": {"Hierarchy": {"Expression": {"PropertyVariationSource": {"Expression": {"SourceRef": {"Entity": "Satış"}}, "Name": "Variation", "Property": "Köşe"}}, "Hierarchy": "Date Hierarchy"}}, "Level": "Year"}}
 RAPOR = [
     ("toplanan sütun (Aggregation)", toplanan, None),
     ("gruplanmış alan (GroupRef)", ekte("data", [{"properties": {"x": {"expr": GRUP}}}], KS), None),
     ("otomatik tarih düzeyi (PropertyVariationSource)", ekte("data", [{"properties": {"x": {"expr": VARY}}}], KS), None),
+    ("otomatik tarih alanı, düzeysiz", ekte("data", [{"properties": {"x": {"expr": YALIN_VARY}}}], KS), None),
+    ("ölçü, sütun diye yazılmış", ekte("data", [{"properties": {"x": {"expr": YANLIS_TUR}}}], KM), None),
+    ("modeldeki ölçüyle aynı adlı rapor ölçüsü", ayni_adli_rapor_olcusu, None),
+    ("yalnız rapor ayarlarında geçen ölçü", kok(KM), rapor_ayari),
     ("hiyerarşinin kendisi", hiyerarsi_nesnesi, None),
     ("alt başlık", ekte("vc:subTitle", [{"properties": {"show": lit("true"), "text": {"expr": alan(KM)}}}], KM), None),
     ("arka plan rengi", ekte("vc:background", renk(KM), KM), None),

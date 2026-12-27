@@ -42,11 +42,11 @@ YALNIZ_AGIR = ("bag-bozuk", "sonsuz-kesik-rol", "sonsuz-kesik-ifade")
 GORULUR = dict(liste=dict(yanlisAday="", yanlisTablo=""), betik=dict(yanlisSilinen=""), kopya=dict(yanlisKaldirilan=""))
 BOZ = [["\tcolumn Tutar\n", "\tcolumn Tutarsız\n"], ['"name": "Tutar"', '"name": "Tutarsız"'], ['"name":"Tutar"', '"name":"Tutarsız"']]  # defterden örneklerinde kopya bilerek böyle bozulur
 MCP_HASARLI = dict(silinen="", aday="")
-MCP = dict(darKirilan="", darEksik="", darKapsam="", kopya="", yanlisAday="", kacanAday="", eksikOge="", yanlisSilinen="", kirilan="", dilFarki="")
+MCP = dict(darKirilan="", darEksik="", secilen="", darKapsam="", kopya="", yanlisAday="", kacanAday="", eksikOge="", yanlisSilinen="", kirilan="", dilFarki="")
 ADLAR = dict(liste="", betik="", kopya="", mcp="", yanlisAday="kullanılana 'kullanılmıyor' denen", yanlisTablo="kullanılan tabloya 'kullanılmıyor' denen", kacanAday="kullanılmadığı söylenmeyen", eksikOge="listede olmayan",
              gereksizUyari="gereksiz okunamadı uyarısı", aday="okunamayan modelde verilen aday", hasar="okunamayan yer", yanlisSilinen="betiğin sildiği kullanılan öğe", silinen="okunamayan modelde silinen", kirilan="silince bozulan formül",
              taninmayan="tanınmayan betik satırı", silinmeyen="betikte olmayan aday", sira="betikte silme sırası", elleKirilan="elle seçimde bozulan formül", yanlisKaldirilan="kopyadan çıkarılan kullanılan öğe", kaldirilan="okunamayan modelde kopyadan çıkarılan", bozulan="kopyada bozulan yer",
-             dogrulama="kopya doğrulaması", darKirilan="dar kapsamda bozulan formül", darEksik="dar kapsamda planda olmayan aday", darKapsam="kapsam dışı silinen", dilFarki="Türkçe ve İngilizce farkı", dogru="doğru listenin izi", bozukKopya="bilerek bozulan kopya", gizli="maskelenmiş metin", hucre="Excel hücresi")
+             dogrulama="kopya doğrulaması", secilen="adıyla istenen öğeler", darKirilan="dar kapsamda bozulan formül", darEksik="dar kapsamda planda olmayan aday", darKapsam="kapsam dışı silinen", dilFarki="Türkçe ve İngilizce farkı", dogru="doğru listenin izi", bozukKopya="bilerek bozulan kopya", gizli="maskelenmiş metin", hucre="Excel hücresi")
 # Bu alanlardan biri yanlışsa kırmızı: gerekçeyle geçilemez, iki sürümde de yanlış olması da yetmez (bilinen.json "acik"ta yazmıyorsa)
 AGIR = ["yanlisAday", "yanlisTablo", "yanlisSilinen", "yanlisKaldirilan"]
 METIN = [  # hata defterindeki çıktı hataları: gizli bilgi ve Excel'e yapıştırma
@@ -98,7 +98,7 @@ def iz(x):
 
 
 def dogrular(Ms):
-    return [dict(model=M.ad, durum=d, dep=dep, kaynak={t["name"]: {(c.get("src") or c["name"]): c["name"] for c in t["cols"]} for t in M.tables},
+    return [dict(model=M.ad, gitmeli=getattr(M, "gitmeli", []), kalmali=getattr(M, "kalmali", []), durum=d, dep=dep, kaynak={t["name"]: {(c.get("src") or c["name"]): c["name"] for c in t["cols"]} for t in M.tables},
                  # hesaplanmış tablonun sütunu tek başına silinemez
                  silinemez={f"c|{t['name']}|{c['name']}" for t in M.tables if t["part"] in ("calculated", "cg") for c in t["cols"] if not c["expr"]})
             for M in Ms for d, dep in [hesap.gercek(M)]]

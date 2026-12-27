@@ -258,6 +258,13 @@ def _gorunum_artigi(metin, s):
     return hata
 
 
+def kopya_izi(dosyalar, degisen, cikan, gitmeli, kalmali):
+    """Kopyanın bütün model dosyalarında silinenin adı kalmamalı, kalması gereken ad durmalı."""
+    sil = lambda s: re.sub(r".*PBI_QueryOrder.*", "", s)  # Power Query ekranındaki sıra: kullanım değil
+    kopya = {y: sil(degisen.get(y) or x) for y, x in dosyalar.items() if ".SemanticModel/" in y and y not in cikan}
+    return [f"{y.split('/')[-1]}: artık {g}" for y, x in kopya.items() for g in gitmeli if g in x] + [f"kayıp {k}" for k in kalmali if not any(k in x for x in kopya.values())]
+
+
 def kopya_farki(dosyalar, degisen, silinen, durum):
     """Temiz kopya = asıl eksi silinenler mi? Silinen dışında değişen her blok hatadır."""
     s, hata = genislet(silinen, durum), []
