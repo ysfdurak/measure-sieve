@@ -512,10 +512,39 @@ function tmdlWholeTail(lines, last, lowerPath, ctx) {
   if (top.length !== 1 || !TMDL_TABLE.test(top[0]) || indentOf(lines[last]) !== 1 || !/^annotation\s+\S/.test(t)) return false;
   return before(/^partition\s/);
 }
+/** Hiçbir dosyası satır sonuyla bitmeyen modelde (düzenleyici ya da biçimleyici sondaki boş satırı atmış) satır sonunun yokluğu kesik izi değildir:
+    kesik kopya tek bir dosyada olur. O modelde son satırın kendisine bakılır: yarım ad, açık ifade, bitmemiş bölüm, ucu eksik ilişki yine kesik sayılır.
+    Tam satır sonunda kesilen dosya burada da, satır sonuyla biten dosyadaki gibi, metinden anlaşılamaz. */
+function tmdlBareTail(lines, last, lowerPath, ctx) {
+  const blocks = tmdlTop(lines), top = blocks.map(b => b[0].trim()), t = lines[last].trim(), ind = indentOf(lines[last]), all = re => top.length > 0 && top.every(h => re.test(h));
+  const tag = /^lineageTag:\s*(\S+)$/.exec(t), closing = ind === 1 && (/^annotation\s+\S+\s*=\s*\S/.test(t) || (!!tag && (!ctx.guid || tag[1].length === 36)));
+  if (/(^|\/)model\.tmdl$/.test(lowerPath)) return all(TMDL_TOP_KNOWN);
+  if (all(/^relationship\s/)) {
+    const p = tmdlProps(blocks[blocks.length - 1].slice(1), 1), has = v => typeof v === 'string' && ctx.columns.has(tmdlDotted(v).map(norm).join('\u0001'));
+    return has(p.fromColumn) && has(p.toColumn);
+  }
+  if (all(/^expression\s/)) return closing && (!ctx.queryOrder || ctx.queryOrder.every(q => ctx.expressions.has(q) || ctx.tables.has(q)));
+  if (all(/^function\s/)) return closing;
+  if (top.length !== 1) return false;
+  if (/^role\s/.test(top[0])) return tmdlBlocks(blocks[0], 1).some(b => /^tablePermission\s[^=]*=\s*\S/.test(b[0].trim()) && b.includes(lines[last]) && !tmdlOpenText(tmdlObject(b, 1).expr));
+  if (!TMDL_TABLE.test(top[0])) return false;
+  const own = tmdlBlocks(blocks[0].slice(1), 1), end = own[own.length - 1];
+  if (!end || !/^partition\s/.test(end[0].trim())) return false;
+  const kind = tmdlObject(end, 1).expr, at = end.findIndex(l => /^\s*source\s*=/.test(l)), src = at < 0 ? '' : end.slice(at).join('\n').replace(/^\s*source\s*=/, '').trim();
+  if (!src || indentOf(lines[last]) < 2 || tmdlOpenText(src)) return false;
+  if (/^calculated$/i.test(kind)) return /[)}]$/.test(src) && (!/\bVAR\b/i.test(src) || /\bRETURN\b/i.test(src));
+  if (!/^m$/i.test(kind)) return false;
+  const m = stripM(src).replace(/"(?:[^"]|"")*"/g, x => (/^"[\p{L}_][^"]*"$/u.test(x) ? x.replace(/\s/g, '_') : '""')).trim(), n = re => (m.match(re) || []).length, step = /\bin\s+(#?"?)([^\s"]+)"?$/.exec(m);
+  return /^let\b/.test(m) && n(/\blet\b/g) === n(/\bin\b/g) && !!step && new RegExp('(^|[\\s,"])' + step[2].replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '"?\\s*=').test(m);
+}
+/** tmdlOpenExpr'e ek olarak süslü ve köşeli ayraçlar da kapanmış mı */
+const tmdlOpenText = s => { if (tmdlOpenExpr(s)) return true; const x = s.replace(/"(?:[^"]|"")*"|'(?:[^'\n]|'')*'/g, ''), n = ch => x.split(ch).length; return n('{') !== n('}') || n('[') !== n(']'); };
 /** Son satır kararı için modelin bütününden gerekenler: ifade ve tablo adları, Power Query'deki sorgu listesi (PBI_QueryOrder). */
 function tmdlContext(files) {
-  const ctx = { expressions: new Set(), tables: new Set(), queryOrder: null };
+  const full = files.filter(f => String(f.text).trim()), ctx = { expressions: new Set(), tables: new Set(), columns: new Set(), queryOrder: null, bare: full.length > 2 && full.every(f => !/[\r\n]$/.test(f.text)), guid: full.some(f => /lineageTag:\s*[0-9a-f]{8}-[0-9a-f-]{27}\s/i.test(f.text)) };
   files.forEach(f => tmdlTop(tmdlLines(String(f.text).replace(/^\uFEFF/, ''))).forEach(b => {
+    const tb = ctx.bare && /^(?:createOrReplace\s+)?(?:ref\s+)?table\s+(.*)$/.exec(b[0].trim());
+    if (tb) { const tn = tmdlName(tb[1]).name; b.forEach(l => { const c = indentOf(l) === 1 && /^column\s+(.*)$/.exec(l.trim()); if (c) ctx.columns.add([tn, tmdlName(c[1]).name].map(norm).join('\u0001')); }); }
     const m = /^(?:ref\s+)?(table|expression)\s+(.*)$/.exec(b[0].trim());
     if (m && !(/^ref\s/.test(b[0]) && !b.slice(1).some(l => l.trim()))) (m[1] === 'table' ? ctx.tables : ctx.expressions).add(tmdlName(m[2]).name);
     if (/^model\b/.test(b[0]) || /^annotation\s/.test(b[0])) b.forEach(l => { const q = /^\s*annotation\s+PBI_QueryOrder\s*=\s*(\[.*\])\s*$/.exec(l), a = q && tryParse(q[1]); if (Array.isArray(a)) ctx.queryOrder = a.map(String); });
@@ -562,7 +591,7 @@ export function tmdlOdd(lines, lowerPath = '', endsWithNewline = true, ctx = nul
   // Satır sonunda kesilen dosya metinden anlaşılamaz.
   // Son satırı satır sonuyla bitmeyen dosya da kesik sayılır: Power BI Desktop ve Tabular Editor her dosyayı satır sonuyla bitirir
   // (515 gerçek dosyanın 515'i), yarıda kalan kopyalama ise neredeyse hep satır ortasında biter. Tam olduğu kesin biçimler: tmdlWholeTail.
-  if (fence || (!endsWithNewline && !tmdlWholeTail(lines, last, lowerPath, ctx))) { odd.push({ line: last + 1, text: cut(lines[last]), why: endsWithNewline ? 'open' : 'cut' }); return odd; }
+  if (fence || (!endsWithNewline && !tmdlWholeTail(lines, last, lowerPath, ctx) && !(ctx && ctx.bare && tmdlBareTail(lines, last, lowerPath, ctx)))) { odd.push({ line: last + 1, text: cut(lines[last]), why: endsWithNewline ? 'open' : 'cut' }); return odd; }
   const ind = indentOf(lines[last]); let h = last;
   for (let j = last - 1; j >= 0; j--) { if (lines[j].trim() && indentOf(lines[j]) < ind) { h = j; break; } }
   const head = [h, last].find(j => TMDL_ASSIGN.test(lines[j].trim()) && !TMDL_SKIP.test(lines[j].trim()));
@@ -1182,10 +1211,16 @@ export function analyze(project) {
     });
   }
   const tableOf = name => tableIdx.get(name)[0] || null;
-  reports.forEach(r => r.ext.forEach(me => {
-    if (measureIdx.get(me.name).some(n => norm(n.name) === norm(me.name))) return;
-    const n = mkNode('measure', me, tableOf(me.table), 'report'); n.report = me.report; measureIdx.add(me.name, n);
+  // Aynı adlı rapor ölçüsü başka raporda başka formül taşıyabilir: formülü farklı olan her rapor için ayrı öğe tutulur (yarış, g144).
+  // Adı modeldeki ölçüyle aynıysa hangisinin geçerli olduğu dosyadan bilinmez: formülü farklıysa ikisi de kullanılmış sayılır.
+  const extOf = new Map(); // rapor ölçüsü düğümü → onu taşıyan raporların sırası
+  reports.forEach((r, ri) => r.ext.forEach(me => {
+    const twin = measureIdx.get(me.name).filter(n => norm(n.name) === norm(me.name)).find(n => normalizeDax(n.expr) === normalizeDax(me.expr) && normalizeDax(n.extras) === normalizeDax(me.extras));
+    if (twin) { if (extOf.has(twin)) extOf.get(twin).add(ri); return; }
+    const n = mkNode('measure', me, tableOf(me.table), 'report'); n.report = me.report; extOf.set(n, new Set([ri])); measureIdx.add(me.name, n);
   }));
+  /** Bulunan ölçülerden, aynı adlı kardeşi bu raporda (raporlarda) tanımlı olan başka raporun ölçüsünü çıkarır. */
+  const ownExt = (list, ris) => list.filter(n => !extOf.has(n) || ris.some(i => extOf.get(n).has(i)) || !list.some(o => o !== n && extOf.has(o) && norm(o.name) === norm(n.name) && ris.some(i => extOf.get(o).has(i))));
 
   const colsOf = (table, name) => colIdx.get(table.id).get(name);
   const colOf = (table, name) => tableIdx.get(table).flatMap(t => colsOf(t, name))[0] || null;
@@ -1249,7 +1284,7 @@ export function analyze(project) {
   // Formül bağımlılıkları
   nodes.forEach(n => {
     if (n.expr == null) return;
-    const text = n.expr + '\n' + n.extras, r = scanDax(text, n.table || null, n.kind === 'column');
+    const text = n.expr + '\n' + n.extras, r = scanDax(text, n.table || null, n.kind === 'column'); if (extOf.has(n)) r.nodes = new Set(ownExt([...r.nodes], [...extOf.get(n)]));
     r.nodes.forEach(d => link(n, d)); r.tables.forEach(i => { n.usesTables.add(i); tables[i].usedByNodes.add(n.id); });
     n.unresolved = r.broken;
     if (n.kind === 'measure') tokenizeDax(text).forEach(t => { if (t.t === 'string' && t.val.trim()) measureIdx.get(t.val).forEach(d => { if (d !== n) d.textRefs.push({ where: 'measure', name: n.name }); }); });
@@ -1319,7 +1354,8 @@ export function analyze(project) {
   const hierOf = (table, h) => tableIdx.get(table).flatMap(t => (t.hierarchies || []).filter(x => norm(x.name) === norm(h)).map(x => ({ t, h: x })));
   const hierLevelCol = (table, h, lvl) => { for (const x of hierOf(table, h)) { const l = x.h.levels.find(y => norm(y.name) === norm(lvl)); if (l) { const c = colsOf(x.t, l.column)[0]; if (c) return c; } } return null; };
   const measureOf = name => measureIdx.get(name)[0] || null;
-  reports.forEach(r => r.refs.forEach(ref => {
+  const twinsOf = (n, ri) => (n.kind === 'measure' && extOf.size ? ownExt(measureIdx.get(n.name).filter(x => x === n || extOf.has(x)), [ri]) : [n]);
+  reports.forEach((r, ri) => r.refs.forEach(ref => {
     let n = null;
     if (ref.type === 'hierarchy' || ref.type === 'level') hierOf(ref.table, ref.hierarchy).forEach(x => { x.h.used = true; });
     if (ref.type === 'hierarchy') return;
@@ -1344,9 +1380,11 @@ export function analyze(project) {
       missing.get(k).where.push(ref); return;
     }
     const k = [ref.report, ref.page, JSON.stringify(ref.visual), ref.kind].join('|');
+    twinsOf(n, ri).forEach(n => {
     const old = n.usages.find(u => u.key === k);
     if (!old) n.usages.push({ report: ref.report, page: ref.page, visual: ref.visual, kind: ref.kind, state: ref.state, key: k });
     else if (old.state === 'hidden' && ref.state !== 'hidden') old.state = ref.state; // aynı adlı iki sayfa: görünen sayfa geçerli
+    });
   }));
   // Görselde kullanılan bir hiyerarşinin öbür düzeyleri: okuyucu oraya inebilir
   tables.forEach(t => (t.hierarchies || []).forEach(h => h.levels.forEach(l => colsOf(t, l.column).forEach(n => n.hierarchies.push({ name: h.name, used: !!h.used })))));
