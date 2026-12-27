@@ -8,6 +8,7 @@ En ağır hata, kullanılan bir ölçü, sütun ya da tabloya "kullanılmıyor" 
 |---|---|
 | `model.py`, `model2.py` | Rastgele ama her seferinde aynı modeli kurar ve dosyaya yazar: TMDL, model.bim, PBIT; rapor PBIR ve eski biçim |
 | `defter.py` | Hata defterindeki kullanım hatalarının küçük örnekleri |
+| `envanter.py` | Kural envanteri: uygulamanın "kullanılıyor" saydığı her yer için tetikleyen ve komşu öğe taşıyan küçük model |
 | `hesap.py` | Doğru liste ve çıktının yargısı. Uygulama kodunu çalıştırmaz |
 | `uret.py` | `altin.json`'u yazar. `--tohum N --cikti dosya`: taze sorular. `--yaz zor-012 klasör`: bir modeli diske çıkarır |
 | `dok.mjs`, `uyarlayici.py` | Modeli uygulamaya verir, çıktısını toplar |
@@ -35,19 +36,41 @@ Her öğe üç durumdan birindedir: **kullanılıyor** (aday olursa yanlış), *
 
 | Görünüm | Soru |
 |---|---|
-| Liste | Yanlış aday, kaçan aday, listede olmayan öğe, gereksiz "okunamadı" uyarısı |
+| Liste | Yanlış aday, kaçan aday, listede olmayan öğe, gereksiz "okunamadı" uyarısı, kırık başvuru; envanterde durum adı (kullanılıyor, dolaylı, kontrol et) |
 | Silme betiği | Tabular Editor betiği ve Power Query adımı küçük bir okuyucuyla açılır: kullanılanı siliyor mu, silince formül bozuluyor mu, aday eksik mi, önce kullananı mı siliyor; elle yarım seçimde kalan formülü bozuyor mu |
 | Temiz kopya | Kopya, asıl dosya eksi silinenler mi; doğrulama geçiyor mu; bilerek bozulan kopyayı yakalıyor mu |
-| MCP | Gerçek sunucu süreci, Türkçe ve İngilizce: aynı liste, aynı betik; okunamayan modelde adıyla istenen öğe için de betik yok |
+| MCP | Gerçek sunucu süreci, Türkçe ve İngilizce: aynı liste, aynı betik; okunamayan modelde adıyla istenen öğe için de betik yok. Küçük modellerde ve büyüklerin üçte birinde: dar `kapsam`, `ogeler`, diske yazılan kopya |
 | Metin | Parola maskeleme, Excel'e yapıştırma |
 
-**Kümeler:** `gundelik` olağan modeller; `zor` seyrek ama geçerli yazımlar; `bozuk` okunamayan yeri olan modeller (hiç aday, betik ve temizlik olmamalı, hasar söylenmeli); `defterden` hata defteri örnekleri.
+**Kümeler:** `gundelik` olağan modeller; `zor` seyrek ama geçerli yazımlar; `bozuk` okunamayan yeri olan modeller (hiç aday, betik ve temizlik olmamalı, hasar söylenmeli); `defterden` hata defteri örnekleri; `envanter` her kullanım yeri için iki küçük model (TMDL + PBIR, BIM + eski rapor).
 `bozuk`ta iki istisna (`uret.py` → `YALNIZ_AGIR`): bağlantısı bozuk rapor yüklenen tek modele bağlanıyor; satır sonu hiç kullanmayan modelde tam sözcükte kesilmiş rol ya da ifade sağlamından ayırt edilemiyor. Bunlarda yalnız ağır yanlış aranır.
+
+## Envanter
+
+**Kullanım yerleri** (`envanter.py` → `MODEL`, `RAPOR`; `defter.py`). Her modelde "Boş Ölçü" ve "Not" da durur ve aday çıkmalıdır.
+
+| Yer | Tetikleyen | Komşu |
+|---|---|---|
+| Formül yazımı | nitelikli, niteliksiz, boşluklu, tırnaksız, `]]`, `''`, bitişik `RETURN`, `NAMEOF`, büyük/küçük harf, İ/ı | yorumdaki ve metindeki ad, aynı adlı öteki sütun, üretilen sütun, işlev adıyla aynı adlı tablo |
+| Bütün tablo | `COUNTROWS`, `DISTINCT`, `UNION` | yalnız sayılan tablonun sütunu "kontrol et" |
+| Ölçünün öteki ifadeleri | KPI hedef, durum, eğilim; dinamik biçim; ayrıntı satırları | - |
+| Tablonun öteki ifadeleri | ayrıntı satırları, veri kapsamı, artımlı yenileme (kaynak, değişiklik sorgusu) | - |
+| Sütun bağları | sıralama, gruplama, hesaplanmış sütun zinciri, toplama tablosu (sütun, satır sayısı), anahtar | aynı adlı ölçü, birlikte giden sıralama sütunu |
+| Tablo bağları | hesaplanmış tablo (bütün tablo, `SELECTCOLUMNS`, zincir), alan parametresi, köprü, üç adımlık yol, otomatik tarih | kullanılmayan boyut, kullanılmayan hesaplanmış tablo |
+| Power Query | tırnaklı ad, ortak ifade, açılan sütun listesi, dinamik parametre | yorum, metin, yerel adım, kayıt alanı |
+| Güvenlik, gruplar | satır filtresi, sütun ve tablo gizleme; öğe, biçim, seçim yok, çoklu seçim, ölçü adı metni | `TRUE()` süzgeci, perspektif, çeviri |
+| Hiyerarşi | düzey, düzey adı sütundan farklı, düzey adı başka sütunun adı | görselde olmayan hiyerarşi |
+| Rapor | alan, toplama, grup, otomatik tarih, görsel hesaplama, süzgeçler, sıralama, renk, başlık, alt başlık, eksen sınırı, rapor ayarı, telefon düzeni, yer imi (gruplu), detaya inme, ipucu, düğmeyle açılan sayfa, rapor ölçüsü (zincir, süzgeçte, aynı adlı), ikinci rapor | gizli sayfa "kontrol et" |
+
+**Çıktılar:** ekrandaki liste ve durum adı; Tabular Editor betiği; Power Query adımı; temiz kopya ve doğrulaması; MCP `modeli_tara` (`model`, `dil`, `tumu`), `silme_plani` (`kapsam`: verilmez, ölçü + sütun, sütun, tablo, hepsi; `ogeler`; bulunamayan ad), `temiz_kopya_olustur` (`kapsam`, `ogeler`, `hedef`).
+Betik ve Power Query çıktısı ayrıştırılıp anlamına bakılır: boşluk, satır bölme, yorum ve sütun sırası fark sayılmaz.
+
+**Sorulmayan çıktılar:** gerekçe metinleri, `oge_detayi`, `soyagaci`, `devir_belgesi`, Desktop araçları, `temiz_kopya_olustur` → `raporlar` ve tek dosya (PBIT, model.bim) yazımı; bunlar `tests/*.test.mjs`'te.
 
 ## Bilinen açıklar ve sorulmayanlar
 
 - **Tabular Editor JSON klasörü** okunmuyor, uygulama söylüyor. **Tek dosyasının sonunda satır sonu olmayan model** gereksiz yere kapalı kalıyor, nedeni yazıyor. İkisi de `bilinen.json`'da.
-- **Uygulama hatası (`defterden-015`, `-016`):** elle hem bir ölçü hem de onu formülünde kullanan hesaplanmış tablonun sütunu seçilince betik ölçüyü siler, tabloyu silemez; tablonun formülü bozulur. Kendiliğinden seçilen adaylarda olmaz. Düzeltme PR 63'te; birleşince iki satır silinir.
+- **Uygulama hatası, düzeltmesi PR 63'te:** hesaplanmış tablonun formülündeki ölçü ya da sütun silinir, tablo kalır; formülü bozulur. İki yoldan olur: elle ölçüyle o tablonun sütunu birlikte seçilince (`defterden-015`, `-016`) ve hiç seçim yapmadan, MCP'de `silme_plani` tablo kapsamı olmadan istenince (`gundelik-163`, `zor-001`, `zor-037`). PR 63 birleşince beşi de `bilinen.json`'dan silinir.
 - **Tam satır sonunda kesilmiş TMDL dosyası** kesildiğini belli etmez; uygulama yanlış aday verebilir. Sorulmuyor, çünkü doğru cevabı dosyadan bulmanın yolu yok.
 - **Defterde olup burada sorulmayanlar:** ekrandaki sayı, düğme, metin ve düzen kayıtları (`tests/ekran`, `tests/ekran-ve-belge.test.mjs`); görsel sayımı ve başlıksız görseller (`tests/lineage.test.mjs`); PBIX okuma ve Desktop bağlantısı (`tests/pbix-clean.test.mjs`, `tests/desktop.test.mjs`); MCP'nin klasör sınırı (`tests/mcp.test.mjs`); yayın ve sürüm kayıtları.
 - Modeller üretilmiştir, gerçek kurum modeli yoktur. PBIX (ikili) sorulmaz.
