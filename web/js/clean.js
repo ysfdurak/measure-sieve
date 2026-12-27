@@ -6,7 +6,7 @@
 //   - hesaplanmış tablolar (alan parametreleri dahil)
 // Kaldırılmayanlar (gerekçesiyle listelenir): veri sütunları ve içe aktarılan tablolar (Power Query'de
 // kaldırılmalı), rapor measure'ları, raporda/güvenlik rolünde/ilişkide kullanılanlar, kalan bir öğeyi bozacaklar.
-import { removalPlan, blockedUnits, extractGroup, buildProjects, analyze, decode, parseJson, norm, nodeLabel, modelFromBim, modelFromTmdl, tmdlLines } from './core.js';
+import { removalPlan, blockedUnits, extractGroup, buildProjects, analyze, decode, parseJson, norm, nodeLabel, modelFromBim, modelFromTmdl, tmdlLines, notFullyRead } from './core.js';
 
 /* ---------------------------------------------------------------- 1. Ne kaldırılabilir? */
 
@@ -29,7 +29,8 @@ export function cleanupPlan(res, selection) {
   const label = u => u.kind === 'table' ? `'${T[u.id].name}'` : nodeLabel(N[u.id]);
   // Modelin tanınmayan bir parçası varsa (K5) ya da nesneler olağan dosyaların dışına dağılmışsa kopyadan hiçbir şey silinmez:
   // ilkinde orada neyin kullanıldığı bilinmez, ikincisinde silinecek blok bu aracın düzenlediği dosyada değildir.
-  const stop = (res.modelUnread || []).length ? 'modelUnread' : res.splitLayout ? 'splitLayout' : null;
+  // Raporun bir parçası okunamadıysa da aynı.
+  const nf = notFullyRead(res), stop = nf ? nf + 'Unread' : res.splitLayout ? 'splitLayout' : null;
   // Önce türe göre ele
   units.forEach((u, i) => {
     if (stop) return skipped.set(i, { code: stop });
