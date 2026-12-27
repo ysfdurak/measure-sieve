@@ -453,11 +453,82 @@ const TMDL_TOP_KNOWN = /^(model|database|cultureInfo|perspective|queryGroup|ref|
 /** "ad = ifade" bloğunun metni, girinti düzeyine bakmadan (yalnız başvuru taraması için) */
 const tmdlLoose = block => { const m = /^\w+\s*=([\s\S]*)$/.exec(block[0].trim()); return stripFence((m ? m[1] : '') + '\n' + tmdlDaxLines(block.slice(1))).trim(); };
 
+/** Satır sonu: LF, CRLF ve yalnız CR (eski Mac düzeni) üçü de satır sonudur. */
+export const tmdlLines = text => String(text == null ? '' : text).split(/\r\n|\r|\n/);
+/** Çözülmemiş git birleştirme çakışması işareti (satır başında, çit içinde de) */
+const TMDL_CONFLICT = /^(<{7}|={7}|>{7}|\|{7})(\s|$)/;
+/** Üst düzey (girintisiz) satır nesne başlığı olabilir mi: harfle başlar. "///" açıklama satırıdır. */
+const tmdlTopLine = l => /^[A-Za-z]/.test(l);
+const tmdlOddLine = (l, fence) => TMDL_CONFLICT.test(l) || (!fence && !!l.trim() && indentOf(l) === 0 && !tmdlTopLine(l) && !l.startsWith('///'));
+/** Dosyayı üst düzey nesnelere böler. Yalnız harfle başlayan girintisiz satır yeni nesne açar; anlaşılmayan girintisiz satır
+    (çakışma işareti, yer tutucu, alt satıra kaymış ayraç, 1-3 boşlukla girintili satır) içinde bulunduğu nesnenin parçası kalır.
+    Böylece o satır tablonun KALANINI götürmez (27 Aralık 2026, olcu-elegi-2-01): alt düzey okuyucu o satırda yalnız o anki
+    bloğu kapatır, sonraki ölçü ve sütunlar okunmaya devam eder. Satırın kendisi tmdlOdd ile bildirilir. */
+function tmdlTop(lines) {
+  const out = []; let cur = null, fence = false;
+  lines.forEach(l => {
+    const ticks = (l.match(/```/g) || []).length;
+    if (!fence && tmdlTopLine(l) && !TMDL_CONFLICT.test(l)) { cur = [l]; out.push(cur); }
+    else if (cur) cur.push(l);
+    if (ticks % 2 === 1) fence = !fence;
+  });
+  return out;
+}
+/** İfadenin yarıda kaldığını gösteren izler: kapanmamış parantez ya da tırnak, sonda işleç. Yorumlar ve metinler sayılmaz. */
+function tmdlOpenExpr(text) {
+  const bare = text.replace(/"(?:[^"]|"")*"/g, '""').split('\n').map(l => l.replace(/(\/\/|--).*$/, '')).join('\n').replace(/\/\*[\s\S]*?\*\//g, '');
+  const n = ch => bare.split(ch).length - 1;
+  return n('(') > n(')') || n('"') % 2 === 1 || /(^|[^\w\s\])}"'%.#!?;`])\s*$/.test(bare);
+}
+/** Dosyada okuyucunun anlamadığı yerler: [{ line, text }] (line 1'den başlar). Boş liste: dosya baştan sona okundu.
+    Bunlardan biri varken o modelde hiçbir öğe "kullanılmıyor" sayılmaz ve temiz kopyadan bir şey silinmez (K5). */
+const TMDL_TABLE = /^(createOrReplace\s+)?(ref\s+)?table\s+[^:=\s]/;
+export function tmdlOdd(lines, lowerPath = '', endsWithNewline = true) {
+  const odd = [], cut = s => { s = s.trim(); return s.length > 28 ? s.slice(0, 28) + '…' : s; };
+  // prev: bir önceki dolu satırın düzeyi (-1: henüz nesne açılmadı). expr: içinde bulunulan "ad = ifade" başlığının düzeyi;
+  // ifadenin devam satırları başlıktan en az iki düzey içeridedir ve girintileri serbesttir.
+  // leaf: önceki satır "ad: değer" ayar satırıydı; ayar satırının çocuğu olmaz.
+  let fence = false, last = -1, prev = -1, expr = null, leaf = false, inTable = false;
+  lines.forEach((l, i) => {
+    const t = l.trim(), ticks = (l.match(/```/g) || []).length;
+    if (t) last = i;
+    if (tmdlOddLine(l, fence)) odd.push({ line: i + 1, text: cut(l) });
+    else if (!fence && t && !t.startsWith('///')) {
+      const ind = indentOf(l);
+      if (expr !== null && ind <= expr + 1) expr = null;
+      if (ind === 0) inTable = TMDL_TABLE.test(t);   // çeviri ve perspektif dosyalarında "table", "column" başka düzeylerde olur
+      const lv = expr !== null || !inTable ? null : /^(measure|column|partition|hierarchy|calculationGroup)(\s+[^:=\s]|$)/.test(t) ? 1 : TMDL_TABLE.test(t) ? 0 : null;
+      // Sahipsiz ya da yeri kaymış satır: çocuğu olamayacak bir satırın altında, ya da tablo nesnesi (ölçü, sütun, bölüm) yanlış düzeyde
+      if (expr === null && (ind > prev + (leaf ? 0 : 1) || (lv !== null && ind !== lv))) odd.push({ line: i + 1, text: cut(l) });
+      if (expr === null) { prev = ind; leaf = /^[A-Za-z]\w*\s*:/.test(t); if (TMDL_ASSIGN.test(t) || /=\s*(```.*)?$/.test(t)) expr = ind; }
+    }
+    if (ticks % 2 === 1) fence = !fence;
+  });
+  // Boş (0 bayt ya da yalnız boşluk) model dosyası: içeriği gelmemiş. TMDLScripts klasörü modelin parçası değildir, boş olabilir.
+  if (last < 0) { if (!/(^|\/)tmdlscripts\//.test(lowerPath)) odd.push({ line: 1, text: '' }); return odd; }
+  // Yarıda kesilmiş dosya: çit kapanmamış ya da son ifade açık kalmış (kapanmamış parantez, tırnak, sonda işleç).
+  // Satır sonunda kesilen dosya metinden anlaşılamaz.
+  // Son satırı satır sonuyla bitmeyen dosya da kesik sayılır: Power BI Desktop ve Tabular Editor her dosyayı satır sonuyla bitirir
+  // (515 gerçek dosyanın 515'i), yarıda kalan kopyalama ise neredeyse hep satır ortasında biter.
+  if (fence || !endsWithNewline) { odd.push({ line: last + 1, text: cut(lines[last]) }); return odd; }
+  const ind = indentOf(lines[last]); let h = last;
+  for (let j = last - 1; j >= 0; j--) { if (lines[j].trim() && indentOf(lines[j]) < ind) { h = j; break; } }
+  const head = [h, last].find(j => TMDL_ASSIGN.test(lines[j].trim()) && !TMDL_SKIP.test(lines[j].trim()));
+  if (head !== undefined) {
+    const lvl = indentOf(lines[head]);   // ifadenin altındaki ayar satırları ("ad: değer") ifadenin parçası değildir
+    const txt = lines.slice(head, last + 1).filter((l, k) => !k || !(indentOf(l) === lvl + 1 && (TMDL_SKIP.test(l.trim()) || /^[A-Za-z]\w*\s*:/.test(l.trim())))).join('\n');
+    if (tmdlOpenExpr(txt.slice(txt.indexOf('=') + 1)) && !odd.some(o => o.line === last + 1)) odd.push({ line: last + 1, text: cut(lines[last]) });
+  }
+  return odd;
+}
+
 export function modelFromTmdl(files) {
   const out = emptyModel(), byName = new Map();
   files.forEach(f => {
-    const lines = f.text.replace(/\r/g, '').split('\n'), lp = f.path.toLowerCase(), base = f.path.split('/').pop();
+    const lines = tmdlLines(String(f.text).replace(/^\uFEFF/, '')), lp = f.path.toLowerCase(), base = f.path.split('/').pop();
     const miss = what => out.unread.push(`${base}: ${what}`);
+    // Okuyucunun anlamadığı satır, çakışma işareti, boş ya da kesik dosya (K5): okuma sürer, ama model "tam okunamadı" sayılır
+    tmdlOdd(lines, lp, /[\r\n]$/.test(f.text)).forEach(o => out.unread.push(`${base}:${o.line}${o.text ? ' «' + o.text + '»' : ''}`));
     // Klasörsüz seçilen rol dosyası da içeriğinden tanınır; yoksa yalnız güvenlik kuralında geçen öğe "kullanılmıyor" görünürdü
     if (/(^|\/)roles\//.test(lp) || lines.some(l => /^role\s/.test(l))) {
       const def = { name: base.replace(/\.tmdl$/i, ''), permission: 'read', tables: [] };
@@ -480,7 +551,7 @@ export function modelFromTmdl(files) {
     }
     // Dosya adına değil içeriğe bakılır: nesne hangi dosyada olursa olsun okunur (Tabular Editor'ın "nesne başına dosya" düzeni,
     // model.tmdl içindeki ilişki, tek dosyada iki tablo). Tanınmayan nesne türü sessizce atlanmaz, model.unread'e yazılır.
-    const top = tmdlBlocks(lines, 0), tableBlocks = top.filter(b => /^(createOrReplace\s+)?table\s/.test(b[0].trim())).length;
+    const top = tmdlTop(lines), tableBlocks = top.filter(b => /^(createOrReplace\s+)?table\s/.test(b[0].trim())).length;
     top.forEach(b => {
       const h = b[0].trim(), kw = h.split(/\s/)[0];
       if (kw === 'function') { const o = tmdlObject(b, 0); out.functions.push({ name: o.name, expr: tmdlDaxLines(b) }); return; }
@@ -504,8 +575,8 @@ export function modelFromTmdl(files) {
         return;
       }
       const tm = /^(?:createOrReplace\s+)?(ref\s+)?table\s+(.*)$/.exec(h);
-      // Harfle başlamayan satır nesne başlığı olamaz (şablon dosyasında girintisiz kalmış {{YER_TUTUCU}} gibi): nesne sayılmaz
-      if (!tm) { if (/^[A-Za-z]/.test(h) && !TMDL_TOP_KNOWN.test(h)) miss(kw); return; }
+      // Üst düzey blok hep harfle başlar (tmdlTop); tanınmayan nesne türü bildirilir
+      if (!tm) { if (!TMDL_TOP_KNOWN.test(h)) miss(kw); return; }
       const tname = tmdlName(tm[2]).name, body = b.slice(1), isRef = !!tm[1];
       if (isRef && !body.some(l => l.trim())) return;                    // model.tmdl içindeki "ref table X" sıra satırı
       if (isRef || tableBlocks > 1 || /(^|\/)(model|relationships|expressions|functions|datasources)\.tmdl$/.test(lp)) out.split = true;
