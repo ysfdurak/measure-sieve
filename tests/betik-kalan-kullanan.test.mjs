@@ -93,5 +93,14 @@ test('MCP silme planı aynı kuralı uygular', async () => {
       for (const k of kalmali) assert.ok(!kod.includes(k), `${konu}: ${k}\n${m}`);
       assert.match(m, neden, konu);
     }
+    // Elle seçim gerekmez: tablo kapsamı istenmeyince kullanılmayan tablo kalır, formülünün kullandıkları da kalmalı
+    const plan = async kapsam => { const m = (await c.callTool({ name: 'silme_plani', arguments: { yollar: [d], ...(kapsam ? { kapsam } : {}) } })).content[0].text; return [m, [...m.matchAll(/```\w+\n([\s\S]*?)\n```/g)].map(x => temizle(x[1])).join('\n')]; };
+    for (const kapsam of [undefined, ['measure'], ['measure', 'sutun']]) {
+      const [m, kod] = await plan(kapsam);
+      for (const k of ['"Alt"', '"Eşik"', '"Seçenek"', '"Şehir"']) assert.ok(!kod.includes(k), `${kapsam}: ${k}\n${m}`);
+      assert.match(m, /Atlandı: Satış\[Seçenek\] silinirse .*'Eksen'/);
+    }
+    const [m, kod] = await plan(['measure', 'sutun', 'tablo']);
+    for (const k of ['Tables["Seçilen"].Delete', 'Tables["Eksen"].Delete', '"Alt"', '"Seçenek"']) assert.ok(kod.includes(k), `üç kapsam: ${k}\n${m}`);
   } finally { await c.close(); fs.rmSync(d, { recursive: true, force: true }); }
 });
