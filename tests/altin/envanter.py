@@ -82,6 +82,22 @@ def sorgu(baslangic, ortak=None):
     return f
 
 
+def sorgu_komsu(m):
+    """Power Query'de tablo adı geçiyor ama başvuru değil: yerel adım, kayıt alanı, alan okuma ya da metin. "Kod" sütunu aday kalır."""
+    def f(M):
+        B = tablo("Bağımsız Liste")
+        B["cols"] = [kol("Kod")]
+        M.tables.append(B)
+        M.tables[0]["m"] = m
+    return f
+
+
+def kirik_olcu(M):
+    """Komşu: silinmiş bir sütuna başvuran ölçü. Uygulama bunu kırık diye göstermeli, ötekilerini göstermemeli."""
+    olcu_ekle(M, "Kırık", "SUM('Satış'[Silinmiş]) + [Köşe Ölçüsü] + [Olmayan Ölçü]", [KM])
+    M.kirik = ["Silinmiş", "Olmayan Ölçü"]
+
+
 def hesapli_zincir(M):
     U = M.t("Ürün")
     a, b = kol("Adım A"), kol("Adım B")
@@ -359,6 +375,10 @@ MODEL = [
     ("kaynakta adı farklı sütun", kaynak_adi, None),
     ("Power Query: tırnaklı sorgu başvurusu", sorgu('#"Kur Tablosu"'), None),
     ("Power Query: ortak ifade üzerinden", sorgu("Ortak", ("Ortak", 'let A = #"Kur Tablosu" in A')), None),
+    ("Power Query: yerel adım tabloyla aynı adda", sorgu_komsu('let\n    #"Bağımsız Liste" = Sql.Database("s", "d"),\n    S = Table.SelectColumns(#"Bağımsız Liste", {"Kod"})\nin\n    S'), None),
+    ("Power Query: iç içe let ve kayıt alanı", sorgu_komsu('let\n    a = let #"Bağımsız Liste" = 1, c = [x = {1, 2}, #"Bağımsız Liste" = 3] in c[#"Bağımsız Liste"] + #"Bağımsız Liste",\n    S = Table.SelectColumns(Kaynak, {"Kod"}),\n    Kaynak = Sql.Database("s", "d"){[Schema="dbo", Item="Bağımsız Liste"]}[Data]\nin\n    S'), None),
+    ("Power Query: iç let bitince ad yeniden tablonundur", sorgu('let #"Kur Tablosu" = 1 in Table.FromValue(2), {}, "Z"), C = Table.NestedJoin(K, {"Köşe"}, #"Kur Tablosu"'), None),
+    ("silinmiş öğeye başvuran ölçü", kirik_olcu, None),
     ("hesaplanmış sütun zinciri", hesapli_zincir, None),
     ("hesaplanmış sütunda niteliksiz ad", hesapli_ayni_ad, None),
     ("hesaplanmış sütunda ölçü", hesapli_olcu, None),

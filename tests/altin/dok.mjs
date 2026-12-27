@@ -23,6 +23,7 @@ async function cekirdek(files, boz) {
     const C = c.CANDIDATE, sec = [...r.tableItems.filter(q => C(q.status)).map(q => ({ kind: 'table', id: q.id })), ...r.items.filter(n => C(n.status) && n.origin === 'model').map(n => ({ kind: 'node', id: n.id }))];
     x.ogeler = r.items.filter(n => n.origin === 'model').map(n => [key(n), n.status]);
     x.tablolar = r.tableItems.map(q => [q.name, q.status]);
+    x.kirik = r.broken.flatMap(b => b.refs);
     x.eksik = r.missing.map(m => `${m.table}[${m.name}]`);
     const sc = c.teScript(r, c.removalPlan(r, sec), t);
     Object.assign(x, { betik: sc.script, pq: sc.powerQuery });

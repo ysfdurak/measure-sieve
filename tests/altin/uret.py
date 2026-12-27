@@ -33,7 +33,7 @@ PLAN = [
     ("bozuk", "bozuk2", range(2 * len(model2.BOZ2)), True),
     ("bozuk", "bilinen", [i for i in range(16) if i % 4 in (0, 1)], True),
 ]
-SAGLAM = dict(liste=dict(yanlisAday="", yanlisTablo="", kacanAday="", eksikOge="", gereksizUyari=""), betik=dict(yanlisSilinen="", kirilan="", taninmayan="", silinmeyen="", sira="", elleKirilan=""),
+SAGLAM = dict(liste=dict(yanlisAday="", yanlisTablo="", kacanAday="", eksikOge="", gereksizUyari="", kirikBasvuru=""), betik=dict(yanlisSilinen="", kirilan="", taninmayan="", silinmeyen="", sira="", elleKirilan=""),
               kopya=dict(yanlisKaldirilan="", bozulan="", dogrulama="tamam"))
 HASARLI = dict(liste=dict(yanlisAday="", yanlisTablo="", aday=""), hasar="söylendi", betik=dict(yanlisSilinen="", silinen=""), kopya=dict(yanlisKaldirilan="", kaldirilan=""))
 # Bozuk ama uygulama aday verse de olur; yalnız kullanılana dokunup dokunmadığı sorulur. bag-bozuk: raporun bağlantısı bozuk ama yüklenen tek model var.
@@ -44,7 +44,7 @@ BOZ = [["\tcolumn Tutar\n", "\tcolumn Tutarsız\n"], ['"name": "Tutar"', '"name"
 MCP_HASARLI = dict(silinen="", aday="")
 MCP = dict(darKirilan="", darEksik="", secilen="", darKapsam="", kopya="", yanlisAday="", kacanAday="", eksikOge="", yanlisSilinen="", kirilan="", dilFarki="")
 ADLAR = dict(liste="", betik="", kopya="", mcp="", yanlisAday="kullanılana 'kullanılmıyor' denen", yanlisTablo="kullanılan tabloya 'kullanılmıyor' denen", kacanAday="kullanılmadığı söylenmeyen", eksikOge="listede olmayan",
-             gereksizUyari="gereksiz okunamadı uyarısı", aday="okunamayan modelde verilen aday", hasar="okunamayan yer", yanlisSilinen="betiğin sildiği kullanılan öğe", silinen="okunamayan modelde silinen", kirilan="silince bozulan formül",
+             gereksizUyari="gereksiz okunamadı uyarısı", kirikBasvuru="kırık başvuru listesi", aday="okunamayan modelde verilen aday", hasar="okunamayan yer", yanlisSilinen="betiğin sildiği kullanılan öğe", silinen="okunamayan modelde silinen", kirilan="silince bozulan formül",
              taninmayan="tanınmayan betik satırı", silinmeyen="betikte olmayan aday", sira="betikte silme sırası", elleKirilan="elle seçimde bozulan formül", yanlisKaldirilan="kopyadan çıkarılan kullanılan öğe", kaldirilan="okunamayan modelde kopyadan çıkarılan", bozulan="kopyada bozulan yer",
              dogrulama="kopya doğrulaması", secilen="adıyla istenen öğeler", darKirilan="dar kapsamda bozulan formül", darEksik="dar kapsamda planda olmayan aday", darKapsam="kapsam dışı silinen", dilFarki="Türkçe ve İngilizce farkı", dogru="doğru listenin izi", bozukKopya="bilerek bozulan kopya", gizli="maskelenmiş metin", hucre="Excel hücresi")
 # Bu alanlardan biri yanlışsa kırmızı: gerekçeyle geçilemez, iki sürümde de yanlış olması da yetmez (bilinen.json "acik"ta yazmıyorsa)
@@ -98,7 +98,7 @@ def iz(x):
 
 
 def dogrular(Ms):
-    return [dict(model=M.ad, gitmeli=getattr(M, "gitmeli", []), kalmali=getattr(M, "kalmali", []), durum=d, dep=dep, kaynak={t["name"]: {(c.get("src") or c["name"]): c["name"] for c in t["cols"]} for t in M.tables},
+    return [dict(model=M.ad, kirik=getattr(M, "kirik", []), gitmeli=getattr(M, "gitmeli", []), kalmali=getattr(M, "kalmali", []), durum=d, dep=dep, kaynak={t["name"]: {(c.get("src") or c["name"]): c["name"] for c in t["cols"]} for t in M.tables},
                  # hesaplanmış tablonun sütunu tek başına silinemez
                  silinemez={f"c|{t['name']}|{c['name']}" for t in M.tables if t["part"] in ("calculated", "cg") for c in t["cols"] if not c["expr"]})
             for M in Ms for d, dep in [hesap.gercek(M)]]

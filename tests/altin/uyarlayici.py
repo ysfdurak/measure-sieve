@@ -105,7 +105,7 @@ def kostur(surum, soru):
     if "cokme" in o:
         return dict(hata="çöktü: " + o["cokme"])
 
-    top = {k: [] for k in ("yanlisAday", "yanlisTablo", "kacanAday", "eksikOge", "aday", "yanlisSilinen", "kirilan", "taninmayan", "silinen", "silinmeyen", "sira", "elleKirilan", "yanlisKaldirilan", "kaldirilan", "bozulan", "dogrulama")}
+    top = {k: [] for k in ("yanlisAday", "yanlisTablo", "kacanAday", "eksikOge", "kirikBasvuru", "aday", "yanlisSilinen", "kirilan", "taninmayan", "silinen", "silinmeyen", "sira", "elleKirilan", "yanlisKaldirilan", "kaldirilan", "bozulan", "dogrulama")}
     uyari = set(HATA(o["notlar"]))
     for d in dogrular:
         pr = next((p for p in o["pr"] if p["model"] and (p["label"] == d["model"] or len(dogrular) == 1)), None)
@@ -117,6 +117,8 @@ def kostur(surum, soru):
         uyari |= set(HATA(pr["notlar"]))
         durum, ogeler = d["durum"], dict(pr["ogeler"])
         liste, aday = hesap.liste_yargi(durum, ogeler, dict(pr["tablolar"]))
+        kirik = pr.get("kirik", []) + pr.get("eksik", [])
+        top["kirikBasvuru"] += [f"gereksiz {x}" for x in kirik if not any(k in x for k in d["kirik"])] + [f"söylenmeyen {k}" for k in d["kirik"] if not any(k in x for x in kirik)]
         betik = hesap.betik_oku(pr["betik"]) + hesap.power_query_oku(pr["pq"], d["kaynak"]) + hesap.betik_oku(pr.get("elleBetik", ""))
         silme, silinen = hesap.silme_yargi(betik, durum, d["dep"])
         for b, pq in pr.get("yarim", []):
@@ -148,7 +150,7 @@ def kostur(surum, soru):
         }
     else:
         gorunum = {
-            "Liste": dict(liste={**al("yanlisAday", "yanlisTablo", "kacanAday", "eksikOge"), "gereksizUyari": hesap.ozet(uyari)}),
+            "Liste": dict(liste={**al("yanlisAday", "yanlisTablo", "kacanAday", "eksikOge", "kirikBasvuru"), "gereksizUyari": hesap.ozet(uyari)}),
             "Silme betiği": dict(betik=al("yanlisSilinen", "kirilan", "taninmayan", "silinmeyen", "sira", "elleKirilan")),
             "Temiz kopya": dict(kopya={**al("yanlisKaldirilan", "bozulan"), "dogrulama": z["dogrulama"] or "tamam"}),
         }
