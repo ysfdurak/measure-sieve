@@ -100,11 +100,25 @@ test('Yarış g144: iki raporda aynı adlı rapor ölçüsü ayrı formüldür, 
 });
 
 const kirp = f => Object.fromEntries(Object.entries(f).map(([p, t]) => [p, t.trimEnd()]));
-test('Satır sonu kullanmayan sağlam model kapanmaz; ilişki sayısı söylenir', async () => {
+test('Satır sonu kullanmayan sağlam model: ölçüler aday kalır, sütun ve tablo olmaz, neden ve çare tek notta', async () => {
   const ek = { 'roles/R.tmdl': 'role R\n\tmodelPermission: read\n\n\ttablePermission D = [Id] > 0\n\n', 'expressions.tmdl': 'expression P = 1\n\tlineageTag: p\n\n\tannotation PBI_ResultType = Number\n\n', 'functions.tmdl': 'function G = (x) => x + 1\n\tlineageTag: g\n\n', 'tables/D.tmdl': D.replace(SON, '') };
-  for (const o of [{}, ek]) { const r = await tek({ ...kirp(M(o)), ...A }); assert.deepEqual([aday(r), r.modelUnread], [SAGLAM, []]); const n = r.notes.find(x => x.code === 'bareTail'); assert.ok(n && !n.err && n.args.n === 1);
-    for (const d of ['tr', 'en']) { const y = noteText(makeT(d), n); assert.ok(y.title && y.text.includes('F[Key] → D[Id]') && !/[{}]/.test(y.text), y.text); } }
-  assert.ok(!(await tek({ ...M(), ...A })).notes.some(x => x.code === 'bareTail'), 'olağan modelde bu not yok');
+  for (const o of [{}, ek]) { const r = await tek({ ...kirp(M(o)), ...A }); assert.deepEqual([aday(r), r.modelUnread, r.tableItems.filter(t => CANDIDATE(t.status)).length], [['Atil', 'Oran'], [], 0]); assert.equal(r.items.find(n => n.name === 'Bos').reason.code, 'bareTail');
+    const n = r.notes.filter(x => x.code === 'bareTail'); assert.equal(n.length, 1); for (const d of ['tr', 'en']) { const y = noteText(makeT(d), n[0]); assert.ok(/sütun|columns/.test(y.title) && /Power BI Desktop/.test(y.text), d); assert.ok(!/^(r|w|sk)\./.test(makeT(d)('r.bareTail') + makeT(d)('w.bareTail') + makeT(d)('sk.bareTail'))); } }
+  // Tek dosyası satır sonsuz olan ve olağan modelde değişiklik yok
+  for (const o of [{}, { 'tables/F.tmdl': F.trimEnd() }, { 'database.tmdl': DB.trimEnd() }]) { const r = await tek({ ...M(o), ...A }); assert.deepEqual([aday(r), r.bareTail], [SAGLAM, false]); assert.ok(!r.notes.some(x => x.code === 'bareTail')); }
+});
+test('Satır sonu kullanmayan model: ilişkisi, rol filtresi ya da izni kaybolan dosyada yanlış aday çıkmaz', async () => {
+  // Bos ikinci ilişkinin anahtarı, sonra rolün filtresi: dosya tam ondan önce kesiliyor
+  for (const o of [{ 'relationships.tmdl': 'relationship r1\n\tfromColumn: F.Key\n\ttoColumn: D.Id' }, { 'roles/R.tmdl': 'role R\n\tmodelPermission: read\n\n\ttablePermission F = [Tutar]' }]) assert.deepEqual(aday(await tek({ ...kirp(M(o)), ...A })), ['Atil', 'Oran']);
+});
+test('Satır sonu kullanmayan model: elle seçilen sütun ve tablo betiğe, Power Query adımına ve kopyaya girmez; formülünde geçen ölçü de aday olmaz', async () => {
+  // Ara yalnız Hesap sütununda, Dip yalnız Ara'da geçer. Beklenen aday: Atil, Oran.
+  const f = F.replace('\tmeasure Atil', '\tmeasure Dip = 3\n\n\tmeasure Ara = [Dip] + 1\n\n\tmeasure Atil').replace('\tcolumn Bos\n', '\tcolumn Hesap = [Ara] * 2\n\t\tdataType: int64\n\t\tlineageTag: h\n\n\tcolumn Bos\n');
+  const once = await tek({ ...M({ 'tables/F.tmdl': f }), ...A }); assert.deepEqual(aday(once), ['Ara', 'Atil', 'Dip', 'F[Bos]', 'F[Hesap]', 'Oran']);
+  const r = await tek({ ...kirp(M({ 'tables/F.tmdl': f })), ...A }); assert.deepEqual(aday(r), ['Atil', 'Oran']);
+  const sec = [...r.items.filter(n => ['Atil', 'Bos', 'Hesap', 'Ara'].includes(n.name)).map(n => ({ kind: 'node', id: n.id })), { kind: 'table', id: r.tableItems.find(t => t.name === 'D').id }], plan = removalPlan(r, sec), b = teScript(r, plan, makeT('tr'));
+  assert.deepEqual(plan.warnings[0], { code: 'bareTail', n: 3 }); assert.match(b.script, /Measures\["Atil"\]\.Delete/); assert.equal((b.script.match(/\.Delete\(\)/g) || []).length, 1); assert.equal(b.powerQuery, '');
+  const c = cleanupPlan(r, sec); assert.deepEqual(c.removed, ['F[Atil]']); assert.deepEqual(c.skipped.filter(x => x.code === 'bareTail').map(x => x.label).sort(), ["'D'", 'F[Bos]', 'F[Hesap]']);
 });
 test('Satır sonu kullanmayan modelde yarım kalan son satır yine bildirilir', async () => {
   for (const [ad, p, s] of [['yarım sütun adı', 'relationships.tmdl', REL.trimEnd().slice(0, -1)], ['ucu eksik ilişki', 'relationships.tmdl', REL + 'relationship r2\n\tfromColumn: F.Bos'], ['bölümsüz tablo', 'tables/D.tmdl', 'table D\n\n' + col('Id')], ['açık let', 'tables/D.tmdl', D.slice(0, D.indexOf('\t\t\t\tin'))],

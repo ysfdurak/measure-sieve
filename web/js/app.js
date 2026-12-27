@@ -309,6 +309,7 @@ function renderPanel() {
   }
   const plan = removalPlan(R, selection()), secret = plan.units.length ? scriptWarning(t, teScript(R, plan, t)) : '';
   const warn = plan.warnings.map(w => {
+    if (w.code === 'bareTail') return esc(t('w.bareTail', { n: w.n }));
     if (w.code === 'breaks') return t('w.breaks', { label: esc(w.label), names: esc(listNames(t, w.names, 3)) });
     if (w.code === 'inReport') return t('w.inReport', { label: esc(w.label), n: w.n });
     return t('w.structural', { label: esc(w.label), what: esc(t('what.' + w.what) + (w.what !== 'relationship' && w.detail ? ` (${w.detail})` : '')) });
@@ -332,7 +333,7 @@ function renderPanel() {
       </div>
       ${hasData ? `<p class="muted fs13">${esc(t('panel.pqNote'))}</p>` : ''}
       ${hasReport ? `<p class="muted fs13">${esc(t('panel.reportNote'))}</p>` : ''}
-    ` : `<p class="muted">${esc(t('panel.empty'))}</p>`}
+    ` : warn.length ? `<div class="impact warn"><b>${esc(t('panel.warn'))}</b><ul>${warn.map(w => `<li>${w}</li>`).join('')}</ul></div>` : `<p class="muted">${esc(t('panel.empty'))}</p>`}
     <button class="btn" type="button" data-copy="tsv">${esc(t('btn.tsv'))}</button>
     <div class="copied" id="copied" role="status"></div>
     <textarea id="out" readonly hidden aria-label="${esc(t('out.label'))}"></textarea>

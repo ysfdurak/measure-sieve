@@ -514,15 +514,15 @@ function tmdlWholeTail(lines, last, lowerPath, ctx) {
 }
 /** Hiçbir dosyası satır sonuyla bitmeyen modelde (düzenleyici ya da biçimleyici sondaki boş satırı atmış) satır sonunun yokluğu kesik izi değildir:
     kesik kopya tek bir dosyada olur. O modelde son satırın kendisine bakılır: yarım ad, açık ifade, bitmemiş bölüm, ucu eksik ilişki yine kesik sayılır.
-    Tam satır sonunda kesilen dosya burada da, satır sonuyla biten dosyadaki gibi, metinden anlaşılamaz. */
+    Tam satır sonunda kesilen dosya metinden anlaşılamaz ve kaybolan ilişkinin ya da filtrenin sütunu bilinmez: böyle modelde sütun ve tablo aday olmaz,
+    ölçüler olur (model.bareTail; ikinci yarış, 217 kesiğin 200'ünde sütun ya da tablo yanlış aday çıkıyordu, ölçü hiç çıkmadı). */
 function tmdlBareTail(lines, last, lowerPath, ctx) {
   const blocks = tmdlTop(lines), top = blocks.map(b => b[0].trim()), t = lines[last].trim(), ind = indentOf(lines[last]), all = re => top.length > 0 && top.every(h => re.test(h));
   const tag = /^lineageTag:\s*(\S+)$/.exec(t), closing = ind === 1 && (/^annotation\s+\S+\s*=\s*\S/.test(t) || (!!tag && (!ctx.guid || tag[1].length === 36)));
   if (/(^|\/)model\.tmdl$/.test(lowerPath)) return all(TMDL_TOP_KNOWN);
   if (all(/^relationship\s/)) {
     const p = tmdlProps(blocks[blocks.length - 1].slice(1), 1), has = v => typeof v === 'string' && ctx.columns.has(tmdlDotted(v).map(norm).join('\u0001'));
-    if (!has(p.fromColumn) || !has(p.toColumn)) return false;
-    ctx.bareRel = true; return true;   // sonraki ilişki kaybolmuş olabilir: engellemez, ama söylenir (bareTail notu)
+    return has(p.fromColumn) && has(p.toColumn);   // sonraki ilişki kaybolmuş olabilir: sütun ve tablo bu yüzden aday olmaz (model.bareTail)
   }
   if (all(/^expression\s/)) return closing && (!ctx.queryOrder || ctx.queryOrder.every(q => ctx.expressions.has(q) || ctx.tables.has(q)));
   if (all(/^function\s/)) return closing;
@@ -755,7 +755,7 @@ export function modelFromTmdl(files) {
     });
     });
   });
-  out.unread = [...new Set(out.unread)]; out.bareTail = !!(ctx && ctx.bareRel);
+  out.unread = [...new Set(out.unread)]; out.bareTail = !!(ctx && ctx.bare);
   return out;
 }
 
@@ -1494,6 +1494,16 @@ export function analyze(project) {
   const modelUnread = model ? [...new Set(model.unread || [])] : [], splitLayout = !!(model && model.split && project.source && project.source.format === 'tmdl');
   if (modelUnread.length) [...items, ...tableItems].forEach(n => { if (CANDIDATE(n.status)) { n.status = 'review'; n.reason = { code: 'modelPartUnread', names: modelUnread }; } });
 
+  // Hiçbir TMDL dosyası satır sonuyla bitmiyorsa dosyaların sonu belirsizdir: ilişki ya da rol filtresi kaybolmuş olabilir, sütun ve tablo aday olmaz.
+  // Aday olmayan sütunun ya da hesaplanmış tablonun formülünde geçen ölçü de (zincirle) aday olmaz; silinirse o formül bozulurdu.
+  const bareTail = !!(model && model.bareTail);
+  if (bareTail) {
+    const close = n => { n.status = 'review'; n.reason = { code: 'bareTail' }; }, todo = [];
+    items.forEach(n => { if (n.kind !== 'column') return; if (CANDIDATE(n.status)) close(n); todo.push(n); });
+    tableItems.forEach(x => { if (CANDIDATE(x.status)) close(x); x.usesNodes.forEach(i => { if (nodes[i].kind === 'measure' && CANDIDATE(nodes[i].status)) { close(nodes[i]); todo.push(nodes[i]); } }); });
+    while (todo.length) todo.pop().uses.forEach(i => { const m = nodes[i]; if (m.kind === 'measure' && CANDIDATE(m.status)) { close(m); todo.push(m); } });
+  }
+
   // Aynı formüle sahip measure'lar (kafa karışıklığının en sık kaynağı)
   const byFormula = new Map();
   items.filter(n => n.kind === 'measure' && n.expr && n.expr.trim().length > 3).forEach(n => {
@@ -1515,9 +1525,9 @@ export function analyze(project) {
   const autoDate = tables.filter(t => t.system).length;
   const roleFindings = roleAudit(model);
   return {
-    label: project.label, source: project.source || null, hasModel, hasReport, modelUnread, reportUnread: unread, splitLayout, nodes, items, tables, tableItems, duplicates, sameExpr, broken, autoDate,
+    label: project.label, source: project.source || null, hasModel, hasReport, modelUnread, reportUnread: unread, splitLayout, bareTail, nodes, items, tables, tableItems, duplicates, sameExpr, broken, autoDate,
     reports: reports.map(r => ({ name: r.name, pages: r.pages, visuals: r.visuals, pageOrder: r.pageOrder || [] })),
-    missing: [...missing.values()], notes: [...(project.notes || []), ...(unread.length ? [{ code: 'reportPartUnreadable', err: true, args: { name: unread.join(', ') } }] : []), ...(modelUnread.length ? [{ code: 'modelPartUnreadable', err: true, args: { name: modelUnread.join(', '), items: modelUnread, why: modelUnread.map(x => (model.unreadWhy || {})[x] || 'unknown') } }] : []), ...(model && model.bareTail && !modelUnread.length && model.relationships.length ? [{ code: 'bareTail', args: { n: model.relationships.length, last: (r => `${r.fromTable}[${r.fromColumn}] → ${r.toTable}[${r.toColumn}]`)(model.relationships[model.relationships.length - 1]) } }] : []), ...(splitLayout ? [{ code: 'splitLayout', args: { name: project.label } }] : []), ...roleFindings.map(roleNote)], binary: !!project.binary, live: !!project.live, roleFindings,
+    missing: [...missing.values()], notes: [...(project.notes || []), ...(unread.length ? [{ code: 'reportPartUnreadable', err: true, args: { name: unread.join(', ') } }] : []), ...(modelUnread.length ? [{ code: 'modelPartUnreadable', err: true, args: { name: modelUnread.join(', '), items: modelUnread, why: modelUnread.map(x => (model.unreadWhy || {})[x] || 'unknown') } }] : []), ...(bareTail && !modelUnread.length ? [{ code: 'bareTail', args: {} }] : []), ...(splitLayout ? [{ code: 'splitLayout', args: { name: project.label } }] : []), ...roleFindings.map(roleNote)], binary: !!project.binary, live: !!project.live, roleFindings,
     relationships: model ? model.relationships : [], roles: model ? model.roles : [], roleDefs: model ? (model.roleDefs || []) : [], expressions: model ? (model.expressions || []) : [], dataSources: model ? (model.dataSources || []).map(d => (d.type ? d : dataSourceOf(d))) : []
   };
 }
@@ -1613,8 +1623,11 @@ export function blockedUnits(res, units, out = new Map()) {
  * Bir tablo seçildiyse içindeki measure ve sütunlar ayrıca silinmez.
  * Sıra: bir öğeyi kullanan öğe, ondan önce silinir.
  */
+/** Dosyalarının sonu belirsiz modelde (res.bareTail) sütun ve tablo silinmez. */
+export const tailClosed = (res, s) => !!res.bareTail && (s.kind === 'table' || (!!res.nodes[s.id] && res.nodes[s.id].kind === 'column'));
 export function removalPlan(res, selection) {
-  const N = res.nodes, T = res.tables;
+  const N = res.nodes, T = res.tables, all = selection.length;
+  selection = selection.filter(s => !tailClosed(res, s));   // elle seçilse de plana, betiğe, listeye ve kopyaya girmez
   const tablesSel = new Set(selection.filter(s => s.kind === 'table').map(s => s.id));
   const units = [];
   tablesSel.forEach(id => units.push({ kind: 'table', id, members: new Set(T[id].nodes) }));
@@ -1628,7 +1641,7 @@ export function removalPlan(res, selection) {
     order.push(i);
   };
   units.map((u, i) => i).sort((a, b) => labelOf(res, units[a]).localeCompare(labelOf(res, units[b]), 'tr')).forEach(visit);
-  const warnings = [];
+  const warnings = selection.length < all ? [{ code: 'bareTail', n: all - selection.length }] : [];
   order.forEach(i => {
     const u = units[i], label = labelOf(res, u);
     const rel = new Set([...u.members].flatMap(m => N[m].structural.filter(x => x.what === 'relationship').map(x => x.label)));

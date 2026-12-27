@@ -259,7 +259,7 @@ server.registerTool('silme_plani', {
   const strip = s => s.replace(/<\/?b>/g, '');
   if (plan.warnings.length) {
     lines.push('', t('panel.warn') + ':');
-    plan.warnings.forEach(w => lines.push('- ' + strip(w.code === 'breaks' ? t('w.breaks', { label: w.label, names: w.names.join(', ') }) : w.code === 'inReport' ? t('w.inReport', { label: w.label, n: w.n }) : t('w.structural', { label: w.label, what: t('what.' + w.what) + (w.what !== 'relationship' && w.detail ? ` (${w.detail})` : '') }))));
+    plan.warnings.forEach(w => lines.push('- ' + strip(w.code === 'bareTail' ? t('w.bareTail', { n: w.n }) : w.code === 'breaks' ? t('w.breaks', { label: w.label, names: w.names.join(', ') }) : w.code === 'inReport' ? t('w.inReport', { label: w.label, n: w.n }) : t('w.structural', { label: w.label, what: t('what.' + w.what) + (w.what !== 'relationship' && w.detail ? ` (${w.detail})` : '') }))));
   } else lines.push('', `${t('panel.safe')} ${t('panel.safeSub')}`);
   if (x.reports.length < 2) lines.push('', t(x.reports.length ? 'ask.mcp' : 'ask.none', { n: x.reports.length }));   // ekrandaki sorunun karşılığı (MSV-02)
   lines.push('', 'Tabular Editor (C# Script):', '```csharp', sc.script, '```');

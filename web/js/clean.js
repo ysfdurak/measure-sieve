@@ -6,7 +6,7 @@
 //   - hesaplanmış tablolar (alan parametreleri dahil)
 // Kaldırılmayanlar (gerekçesiyle listelenir): veri sütunları ve içe aktarılan tablolar (Power Query'de
 // kaldırılmalı), rapor measure'ları, raporda/güvenlik rolünde/ilişkide kullanılanlar, kalan bir öğeyi bozacaklar.
-import { removalPlan, blockedUnits, extractGroup, buildProjects, analyze, decode, parseJson, norm, nodeLabel, modelFromBim, modelFromTmdl, tmdlLines, notFullyRead } from './core.js';
+import { removalPlan, blockedUnits, extractGroup, buildProjects, analyze, decode, parseJson, norm, nodeLabel, modelFromBim, modelFromTmdl, tmdlLines, notFullyRead, tailClosed } from './core.js';
 
 /* ---------------------------------------------------------------- 1. Ne kaldırılabilir? */
 
@@ -19,6 +19,7 @@ export function cleanupPlan(res, selection) {
   // ve içlerindeki tek tek seçilmiş öğeler kendi başına değerlendirilir.
   const pre = [];
   selection = selection.filter(s => {
+    if (tailClosed(res, s)) { pre.push({ label: s.kind === 'table' ? `'${T[s.id].name}'` : nodeLabel(N[s.id]), code: 'bareTail' }); return false; }
     if (s.kind !== 'table') return true;
     const t = T[s.id]; if (t.calculated && !t.calcGroup) return true;
     pre.push({ label: `'${t.name}'`, code: t.calcGroup ? 'calcGroup' : 'importTable' }); return false;
