@@ -115,7 +115,16 @@ export const DICT = {
     'n.ignoredFile': '{name} sonuca katılmadı|Bu .json dosyasında rapor sayfası bulunamadı. Rapor dosyası eski biçimde report.json, yeni biçimde PBIP klasörüdür.',
     'n.ownModel': '{name} bu modele bağlanmadı|Dosyanın kendi modeli var ama okunamadı. Raporu bu sonuca katılmadı, model listesinde ayrı duruyor.',
     'n.reportUnreadable': 'Rapor okunamadı|Rapor düzeni çözümlenemedi: {name}',
-    'n.modelPartUnreadable': 'Model tam okunamadı|Modelde bu aracın okuyamadığı bir yer var: {name}. "dosya:satır" biçiminde yazılanlar anlaşılmayan satırlardır: birleştirme çakışması işareti, yerinde olmayan ya da girintisi bozuk satır, boş ya da yarıda kesilmiş (satır sonuyla bitmeyen) dosya. Ötekiler aracın tanımadığı nesne ya da ifadedir. Orada kullanılan öğe bilinmediği için hiçbir şey "kullanılmıyor" sayılmadı ve temizlenmiş kopyadan hiçbir şey silinmez. Dosyayı düzeltip ya da modeli Power BI Desktop ile yeniden kaydedip tekrar yükle; dosya sağlamsa bu notu geri bildirim olarak ilet.',
+    'n.modelPartUnreadable': 'Model tam okunamadı, silme önerilmiyor|{name}: {why}',
+    'mu.more': '{list} ve {n} yer daha',
+    'mu.conflict': 'birleştirme çakışması çözülmemiş. Çakışmayı çöz, dosyayı yeniden yükle.',
+    'mu.empty': 'dosya boş. Aslını yeniden al ve yükle.',
+    'mu.cut': 'dosya yarıda kesilmiş görünüyor. Aslını yeniden al; dosya tamsa sonuna boş satır ekleyip yükle.',
+    'mu.open': 'parantez, tırnak ya da ifade açık kalmış. Satırı düzelt, dosyayı yeniden yükle.',
+    'mu.repeat': 'aynı ayar ikinci kez yazılmış. Üstündeki nesne başlığı silinmiş ya da kaymış; onu düzelt, dosyayı yeniden yükle.',
+    'mu.line': 'satır anlaşılmadı, yeri ya da girintisi bozuk olabilir. Düzelt, dosyayı yeniden yükle.',
+    'mu.unknown': 'araç bu nesneyi ya da ifadeyi tanımıyor. Adını geri bildirimle ilet.',
+    'stop.model': 'Model tam okunamadı.', 'stop.report': 'Raporun bir parçası okunamadı.', 'stop.why': 'Seçilen öğe okunamayan yerde kullanılıyor olabilir; silme betiği verilmiyor.',
     'n.splitLayout': 'Model dosyaları olağan düzende değil|{name} modelinde nesneler olağan dosyaların dışında tanımlı (ör. Tabular Editor\'ın "nesne başına dosya" düzeni ya da model.tmdl içinde ilişki). Analiz tamdır; ama temizlenmiş kopya bu düzende üretilmez. Silme için Tabular Editor betiğini kullan ya da modeli Power BI Desktop ile kaydedip yeniden yükle.',
     'n.reportPartUnreadable': 'Raporun bir parçası okunamadı|Şu parça çözümlenemedi (bozuk JSON ya da birleştirme çakışması kalmış olabilir): {name}. Orada kullanılan öğe bilinmediği için hiçbir şey "kullanılmıyor" sayılmadı; dosyayı Power BI Desktop\'ta açıp yeniden kaydet ve tekrar yükle.',
     'n.assumedBinding': 'Raporlar tek modele bağlandı|{reports} raporu {model} modeline bağlı kabul edildi. Farklı bir modele bağlıysa o modeli de yükle.',
@@ -146,7 +155,7 @@ export const DICT = {
     'chk.removed': 'Kopyadan {n} öğe kaldırıldı', 'chk.noLoss': 'Başka hiçbir öğe kaybolmadı', 'chk.reportFields': 'Temizlik raporda eksik alan doğurmadı',
     'chk.formulas': 'Temizlik kırık başvuru doğurmadı', 'chk.metadata': 'Güvenlik, perspektif ve çeviri kayıtları silinen öğeye işaret etmiyor', 'chk.already': 'aslında da vardı: {names}', 'chk.liveKept': 'Kullanılan her öğe hâlâ kullanılıyor',
     'c.skippedTitle': 'Otomatik kaldırılmayanlar ({n})',
-    'sk.modelUnread': 'modelin bir parçası tanınmadı; orada kullanılıyor olabilir', 'sk.splitLayout': 'model dosyaları olağan düzende değil; bu düzende kopyadan silinmez',
+    'sk.modelUnread': 'modelin bir parçası tanınmadı; orada kullanılıyor olabilir', 'sk.reportUnread': 'raporun bir parçası okunamadı; orada kullanılıyor olabilir', 'sk.splitLayout': 'model dosyaları olağan düzende değil; bu düzende kopyadan silinmez',
     'sk.importTable': 'içe aktarılan tablo; Power Query\'de sorguyu kaldır', 'sk.calcGroup': 'hesaplama grubu', 'sk.reportMeasure': 'rapor ölçüsü; raporun içinden kaldır',
     'sk.dataColumn': 'veri sütunu; Power Query\'de kaldır', 'sk.inReport': 'raporda kullanılıyor (gizli sayfa ya da yer imi dahil)', 'sk.structural': 'şurada kullanılıyor: {detail}', 'sk.calcTableCol': 'hesaplanmış tablonun sütunu; tablonun DAX formülünden çıkar', 'sk.sameName': 'yalnız büyük/küçük harfi farklı bir öğe daha var; elle kaldır', 'sk.breaks': 'kalan öğeleri bozar: {detail}',
     'c.download': '{name} indir', 'c.downloadNote': 'Aslına dokunulmadı. Kopyayı ayrı bir klasöre kaydet. Kopya çalışır kalsın diye içindeki hiçbir değer *** yapılmaz: modelde parola ya da anahtar varsa kopyada da durur.', 'c.saved': 'Kaydedildi.', 'c.savedZip': 'Kaydedildi. claude.ai .pbit uzantısını doğrudan indiremediği için dosya ZIP içinde; içindeki .pbit dosyasını kullan.', 'c.saveFail': 'Kaydedilemedi ({why}).',
@@ -339,7 +348,16 @@ export const DICT = {
     'n.ignoredFile': '{name} was not included|No report pages were found in this .json file. The report file is report.json in the old format and a PBIP folder in the new one.',
     'n.ownModel': '{name} was not linked to this model|The file has its own model, but it could not be read. Its report is not part of this result; it is listed separately in the model menu.',
     'n.reportUnreadable': 'Could not read a report|The report layout could not be parsed: {name}',
-    'n.modelPartUnreadable': 'The model could not be read in full|The model has a place this tool could not read: {name}. Entries written as "file:line" are lines it could not make sense of: a merge conflict marker, a misplaced or badly indented line, or an empty or cut-off file (one that does not end with a line break). The others are objects or expressions the tool does not recognise. What they use is unknown, so nothing was marked unused and the cleaned copy removes nothing. Fix the file, or save the model again with Power BI Desktop, and load it again; if the file is fine, send this note as feedback.',
+    'n.modelPartUnreadable': 'Model not fully read, no removals suggested|{name}: {why}',
+    'mu.more': '{list} and {n} more',
+    'mu.conflict': 'a merge conflict is unresolved. Resolve it and load the file again.',
+    'mu.empty': 'the file is empty. Get the original again and load it.',
+    'mu.cut': 'the file looks cut off. Get the original again; if it is complete, add an empty line at the end and load it.',
+    'mu.open': 'a bracket, quote or expression is left open. Fix the line and load the file again.',
+    'mu.repeat': 'the same setting appears twice. The object header above it was deleted or shifted; fix it and load the file again.',
+    'mu.line': 'this line could not be understood; it may be misplaced or badly indented. Fix it and load the file again.',
+    'mu.unknown': 'the tool does not recognise this object or expression. Send its name as feedback.',
+    'stop.model': 'The model could not be read in full.', 'stop.report': 'Part of the report could not be read.', 'stop.why': 'The selected item may be used in the unread part, so no removal script is given.',
     'n.splitLayout': 'Model files are not in the usual layout|In the model {name}, objects are defined outside their usual files (for example Tabular Editor\'s one-file-per-object layout, or a relationship inside model.tmdl). The analysis is complete, but a cleaned copy is not produced for this layout. Use the Tabular Editor script to remove items, or save the model with Power BI Desktop and load it again.',
     'n.reportPartUnreadable': 'Part of the report could not be read|This part could not be parsed (broken JSON, or a merge conflict may be left in it): {name}. What it uses is unknown, so nothing was marked unused; open the file in Power BI Desktop, save it again and reload.',
     'n.assumedBinding': 'Reports linked to the only model|{reports} assumed to use the {model} model. If they use another model, load that one too.',
@@ -370,7 +388,7 @@ export const DICT = {
     'chk.removed': '{n} {n|item|items} removed from the copy', 'chk.noLoss': 'No other item was lost', 'chk.reportFields': 'No report field went missing because of the cleanup',
     'chk.formulas': 'No new broken references in the remaining formulas', 'chk.metadata': 'Security, perspective and translation entries do not point at removed items', 'chk.already': 'already in the original: {names}', 'chk.liveKept': 'Every used item is still used',
     'c.skippedTitle': 'Not removed automatically ({n})',
-    'sk.modelUnread': 'part of the model was not recognised; it may be used there', 'sk.splitLayout': 'model files are not in the usual layout; nothing is removed from the copy in this layout',
+    'sk.modelUnread': 'part of the model was not recognised; it may be used there', 'sk.reportUnread': 'part of the report could not be read; it may be used there', 'sk.splitLayout': 'model files are not in the usual layout; nothing is removed from the copy in this layout',
     'sk.importTable': 'imported table; remove its query in Power Query', 'sk.calcGroup': 'calculation group', 'sk.reportMeasure': 'report measure; remove it inside the report',
     'sk.dataColumn': 'data column; remove it in Power Query', 'sk.inReport': 'used in the report (including hidden pages or bookmarks)', 'sk.structural': 'used in: {detail}', 'sk.calcTableCol': 'column of a calculated table; remove it from the table\'s DAX formula', 'sk.sameName': 'another item differs only by letter case; remove it by hand', 'sk.breaks': 'would break: {detail}',
     'c.download': 'Download {name}', 'c.downloadNote': 'The original was not touched. Save the copy to a separate folder. Nothing in the copy is replaced with ***, so it keeps working: if the model holds a password or key, the copy holds it too.', 'c.saved': 'Saved.', 'c.savedZip': 'Saved. claude.ai cannot download the .pbit extension directly, so the file is inside a ZIP; use the .pbit inside it.', 'c.saveFail': 'Could not save ({why}).',
@@ -502,8 +520,13 @@ export function reasonText(t, r) {
 export function noteText(t, note) {
   const a = note.args || {};
   const p = { ...a, reports: Array.isArray(a.reports) ? a.reports.join(', ') : a.reports };
-  const [title, text] = t('n.' + note.code, p).split('|');
-  return { title, text: text || '', err: !!note.err };
+  // Model tam okunamadı: tek satır; en açık neden, onun ilk yeri ve ne yapılacağı
+  if (note.code === 'modelPartUnreadable' && a.items) {
+    const code = ['conflict', 'empty', 'cut', 'open', 'repeat', 'line', 'unknown'].find(w => a.why.includes(w)), first = a.items[a.why.indexOf(code)], rest = a.items.length - 1;
+    p.name = rest ? t('mu.more', { list: first, n: rest }) : first; p.why = t('mu.' + code);
+  }
+  const s = t('n.' + note.code, p), i = s.indexOf('|');   // metindeki "|" (ör. "|||||||" çakışma işareti) ayraç sayılmaz
+  return { title: i < 0 ? s : s.slice(0, i), text: i < 0 ? '' : s.slice(i + 1), err: !!note.err };
 }
 /** Bir rapor kullanımının nerede olduğunu anlatır: "Rapor › Sayfa › Görsel · görsel alanı · gizli sayfa" */
 export function usageText(t, u, multiReport) {

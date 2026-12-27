@@ -229,7 +229,7 @@ export function scanM(expr) {
 
 const AUTO_DATE = /^(LocalDateTable|DateTableTemplate)_/i;
 // unread: aracın tanımadığı nesne ya da ifade (K5: varken hiçbir öğe aday olmaz). split: nesneler olağan dosyaların dışına dağılmış (temiz kopya üretilmez).
-function emptyModel() { return { tables: [], relationships: [], roles: [], roleDefs: [], functions: [], expressions: [], dataSources: [], unread: [], split: false }; }
+function emptyModel() { return { tables: [], relationships: [], roles: [], roleDefs: [], functions: [], expressions: [], dataSources: [], unread: [], unreadWhy: {}, split: false }; }
 function newTable(name) {
   return { name, hidden: false, system: AUTO_DATE.test(name), dataCategory: '', calculated: false, expr: '', calcGroup: false, calcItems: [], columns: [], measures: [], hierarchies: [], queries: [], parts: [], calendars: [], selectionExprs: [], others: [], refresh: '', description: '' };
 }
@@ -476,11 +476,26 @@ function tmdlTop(lines) {
 }
 /** İfadenin yarıda kaldığını gösteren izler: kapanmamış parantez ya da tırnak, sonda işleç. Yorumlar ve metinler sayılmaz. */
 function tmdlOpenExpr(text) {
-  const bare = text.replace(/"(?:[^"]|"")*"/g, '""').split('\n').map(l => l.replace(/(\/\/|--).*$/, '')).join('\n').replace(/\/\*[\s\S]*?\*\//g, '');
+  // Soldan sağa tek geçiş: metin, köşeli ya da tırnaklı ad ve yorum hangisi önce başlıyorsa odur (addaki "(", "//" ya da tırnak ayraç sayılmaz)
+  const bare = text.replace(/"(?:[^"]|"")*"|'(?:[^'\n]|'')*'|\[[^\]\n]*\]|(?:\/\/|--).*|\/\*[\s\S]*?\*\//g, m => (m[0] === '"' ? '""' : m[0] === "'" || m[0] === '[' ? 'x' : ''));
   const n = ch => bare.split(ch).length - 1;
-  return n('(') > n(')') || n('"') % 2 === 1 || /(^|[^\w\s\])}"'%.#!?;`])\s*$/.test(bare);
+  return n('(') > n(')') || n('"') % 2 === 1 || /(^|[^\p{L}\p{N}_\s\])}"'%.#!?;`])\s*$/u.test(bare);
 }
-/** Dosyada okuyucunun anlamadığı yerler: [{ line, text }] (line 1'den başlar). Boş liste: dosya baştan sona okundu.
+/** Aynı nesnede birden çok kez yazılabilen ayarlar. Ötekiler bir nesnede bir kez olur: ikincisi, arada bir nesne başlığının silindiğini ya da
+    kaydığını gösterir (ikinci ilişkinin fromColumn'u ilkinin üstüne yazılıyor, ilk ilişkinin anahtarı "kullanılmıyor" çıkıyordu: olcu-elegi-3-01). */
+const TMDL_MULTI = /^(groupByColumn|associatedColumn|column)$/;
+/** Satır sonuyla bitmeyen dosya yine de tam mı? Yalnız iki biçimde kesindir; ikisinde de dosyanın devamında öğe kullanan bir şey olamaz:
+    - tek tablolu dosya, bölümden (partition) SONRA gelen tablo düzeyinde ek açıklamayla bitiyor (ölçü, sütun ve bölümler ek açıklamadan önce yazılır),
+    - içinde tablo, ilişki, rol, ifade bulunmayan model.tmdl, "ref …" satırıyla bitiyor. */
+function tmdlWholeTail(lines, last, lowerPath) {
+  const top = tmdlTop(lines).map(b => b[0].trim()), t = lines[last].trim();
+  if (/(^|\/)model\.tmdl$/.test(lowerPath)) return /^ref\s+\w+\s+\S/.test(lines[last]) && top.every(h => TMDL_TOP_KNOWN.test(h));
+  if (top.length !== 1 || !TMDL_TABLE.test(top[0]) || indentOf(lines[last]) !== 1 || !/^annotation\s+\S/.test(t)) return false;
+  return lines.some((l, i) => i < last && indentOf(l) === 1 && /^partition\s/.test(l.trim()));
+}
+/** Dosyada okuyucunun anlamadığı yerler: [{ line, text, why }] (line 1'den başlar). Boş liste: dosya baştan sona okundu.
+    why: conflict (çakışma işareti) · line (anlaşılmayan ya da yeri kaymış satır) · repeat (yinelenen ayar) · empty (boş dosya) ·
+    cut (son satırı tamamlanmamış) · open (parantez, tırnak ya da çit açık kalmış).
     Bunlardan biri varken o modelde hiçbir öğe "kullanılmıyor" sayılmaz ve temiz kopyadan bir şey silinmez (K5). */
 const TMDL_TABLE = /^(createOrReplace\s+)?(ref\s+)?table\s+[^:=\s]/;
 export function tmdlOdd(lines, lowerPath = '', endsWithNewline = true) {
@@ -488,36 +503,44 @@ export function tmdlOdd(lines, lowerPath = '', endsWithNewline = true) {
   // prev: bir önceki dolu satırın düzeyi (-1: henüz nesne açılmadı). expr: içinde bulunulan "ad = ifade" başlığının düzeyi;
   // ifadenin devam satırları başlıktan en az iki düzey içeridedir ve girintileri serbesttir.
   // leaf: önceki satır "ad: değer" ayar satırı ya da ek açıklamaydı (annotation); bunların çocuğu olmaz.
+  // props: her düzeyde, içinde bulunulan nesnenin o ana kadar görülen ayarları.
+  const props = [];
   let fence = false, last = -1, prev = -1, expr = null, leaf = false, inTable = false;
   lines.forEach((l, i) => {
     const t = l.trim(), ticks = (l.match(/```/g) || []).length;
     if (t) last = i;
-    if (tmdlOddLine(l, fence)) odd.push({ line: i + 1, text: cut(l) });
+    if (tmdlOddLine(l, fence)) odd.push({ line: i + 1, text: cut(l), why: TMDL_CONFLICT.test(l) ? 'conflict' : 'line' });
     else if (!fence && t && !t.startsWith('///')) {
       const ind = indentOf(l);
       if (expr !== null && ind <= expr + 1) expr = null;
       if (ind === 0) inTable = TMDL_TABLE.test(t);   // çeviri ve perspektif dosyalarında "table", "column" başka düzeylerde olur
       const lv = expr !== null || !inTable ? null : /^(measure|column|partition|hierarchy|calculationGroup)(\s+[^:=\s]|$)/.test(t) ? 1 : TMDL_TABLE.test(t) ? 0 : null;
       // Sahipsiz ya da yeri kaymış satır: çocuğu olamayacak bir satırın altında, ya da tablo nesnesi (ölçü, sütun, bölüm) yanlış düzeyde
-      if (expr === null && (ind > prev + (leaf ? 0 : 1) || (lv !== null && ind !== lv))) odd.push({ line: i + 1, text: cut(l) });
+      if (expr === null && (ind > prev + (leaf ? 0 : 1) || (lv !== null && ind !== lv))) odd.push({ line: i + 1, text: cut(l), why: 'line' });
+      if (expr === null) {
+        props.length = Math.min(props.length, ind + 1);   // bu satırın altındaki eski nesne kapandı
+        const p = /^([A-Za-z]\w*)\s*:/.exec(t);
+        if (p && !TMDL_MULTI.test(p[1])) { const seen = props[ind] = props[ind] || new Set(); if (seen.has(p[1])) odd.push({ line: i + 1, text: cut(l), why: 'repeat' }); seen.add(p[1]); }
+      }
       if (expr === null) { prev = ind; leaf = /^[A-Za-z]\w*\s*:/.test(t) || TMDL_SKIP.test(t); if (TMDL_ASSIGN.test(t) || /=\s*(```.*)?$/.test(t)) expr = ind; }
     }
     if (ticks % 2 === 1) fence = !fence;
   });
   // Boş (0 bayt ya da yalnız boşluk) model dosyası: içeriği gelmemiş. TMDLScripts klasörü modelin parçası değildir, boş olabilir.
-  if (last < 0) { if (!/(^|\/)tmdlscripts\//.test(lowerPath)) odd.push({ line: 1, text: '' }); return odd; }
+  // İçinde yalnız boş satır kalmış relationships.tmdl de sağlamdır: temizlenmiş kopya son ilişkiyi kaldırınca dosyayı böyle bırakır (0 bayt ise bildirilir).
+  if (last < 0) { if (!/(^|\/)tmdlscripts\//.test(lowerPath) && !(/(^|\/)relationships\.tmdl$/.test(lowerPath) && lines.length > 1)) odd.push({ line: 1, text: '', why: 'empty' }); return odd; }
   // Yarıda kesilmiş dosya: çit kapanmamış ya da son ifade açık kalmış (kapanmamış parantez, tırnak, sonda işleç).
   // Satır sonunda kesilen dosya metinden anlaşılamaz.
   // Son satırı satır sonuyla bitmeyen dosya da kesik sayılır: Power BI Desktop ve Tabular Editor her dosyayı satır sonuyla bitirir
-  // (515 gerçek dosyanın 515'i), yarıda kalan kopyalama ise neredeyse hep satır ortasında biter.
-  if (fence || !endsWithNewline) { odd.push({ line: last + 1, text: cut(lines[last]) }); return odd; }
+  // (515 gerçek dosyanın 515'i), yarıda kalan kopyalama ise neredeyse hep satır ortasında biter. Tam olduğu kesin iki biçim: tmdlWholeTail.
+  if (fence || (!endsWithNewline && !tmdlWholeTail(lines, last, lowerPath))) { odd.push({ line: last + 1, text: cut(lines[last]), why: endsWithNewline ? 'open' : 'cut' }); return odd; }
   const ind = indentOf(lines[last]); let h = last;
   for (let j = last - 1; j >= 0; j--) { if (lines[j].trim() && indentOf(lines[j]) < ind) { h = j; break; } }
   const head = [h, last].find(j => TMDL_ASSIGN.test(lines[j].trim()) && !TMDL_SKIP.test(lines[j].trim()));
   if (head !== undefined) {
     const lvl = indentOf(lines[head]);   // ifadenin altındaki ayar satırları ("ad: değer") ifadenin parçası değildir
     const txt = lines.slice(head, last + 1).filter((l, k) => !k || !(indentOf(l) === lvl + 1 && (TMDL_SKIP.test(l.trim()) || /^[A-Za-z]\w*\s*:/.test(l.trim())))).join('\n');
-    if (tmdlOpenExpr(txt.slice(txt.indexOf('=') + 1)) && !odd.some(o => o.line === last + 1)) odd.push({ line: last + 1, text: cut(lines[last]) });
+    if (tmdlOpenExpr(txt.slice(txt.indexOf('=') + 1)) && !odd.some(o => o.line === last + 1)) odd.push({ line: last + 1, text: cut(lines[last]), why: 'open' });
   }
   return odd;
 }
@@ -528,14 +551,15 @@ export function modelFromTmdl(files) {
     const lines = tmdlLines(String(f.text).replace(/^\uFEFF/, '')), lp = f.path.toLowerCase(), base = f.path.split('/').pop();
     const miss = what => out.unread.push(`${base}: ${what}`);
     // Okuyucunun anlamadığı satır, çakışma işareti, boş ya da kesik dosya (K5): okuma sürer, ama model "tam okunamadı" sayılır
-    tmdlOdd(lines, lp, /[\r\n]$/.test(f.text)).forEach(o => out.unread.push(`${base}:${o.line}${o.text ? ' «' + o.text + '»' : ''}`));
-    // Klasörsüz seçilen rol dosyası da içeriğinden tanınır; yoksa yalnız güvenlik kuralında geçen öğe "kullanılmıyor" görünürdü
-    if (/(^|\/)roles\//.test(lp) || lines.some(l => /^role\s/.test(l))) {
-      const def = { name: base.replace(/\.tmdl$/i, ''), permission: 'read', tables: [] };
-      const hdr = lines.find(l => /^role\s/.test(l) && indentOf(l) === 0);
-      if (hdr) def.name = tmdlName(hdr.trim().replace(/^role\s+/, '')).name;
-      const rp = tmdlProps(lines, 1); if (typeof rp.modelPermission === 'string') def.permission = rp.modelPermission;
-      tmdlBlocks(lines, 1).forEach(b => {
+    tmdlOdd(lines, lp, /[\r\n]$/.test(f.text)).forEach(o => { const k = `${base}:${o.line}${o.text ? ' «' + o.text + '»' : ''}`; out.unread.push(k); out.unreadWhy[k] = o.why; });
+    // Rol da öteki nesneler gibi içeriğinden tanınır ve yalnız kendi bloğu okunur: aynı dosyadaki tablo, ilişki ve öbür roller de okunur
+    // (önceden dosyanın tamamı tek rol sayılıyor, tablo uyarısız kayboluyordu: olcu-elegi-3-02).
+    const top = tmdlTop(lines), roleBlocks = top.filter(b => /^role\s/.test(b[0])), alone = roleBlocks.length === 1 && top.length === 1;
+    const readRole = b => {
+      const file = base.replace(/\.tmdl$/i, ''), def = { name: file, permission: 'read', tables: [] };
+      if (/^role\s/.test(b[0])) def.name = tmdlName(b[0].trim().replace(/^role\s+/, '')).name;
+      const from = alone || !roleBlocks.length ? file : def.name, rp = tmdlProps(b, 1); if (typeof rp.modelPermission === 'string') def.permission = rp.modelPermission;
+      tmdlBlocks(b, 1).forEach(b => {
         if (!/^tablePermission\b/.test(b[0].trim())) return;
         const o = tmdlObject(b, 1), tp = tmdlProps(o.rest, 2);
         const olsTable = typeof tp.metadataPermission === 'string' && tp.metadataPermission !== 'default' ? tp.metadataPermission : '';
@@ -544,16 +568,18 @@ export function modelFromTmdl(files) {
           return { column: co.name, permission: co.hasExpr && co.expr ? co.expr : (typeof cp.metadataPermission === 'string' ? cp.metadataPermission : 'default') };
         });
         def.tables.push({ table: o.name, expr: o.hasExpr ? o.expr : '', ols: !!olsTable || olsColumns.length > 0, olsTable, olsColumns });
-        if (o.hasExpr && o.expr) out.roles.push({ name: base.replace(/\.tmdl$/i, '') + ' › ' + o.name, table: o.name, expr: o.expr });
+        if (o.hasExpr && o.expr) out.roles.push({ name: from + ' › ' + o.name, table: o.name, expr: o.expr });
       });
       out.roleDefs.push(def);
-      return;
-    }
+    };
+    if (!top.length && /(^|\/)roles\//.test(lp)) { readRole(lines); return; }   // "role" başlığı silinmiş rol dosyası
+    if (roleBlocks.length && top.length > roleBlocks.length) out.split = true;          // rol, başka nesneyle aynı dosyada: temiz kopya üretilmez
     // Dosya adına değil içeriğe bakılır: nesne hangi dosyada olursa olsun okunur (Tabular Editor'ın "nesne başına dosya" düzeni,
     // model.tmdl içindeki ilişki, tek dosyada iki tablo). Tanınmayan nesne türü sessizce atlanmaz, model.unread'e yazılır.
-    const top = tmdlTop(lines), tableBlocks = top.filter(b => /^(createOrReplace\s+)?table\s/.test(b[0].trim())).length;
+    const tableBlocks = top.filter(b => /^(createOrReplace\s+)?table\s/.test(b[0].trim())).length;
     top.forEach(b => {
       const h = b[0].trim(), kw = h.split(/\s/)[0];
+      if (kw === 'role') { readRole(b); return; }
       if (kw === 'function') { const o = tmdlObject(b, 0); out.functions.push({ name: o.name, expr: tmdlDaxLines(b) }); return; }
       if (kw === 'expression') {
         const o = tmdlObject(b, 0);
@@ -1370,9 +1396,9 @@ export function analyze(project) {
   const autoDate = tables.filter(t => t.system).length;
   const roleFindings = roleAudit(model);
   return {
-    label: project.label, source: project.source || null, hasModel, hasReport, modelUnread, splitLayout, nodes, items, tables, tableItems, duplicates, sameExpr, broken, autoDate,
+    label: project.label, source: project.source || null, hasModel, hasReport, modelUnread, reportUnread: unread, splitLayout, nodes, items, tables, tableItems, duplicates, sameExpr, broken, autoDate,
     reports: reports.map(r => ({ name: r.name, pages: r.pages, visuals: r.visuals, pageOrder: r.pageOrder || [] })),
-    missing: [...missing.values()], notes: [...(project.notes || []), ...(unread.length ? [{ code: 'reportPartUnreadable', err: true, args: { name: unread.join(', ') } }] : []), ...(modelUnread.length ? [{ code: 'modelPartUnreadable', err: true, args: { name: modelUnread.join(', ') } }] : []), ...(splitLayout ? [{ code: 'splitLayout', args: { name: project.label } }] : []), ...roleFindings.map(roleNote)], binary: !!project.binary, live: !!project.live, roleFindings,
+    missing: [...missing.values()], notes: [...(project.notes || []), ...(unread.length ? [{ code: 'reportPartUnreadable', err: true, args: { name: unread.join(', ') } }] : []), ...(modelUnread.length ? [{ code: 'modelPartUnreadable', err: true, args: { name: modelUnread.join(', '), items: modelUnread, why: modelUnread.map(x => (model.unreadWhy || {})[x] || 'unknown') } }] : []), ...(splitLayout ? [{ code: 'splitLayout', args: { name: project.label } }] : []), ...roleFindings.map(roleNote)], binary: !!project.binary, live: !!project.live, roleFindings,
     relationships: model ? model.relationships : [], roles: model ? model.roles : [], roleDefs: model ? (model.roleDefs || []) : [], expressions: model ? (model.expressions || []) : [], dataSources: model ? (model.dataSources || []).map(d => (d.type ? d : dataSourceOf(d))) : []
   };
 }
@@ -1505,10 +1531,15 @@ export function removalPlan(res, selection) {
 export const nodeLabel = n => n.kind === 'column' ? `${n.table}[${n.name}]` : (n.table ? `${n.table}[${n.name}]` : `[${n.name}]`);
 function labelOf(res, u) { return u.kind === 'table' ? `'${res.tables[u.id].name}'` : nodeLabel(res.nodes[u.id]); }
 
+/** Model ya da rapor tam okunamadıysa 'model' / 'report', okunduysa null. Okunamayan yerde neyin kullanıldığı bilinmez:
+    bu durumda "bozulan bir şey yok" denmez, silme betiği ve Power Query adımı verilmez (K5, olcu-elegi-3-04). */
+export const notFullyRead = res => ((res.modelUnread || []).length ? 'model' : (res.reportUnread || []).length ? 'report' : null);
+
 /** Tabular Editor (2 ya da 3) için C# betiği ve Power Query'de kaldırılacak sütunlar. */
 export function teScript(res, plan, t) {
   const oneLine = s => String(s).replace(/\s+/g, ' '); // ad içindeki satır sonu yorumdan koda taşmasın
   const cs = s => String(s).replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\r/g, '\\r').replace(/\n/g, '\\n').replace(/\t/g, '\\t');
+  const stop = notFullyRead(res); if (stop) return { script: '// ' + t('stop.' + stop) + ' ' + t('stop.why'), powerQuery: '' };
   const lines = [t('script.head1'), t('script.head2')];
   const pq = new Map();
   // Silinmeyecek bir öğenin kullandığı öğe betiğe girmez (aksi halde kalan öğe kırık formülle kalır).

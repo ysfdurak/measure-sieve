@@ -1,6 +1,6 @@
 // Measure Sieve · tarayıcı arayüzü
 // Dosyaları okur, çekirdeğe (core.js) verir ve sonucu çizer. Hesap yapmaz; tüm kararlar çekirdekte.
-import { extractGroup, buildProjects, analyze, removalPlan, teScript, sniff, STATUS_ORDER, CANDIDATE, norm, nodeLabel, tokenizeDax, readZipEntry, entryLimit, LIMITS, foldName, newestProject, flatPartsLost } from './core.js';
+import { extractGroup, buildProjects, analyze, removalPlan, teScript, notFullyRead, sniff, STATUS_ORDER, CANDIDATE, norm, nodeLabel, tokenizeDax, readZipEntry, entryLimit, LIMITS, foldName, newestProject, flatPartsLost } from './core.js';
 import { makeT, reasonText, noteText, usageText, listNames, LANGS } from './i18n.js';
 import { sampleEntries, sampleName } from './sample.js';
 import { cleanupPlan, buildCleanFiles, verifyCopy, packCopy } from './clean.js';
@@ -165,20 +165,26 @@ function renderTop() {
   $('#sources').innerHTML = state.sample ? `<span class="source sample">${esc(t('sample.badge'))}</span>` : state.extractions.map((x, i) => `<span class="source">${esc(x.label)}<button class="srcx" type="button" data-drop="${i}" title="${esc(t('chip.remove', { name: x.label }))}" aria-label="${esc(t('chip.remove', { name: x.label }))}">×</button></span>`).join('');
   if (!R) { $('#headline').textContent = ''; $('#scope').textContent = ''; $('#sieve').innerHTML = ''; $('#chips').innerHTML = ''; $('#mapNote').hidden = true; $('#notices').innerHTML = notesHtml(state.loadNotes); return; }
   const items = itemsOfTab(), n = s => items.filter(x => x.status === s).length, cand = n('unused') + n('chain'), rev = n('review');
-  const notes = [...state.loadNotes, ...(state.projectNotes || []), ...R.notes];
+  // Model ya da rapor tam okunamadıysa ilk söylenen budur; "0 tanesi kullanılmıyor" temiz bir modelin sonucu gibi okunuyordu (olcu-elegi-3-06)
+  const isStop = x => x.code === 'modelPartUnreadable' || x.code === 'reportPartUnreadable', stop = R.notes.filter(isStop);
+  const notes = [...state.loadNotes, ...(state.projectNotes || []), ...R.notes.filter(x => !isStop(x))];
   let head;
   if (!R.hasModel && notes.some(x => x.code === 'emptyModel')) head = esc(t('head.emptyModel'));
   else if (!R.hasModel) head = esc(t('head.noModel', { n: R.items.filter(x => x.kind === 'measure').length }));
   else if (!R.hasReport) head = esc(t('head.noReport', { n: R.items.filter(x => x.kind === 'measure').length }));
+  else if (stop.length) head = esc(noteText(t, stop[0]).title) + '.';
   else if (!cand && !rev) head = esc(t('head.allUsed.' + state.tab, { n: items.length }));
   else head = t('head.cand.' + state.tab, { n: items.length, c: cand }) + (rev ? esc(t('head.review', { r: rev })) : '');
   $('#headline').innerHTML = head;
   const reps = R.reports;
-  $('#scope').textContent = state.sample ? t('scope.sample') : R.hasReport ? t('scope.files', { r: reps.length, p: reps.reduce((a, x) => a + x.pages, 0), v: reps.reduce((a, x) => a + x.visuals, 0) }) : '';
+  $('#scope').textContent = stop.length && R.hasModel && R.hasReport ? '' : state.sample ? t('scope.sample') : R.hasReport ? t('scope.files', { r: reps.length, p: reps.reduce((a, x) => a + x.pages, 0), v: reps.reduce((a, x) => a + x.visuals, 0) }) : '';
+  $('#scope').hidden = !$('#scope').textContent;
   if (!R.hasModel && R.binary) notes.push({ code: 'binary' });
   else if (!R.hasModel && R.live) notes.push({ code: 'live' });
   if (!R.hasReport && R.hasModel) notes.push({ code: 'noReport' });
-  let html = notesHtml(notes);
+  // Başlıkta söylenen not yinelenmez: altında yalnız nedeni ve ne yapılacağı yazar
+  const headed = R.hasModel && R.hasReport ? 1 : 0;
+  let html = notesHtml(stop.slice(0, headed), true) + notesHtml([...stop.slice(headed), ...notes]);
   if (R.duplicates.length && state.tab === 'measure') html += groupsHtml('dup', R.duplicates, ' = ', R);
   if (R.sameExpr.length && state.tab === 'measure') html += groupsHtml('near', R.sameExpr, ' ~ ', R);
   if (R.broken.length) html += `<div class="notice err"><b>${esc(t('brk.title', { n: R.broken.length }))}</b><span>${esc(t('brk.text', { names: listNames(t, brokenNames(R), 6) }))}</span></div>`;
@@ -201,10 +207,10 @@ function groupsHtml(kind, groups, sep, R) {
   const one = g => { const ids = all ? g : g.slice(0, NAME_MAX); return ids.map(id => `<button class="jump" type="button" data-jump="n:${esc(id)}">${esc(R.nodes[id].name)}</button>`).join(sep) + (ids.length < g.length ? ` <span class="muted">+${g.length - ids.length}</span>` : ''); };
   return `<div class="notice info"><b>${esc(t(kind + '.title', { n: groups.length }))}</b><span>${esc(t(kind + '.text'))}</span><div class="links">${shown.map(one).join('<span class="muted">·</span>')}</div>${big ? `<div><button class="btn" type="button" data-groups="${kind}" aria-expanded="${all}">${esc(t(all ? 'grp.less' : 'grp.all', { n: groups.length }))}</button></div>` : ''}</div>`;
 }
-function notesHtml(notes) {
+function notesHtml(notes, textOnly = false) {
   const seen = new Set();
   return notes.map(x => noteText(t, x)).filter(x => { const k = x.title + x.text; if (seen.has(k)) return false; seen.add(k); return true; })
-    .map(x => `<div class="notice${esc(x.err ? ' err' : '')}"><b>${esc(x.title)}</b><span>${esc(x.text)}</span></div>`).join('');
+    .map(x => `<div class="notice${esc(x.err ? ' err' : '')}">${textOnly ? '' : `<b>${esc(x.title)}</b>`}<span>${esc(x.text)}</span></div>`).join('');
 }
 function formulaHtml(n, R) {
   if (n.expr == null) return `<p class="muted m0">${esc(t('d.noFormula'))}</p>`;
@@ -286,6 +292,16 @@ function renderPanel() {
   const R = state.res, go = $('#toPanel');
   go.hidden = !R || !state.selected.size; go.textContent = t('panel.jump', { n: state.selected.size });
   if (!R) { $('#panel').innerHTML = `<h2>${esc(t('panel.title'))}</h2><p class="muted">${esc(t('panel.empty'))}</p>`; return; }
+  // Okunamayan yer varken silme sırası, "bozulan bir şey yok" ve betik verilmez (olcu-elegi-3-04)
+  const stop = notFullyRead(R);
+  if (stop && state.selected.size) {
+    $('#panel').innerHTML = `<h2>${esc(t('panel.title'))}</h2>
+      <div class="impact warn" id="panelStop"><b>${esc(t('stop.' + stop))}</b><span>${esc(t('stop.why'))}</span></div>
+      <button class="btn" type="button" data-copy="tsv">${esc(t('btn.tsv'))}</button>
+      <div class="copied" id="copied" role="status"></div>
+      <textarea id="out" readonly hidden aria-label="${esc(t('out.label'))}"></textarea>`;
+    return;
+  }
   const plan = removalPlan(R, selection()), secret = plan.units.length ? scriptWarning(t, teScript(R, plan, t)) : '';
   const warn = plan.warnings.map(w => {
     if (w.code === 'breaks') return t('w.breaks', { label: esc(w.label), names: esc(listNames(t, w.names, 3)) });
