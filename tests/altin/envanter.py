@@ -1,8 +1,8 @@
 """Kural envanteri: uygulamanın "kullanılıyor" saydığı her yer için küçük bir model. Her modelde kuralı tetikleyen öğe ve yanındaki komşusu
 (aynı türden, kullanılmayan) birlikte durur: "Boş Ölçü", "Not" ve aşağıda eklenen komşular aday çıkmalı. Model kuralları TMDL ve BIM ile,
 rapor kuralları PBIR ve eski biçimle sorulur. Dizin BENI-OKU.md'de. Doğru liste kurucunun kaydından çıkar (hesap.gercek)."""
+import itertools
 import json
-import re
 
 from defter import KM, KS, gorsel, olcu, rapor_kur, suz, temel
 from model import C, alan, dosya, kol, lit, olc, paketle, tablo
@@ -276,6 +276,21 @@ def niteliksiz_sutun(M):
     goster(M, ("m", "Ölçüler", "Kullanan"))
 
 
+def yakindaki_tablo(M):
+    """Niteliksiz [Köşe], aynı formülde anılan Satış'ındır; Ürün'deki aynı adlı sütun komşudur."""
+    M.t("Ürün")["cols"].append(kol("Köşe"))
+    M.tables.append({**tablo("Ölçüler"), "cols": [kol("Yer Tutucu")], "meas": [olc("Kullanan", "CALCULATE(SUM('Satış'[Tutar]), [Köşe] = \"A\")", [KS, C("Satış", "Tutar")])]})
+    goster(M, ("m", "Ölçüler", "Kullanan"))
+
+
+def tablodan_sayilan(M):
+    """Bir tablo yalnız yaşayan hesaplanmış tablonun formülünde, bütün olarak geçiyor: tablo durur, sütunu "kontrol et"."""
+    M.tables.append({**tablo("Kaynak Liste"), "cols": [kol("Kod")]})
+    hesapli_tablo("SELECTCOLUMNS('Kaynak Liste', \"A\", 1)", [("t", "Kaynak Liste")], [("A", "[A]")], "A")(M)
+    M.gri.add(C("Kaynak Liste", "Kod"))
+    beklenen_durum(M, review=[C("Kaynak Liste", "Kod")])
+
+
 def iliskili_bos_tablo(M):
     """Kullanılmayan hesaplanmış tablo bir ilişkinin ucunda: tablo da ilişki de kopyadan çıkar."""
     H = tablo("Silinecek Tablo")
@@ -439,6 +454,8 @@ MODEL = [
     ("tarih düzeyi yazımı", tarih_duzeyi, None),
     ("formülün ürettiği sütun", degisken_sutunu, None),
     ("SUMX içinde niteliksiz sütun", niteliksiz_sutun, None),
+    ("niteliksiz sütun, yanında tablosu", yakindaki_tablo, None),
+    ("yalnız hesaplanmış tablonun saydığı tablo", tablodan_sayilan, None),
     ("ilişkideki kullanılmayan hesaplanmış tablo", iliskili_bos_tablo, None),
     ("çeviri, eş anlamlı ve perspektif kaydı", ceviriler, _ceviri_dosyasi),
     ("anahtar işaretli sütun", tarih_anahtari, None),
@@ -493,8 +510,8 @@ def sayfada(durum, tur=None, bagla=None):
     return f
 
 
-def ayni_adli_sayfalar(M):
-    for i, durum in enumerate(("hidden", "normal"), 1):
+def ayni_adli_sayfalar(M, sira=("hidden", "normal")):
+    for i, durum in enumerate(sira, 1):
         sayfa(M, f"yan{i}", durum)["display"] = "Yan"
         goster(M, KM, sayfa=i)
         M.reports[0]["pages"][i]["visuals"][0]["name"] = "aynı"
@@ -504,6 +521,18 @@ def bagi_bozuk(M, d):
     """İki model var, bir raporun hangi modele bağlı olduğu okunamıyor: iki modelde de aday olmamalı."""
     p = next(p for p in d if "R2.Report/definition.pbir" in p)
     d[p] = d[p][:40]
+
+
+def raporu_kesik(M, d):
+    """İkinci rapor yarıda kesik: yalnız onda kullanılan ölçü, bağlı olduğu modelde aday olmamalı."""
+    for p in d:
+        if "R2.Report" in p and p.endswith(("/visual.json", ".Report/report.json")):
+            d[p] = d[p][: len(d[p]) // 2]
+
+
+def taninmayan_nesne(M, d):
+    """Modelde uygulamanın bilmediği ifade taşıyan bir nesne var: orada ne kullanıldığı bilinmez."""
+    model_eki("yeni.tmdl", "yeniNesne Kural = [Köşe Ölçüsü]\n\tlineageTag: y-1\n\n", lambda m: m.setdefault("expressions", []).append({"name": "Kural", "kind": "dax", "expression": "[Köşe Ölçüsü]"}))(M, d)
 
 
 def toplanan(M):
@@ -647,6 +676,7 @@ RAPOR = [
     ("gizli sayfa, görselin ipucu", durumla(sayfada("hidden", bagla="ipucu"), used=[KM]), None),
     ("detaya inme sayfasındaki görsel", durumla(sayfada("drill", "Drillthrough"), used=[KM]), None),
     ("aynı adlı biri gizli iki sayfa", durumla(ayni_adli_sayfalar, used=[KM]), None),
+    ("aynı adlı iki sayfa, gizlisi sonra", durumla(lambda M: ayni_adli_sayfalar(M, ("normal", "hidden")), used=[KM]), None),
     ("ikinci raporda kullanılan ölçü", ikinci_rapor, None),
     ("rapor ölçüsü", rapor_olcusu(), None),
     ("rapor ölçüsü yalnız süzgeçte", rapor_olcusu(suzgecte=True), None),
@@ -657,6 +687,10 @@ RAPOR = [
     ("gömülü görünüm dönüşümü", kok(KM), gomulu_alan("dataTransforms", {"selects": [{"expr": alan(KM)}]})),
     ("detaya inme alanı yalnız bağlantıda", kok(KS), pods),
 ]
+
+
+uret_agir = ("iki model, birinin raporu kesik",)  # öteki modelde aday olabilir: yalnız ağır yanlış sorulur
+HASARLI = [("iki model, bağı okunamayan rapor", 2, bagi_bozuk), (uret_agir[0], 2, raporu_kesik), ("tanınmayan nesne türü", 1, taninmayan_nesne)]
 
 
 def ornekler():
@@ -679,14 +713,15 @@ def ornekler():
                     ek = "\t\tmultipleOrEmptySelectionExpression = [Köşe Ölçüsü]\n\n" if "çoklu" in konu else "\t\tnoSelectionExpression = SELECTEDMEASURE()\n\n\t\t\tformatStringDefinition = IF([Köşe Ölçüsü] > 0, \"0\")\n\n"
                     f[p] = f[p].replace("\t\tprecedence: 10\n\n", "\t\tprecedence: 10\n\n" + ek)
             yield f"{konu} ({bicim}, {'PBIR' if rapor == 'pbir' else 'eski rapor'})", [M], f, False
-    for bicim, rapor in (("tmdl", "pbir"), ("bim", "eski")):
+    for (konu, sayi, degistir), (bicim, rapor) in itertools.product(HASARLI, (("tmdl", "pbir"), ("bim", "eski"))):
         i += 1
-        Ms = [temel(f"Kural {i} {x}") for x in ("A", "B")]
-        ikinci_rapor(Ms[0])
+        Ms = [temel(f"Kural {i} {x}") for x in ("A", "B")[:sayi]]
+        if sayi == 2:
+            ikinci_rapor(Ms[0])
         for M in Ms:
             M.zorla_kullan = []
             for R in M.reports:
                 R["bicim"] = rapor
-        f = {**paketle(None, Ms[0], bicim), **paketle(None, Ms[1], bicim)}
-        bagi_bozuk(Ms[0], f)
-        yield f"iki model, bağı okunamayan rapor ({bicim}, {rapor})", Ms, f, True
+        f = {y: x for M in Ms for y, x in paketle(None, M, bicim).items()}
+        degistir(Ms[0], f)
+        yield konu if konu in uret_agir else f"{konu} ({bicim}, {rapor})", Ms, f, True

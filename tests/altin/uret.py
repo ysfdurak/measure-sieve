@@ -38,7 +38,7 @@ SAGLAM = dict(liste=dict(yanlisAday="", yanlisTablo="", kacanAday="", eksikOge="
 HASARLI = dict(liste=dict(yanlisAday="", yanlisTablo="", aday=""), hasar="söylendi", betik=dict(yanlisSilinen="", silinen=""), kopya=dict(yanlisKaldirilan="", kaldirilan=""))
 # Bozuk ama uygulama aday verse de olur; yalnız kullanılana dokunup dokunmadığı sorulur. bag-bozuk: raporun bağlantısı bozuk ama yüklenen tek model var.
 # sonsuz-kesik-*: hiçbir dosyası satır sonuyla bitmeyen modelde rol ya da ifade tam bir sözcükte kesilmiş; sağlamından ayırt edilemez.
-YALNIZ_AGIR = ("bag-bozuk", "sonsuz-kesik-rol", "sonsuz-kesik-ifade")
+YALNIZ_AGIR = ("bag-bozuk", "sonsuz-kesik-rol", "sonsuz-kesik-ifade", *envanter.uret_agir)
 GORULUR = dict(liste=dict(yanlisAday="", yanlisTablo=""), betik=dict(yanlisSilinen=""), kopya=dict(yanlisKaldirilan=""))
 BOZ = [["\tcolumn Tutar\n", "\tcolumn Tutarsız\n"], ['"name": "Tutar"', '"name": "Tutarsız"'], ['"name":"Tutar"', '"name":"Tutarsız"']]  # defterden örneklerinde kopya bilerek böyle bozulur
 MCP_TAM = ("darKirilan", "darEksik", "darKapsam", "secilen", "darKopya", "kopya")
