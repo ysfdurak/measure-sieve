@@ -32,6 +32,12 @@ def yukle(kok):
 HATA = lambda notlar: sorted({k for k, hata in notlar if hata})
 
 
+def _mcp_hasarli(cikti):
+    """Okunamayan modelde öğe adı verilerek istenen plan da betik içermemeli."""
+    return dict(silinen=hesap.ozet(x for dil in cikti.values() for m in dil for x in hesap.betik_oku(m["betik"]) + hesap.power_query_oku(m["pq"])),
+                aday=hesap.ozet(a for dil in cikti.values() for m in dil for durum, a in m["satir"] if durum in ("unused", "chain")))
+
+
 def _mcp(cikti, dogrular):
     """MCP yanıtı metindir: satırlar durum sözcüğü ve "Tablo[Ad]" taşır."""
     sonuc, diller = {k: [] for k in uret.MCP}, []
@@ -45,6 +51,7 @@ def _mcp(cikti, dogrular):
             aday = {ad[a] for durum, a in m["satir"] if durum in ("unused", "chain") and a in ad}
             gorulen = {ad[a] for _, a in m["satir"] if a in ad}
             silinen, _ = hesap.silme_yargi(hesap.betik_oku(m["betik"]) + hesap.power_query_oku(m["pq"]), d["durum"], d["dep"])
+            sonuc["eksikOge"] += [k for k in d["durum"] if k[0] != "t" and k not in gorulen and "LocalDate" not in k]
             sonuc["yanlisAday"] += [k for k in aday if d["durum"][k] == "kullan"]
             sonuc["kacanAday"] += [k for k, x in d["durum"].items() if x == "bos" and k in gorulen and k not in aday] + ([] if gorulen else ["liste boş"])
             sonuc["yanlisSilinen"] += [silinen["yanlisSilinen"]] if silinen["yanlisSilinen"] else []
@@ -64,11 +71,11 @@ def kostur(surum, soru):
     if uret.iz(dosyalar) != g["iz"]:
         return dict(hata="model izi tutmuyor: python3 -B uret.py")
     dogrular = uret.dogrular(Ms)
-    o = surum.sor(dict(files=dosyalar, **({"mcp": [M.ad for M in Ms]} if g["mcp"] else {}), **({"boz": uret.BOZ} if g.get("boz") else {})))
+    o = surum.sor(dict(files=dosyalar, **({"mcp": [M.ad for M in Ms]} if g["mcp"] else {}), **({"ogeler": [f"{t['name']}[{m['name']}]" for t in Ms[0].tables for m in t["meas"]][:20]} if g["mcp"] and g["hasarli"] else {}), **({"boz": uret.BOZ} if g.get("boz") else {})))
     if "cokme" in o:
         return dict(hata="çöktü: " + o["cokme"])
 
-    top = {k: [] for k in ("yanlisAday", "yanlisTablo", "kacanAday", "eksikOge", "aday", "yanlisSilinen", "kirilan", "taninmayan", "silinen", "silinmeyen", "sira", "yanlisKaldirilan", "kaldirilan", "bozulan", "dogrulama")}
+    top = {k: [] for k in ("yanlisAday", "yanlisTablo", "kacanAday", "eksikOge", "aday", "yanlisSilinen", "kirilan", "taninmayan", "silinen", "silinmeyen", "sira", "elleKirilan", "yanlisKaldirilan", "kaldirilan", "bozulan", "dogrulama")}
     uyari = set(HATA(o["notlar"]))
     for d in dogrular:
         pr = next((p for p in o["pr"] if p["model"] and (p["label"] == d["model"] or len(dogrular) == 1)), None)
@@ -82,6 +89,8 @@ def kostur(surum, soru):
         liste, aday = hesap.liste_yargi(durum, ogeler, dict(pr["tablolar"]))
         betik = hesap.betik_oku(pr["betik"]) + hesap.power_query_oku(pr["pq"]) + hesap.betik_oku(pr.get("elleBetik", ""))
         silme, silinen = hesap.silme_yargi(betik, durum, d["dep"])
+        yarim, _ = hesap.silme_yargi(hesap.betik_oku(pr.get("yarimBetik", "")) + hesap.power_query_oku(pr.get("yarimPq", "")), durum, d["dep"])
+        top["elleKirilan"] += [yarim["kirilan"]] if yarim["kirilan"] else []
         kopya, kaldirilan = hesap.silme_yargi(pr["kaldirilan"], durum, d["dep"])
         # Hesaplanmış tablonun sütunu betikle silinemez, betik bunu yorum satırında söyler
         soylenen = set(re.findall(r"^// .*?([^\s:']+(?: [^\[\n]*)?\[[^\n]*?\])", pr["betik"], re.M))
@@ -93,7 +102,7 @@ def kostur(surum, soru):
         top["sira"] += [sira] if sira else []
         top["silinmeyen"] += [k for k in aday if k[0] != "t" and durum.get(k) == "bos" and k not in silinen and not any(k.split("|", 2)[2] in s for s in soylenen)]
         top["yanlisKaldirilan"] += [kopya["yanlisSilinen"]] if kopya["yanlisSilinen"] else []
-        top["kaldirilan"] += sorted(kaldirilan)
+        top["kaldirilan"] += sorted(kaldirilan) + ["elle seçilenler"] * bool(pr.get("elleKopya"))
         top["bozulan"] += [kopya["kirilan"]] * bool(kopya["kirilan"]) + hesap.kopya_farki(dosyalar, pr.get("degisen", {}), pr["kaldirilan"], durum)
         top["dogrulama"] += [pr["dogrulama"]] if pr.get("dogrulama", "tamam") != "tamam" else []
     z = {k: hesap.ozet(v) for k, v in top.items()}
@@ -107,12 +116,12 @@ def kostur(surum, soru):
     else:
         gorunum = {
             "Liste": dict(liste={**al("yanlisAday", "yanlisTablo", "kacanAday", "eksikOge"), "gereksizUyari": hesap.ozet(uyari)}),
-            "Silme betiği": dict(betik=al("yanlisSilinen", "kirilan", "taninmayan", "silinmeyen", "sira")),
+            "Silme betiği": dict(betik=al("yanlisSilinen", "kirilan", "taninmayan", "silinmeyen", "sira", "elleKirilan")),
             "Temiz kopya": dict(kopya={**al("yanlisKaldirilan", "bozulan"), "dogrulama": z["dogrulama"] or "tamam"}),
         }
     if g.get("boz"):
         gorunum["Temiz kopya"]["bozukKopya"] = o["pr"][0].get("sahteOnay", "doğrulama koşmadı")
     if g["mcp"]:
-        gorunum["MCP"] = dict(mcp=_mcp(o["mcp"], dogrular))
+        gorunum["MCP"] = dict(mcp=_mcp_hasarli(o["mcp"]) if g["hasarli"] else _mcp(o["mcp"], dogrular))
     gorunum["Set"] = dict(dogru=uret.iz([(d["model"], d["durum"]) for d in dogrular]))
     return dict(gorunum=gorunum, uyari=bool(uyari))

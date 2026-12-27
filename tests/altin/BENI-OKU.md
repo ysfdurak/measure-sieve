@@ -36,9 +36,9 @@ Her öğe üç durumdan birindedir: **kullanılıyor** (aday olursa yanlış), *
 | Görünüm | Soru |
 |---|---|
 | Liste | Yanlış aday, kaçan aday, listede olmayan öğe, gereksiz "okunamadı" uyarısı |
-| Silme betiği | Tabular Editor betiği ve Power Query adımı küçük bir okuyucuyla açılır: kullanılanı siliyor mu, silince formül bozuluyor mu, aday eksik mi, önce kullananı mı siliyor |
+| Silme betiği | Tabular Editor betiği ve Power Query adımı küçük bir okuyucuyla açılır: kullanılanı siliyor mu, silince formül bozuluyor mu, aday eksik mi, önce kullananı mı siliyor; elle yarım seçimde kalan formülü bozuyor mu |
 | Temiz kopya | Kopya, asıl dosya eksi silinenler mi; doğrulama geçiyor mu; bilerek bozulan kopyayı yakalıyor mu |
-| MCP | Gerçek sunucu süreci, Türkçe ve İngilizce: aynı liste, aynı betik |
+| MCP | Gerçek sunucu süreci, Türkçe ve İngilizce: aynı liste, aynı betik; okunamayan modelde adıyla istenen öğe için de betik yok |
 | Metin | Parola maskeleme, Excel'e yapıştırma |
 
 **Kümeler:** `gundelik` olağan modeller; `zor` seyrek ama geçerli yazımlar; `bozuk` okunamayan yeri olan modeller (hiç aday, betik ve temizlik olmamalı, hasar söylenmeli); `defterden` hata defteri örnekleri.
@@ -47,6 +47,7 @@ Her öğe üç durumdan birindedir: **kullanılıyor** (aday olursa yanlış), *
 ## Bilinen açıklar ve sorulmayanlar
 
 - **Tabular Editor JSON klasörü** okunmuyor, uygulama söylüyor. **Tek dosyasının sonunda satır sonu olmayan model** gereksiz yere kapalı kalıyor, nedeni yazıyor. İkisi de `bilinen.json`'da.
+- **Uygulama hatası (`defterden-015`, `-016`):** elle hem bir ölçü hem de onu formülünde kullanan hesaplanmış tablonun sütunu seçilince betik ölçüyü siler, tabloyu silemez; tablonun formülü bozulur. Kendiliğinden seçilen adaylarda olmaz.
 - **Tam satır sonunda kesilmiş TMDL dosyası** kesildiğini belli etmez; uygulama yanlış aday verebilir. Sorulmuyor, çünkü doğru cevabı dosyadan bulmanın yolu yok.
 - **Defterde olup burada sorulmayanlar:** ekrandaki sayı, düğme, metin ve düzen kayıtları (`tests/ekran`, `tests/ekran-ve-belge.test.mjs`); görsel sayımı ve başlıksız görseller (`tests/lineage.test.mjs`); PBIX okuma ve Desktop bağlantısı (`tests/pbix-clean.test.mjs`, `tests/desktop.test.mjs`); MCP'nin klasör sınırı (`tests/mcp.test.mjs`); yayın ve sürüm kayıtları.
 - Modeller üretilmiştir, gerçek kurum modeli yoktur. PBIX (ikili) sorulmaz.
@@ -58,3 +59,7 @@ Her öğe üç durumdan birindedir: **kullanılıyor** (aday olursa yanlış), *
 3. Başka bir alanda bilerek değişen davranışsa `bilinen.json` → `kabul`'e soru ve neden yazılır (`gundelik`te geçmez). Beklenen yanlışsa `hesap.py` düzeltilir ve `python3 -B tests/altin/uret.py` çalıştırılır; özet bunu büyük yazar.
 
 Haftada bir (pazar 03:47) aynı üreteç yeni modeller kurar ve ana daldaki kod son sürüm etiketiyle yarışır. Yakalanan sorular iş akışının çıktısında durur.
+
+## Ölçüm (27 Aralık 2026)
+
+Soruları yazanın kendi denemesi: geri konan 26 hatanın 24'ü kırmızı; kalan ikisi başka bir koruma yüzünden sonucu değiştirmiyor. 12 zararsız değişikliğin 12'si yeşil. v1.4.4'e karşı yaklaşık 115 model yalnız yeni kodda doğru.

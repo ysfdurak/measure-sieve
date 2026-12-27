@@ -32,7 +32,7 @@ PLAN = [
     ("bozuk", "bozuk2", range(2 * len(model2.BOZ2)), True),
     ("bozuk", "bilinen", [i for i in range(16) if i % 4 in (0, 1)], True),
 ]
-SAGLAM = dict(liste=dict(yanlisAday="", yanlisTablo="", kacanAday="", eksikOge="", gereksizUyari=""), betik=dict(yanlisSilinen="", kirilan="", taninmayan="", silinmeyen="", sira=""),
+SAGLAM = dict(liste=dict(yanlisAday="", yanlisTablo="", kacanAday="", eksikOge="", gereksizUyari=""), betik=dict(yanlisSilinen="", kirilan="", taninmayan="", silinmeyen="", sira="", elleKirilan=""),
               kopya=dict(yanlisKaldirilan="", bozulan="", dogrulama="tamam"))
 HASARLI = dict(liste=dict(yanlisAday="", yanlisTablo="", aday=""), hasar="söylendi", betik=dict(yanlisSilinen="", silinen=""), kopya=dict(yanlisKaldirilan="", kaldirilan=""))
 # Bozuk ama uygulama aday verse de olur; yalnız kullanılana dokunup dokunmadığı sorulur. bag-bozuk: raporun bağlantısı bozuk ama yüklenen tek model var.
@@ -40,10 +40,11 @@ HASARLI = dict(liste=dict(yanlisAday="", yanlisTablo="", aday=""), hasar="söyle
 YALNIZ_AGIR = ("bag-bozuk", "sonsuz-kesik-rol", "sonsuz-kesik-ifade")
 GORULUR = dict(liste=dict(yanlisAday="", yanlisTablo=""), betik=dict(yanlisSilinen=""), kopya=dict(yanlisKaldirilan=""))
 BOZ = [["\tcolumn Tutar\n", "\tcolumn Tutarsız\n"], ['"name": "Tutar"', '"name": "Tutarsız"'], ['"name":"Tutar"', '"name":"Tutarsız"']]  # defterden örneklerinde kopya bilerek böyle bozulur
-MCP = dict(yanlisAday="", kacanAday="", yanlisSilinen="", kirilan="", dilFarki="")
+MCP_HASARLI = dict(silinen="", aday="")
+MCP = dict(yanlisAday="", kacanAday="", eksikOge="", yanlisSilinen="", kirilan="", dilFarki="")
 ADLAR = dict(liste="", betik="", kopya="", mcp="", yanlisAday="kullanılana 'kullanılmıyor' denen", yanlisTablo="kullanılan tabloya 'kullanılmıyor' denen", kacanAday="kullanılmadığı söylenmeyen", eksikOge="listede olmayan",
              gereksizUyari="gereksiz okunamadı uyarısı", aday="okunamayan modelde verilen aday", hasar="okunamayan yer", yanlisSilinen="betiğin sildiği kullanılan öğe", silinen="okunamayan modelde silinen", kirilan="silince bozulan formül",
-             taninmayan="tanınmayan betik satırı", silinmeyen="betikte olmayan aday", sira="betikte silme sırası", yanlisKaldirilan="kopyadan çıkarılan kullanılan öğe", kaldirilan="okunamayan modelde kopyadan çıkarılan", bozulan="kopyada bozulan yer",
+             taninmayan="tanınmayan betik satırı", silinmeyen="betikte olmayan aday", sira="betikte silme sırası", elleKirilan="elle seçimde bozulan formül", yanlisKaldirilan="kopyadan çıkarılan kullanılan öğe", kaldirilan="okunamayan modelde kopyadan çıkarılan", bozulan="kopyada bozulan yer",
              dogrulama="kopya doğrulaması", dilFarki="Türkçe ve İngilizce farkı", dogru="doğru listenin izi", bozukKopya="bilerek bozulan kopya", gizli="maskelenmiş metin", hucre="Excel hücresi")
 # Bu alanlardan biri yanlışsa kırmızı: gerekçeyle geçilemez, iki sürümde de yanlış olması da yetmez (bilinen.json "acik"ta yazmıyorsa)
 AGIR = ["yanlisAday", "yanlisTablo", "yanlisSilinen", "yanlisKaldirilan"]
@@ -104,18 +105,21 @@ def soru_seti(tohum):
         n = sayac.get(kume, 0)
         # Taze sorular son sürüm etiketiyle yarışır; satır sonsuz dosyada bilerek daha temkinli davranılıyor (bilinen.json "acik"), geriye gidiş sayılmaz
         temkin = tohum and not hasarli and tur.startswith(("tek-", "sonsuz", "sonsatir"))
-        mcp = not temkin and n % 6 == 0 and not hasarli and "DataModelSchema" not in dosyalar  # pbit zip ister; MCP klasörle sorulur
+        mcp = not temkin and n % 6 == 0 and (not hasarli or tur not in YALNIZ_AGIR) and "DataModelSchema" not in dosyalar  # pbit zip ister; MCP klasörle sorulur
         b = {**(GORULUR if temkin or tur in YALNIZ_AGIR else HASARLI if hasarli else SAGLAM), "dogru": iz([(d["model"], d["durum"]) for d in dogrular(Ms)])}
         ek = dict(boz=True) if kurucu == "defter" and not hasarli and tur not in dagitik else {}  # doğrulama bozuk kopyayı yakalar mı (hata-defteri.md:2248)
         if ek:
             b["bozukKopya"] = "yakalandı"
-        ekle(kume, tur, dict(kurucu=kurucu, no=no, tohum=tohum, hasarli=hasarli, mcp=mcp, **ek, iz=iz(dosyalar)), {**b, "mcp": MCP} if mcp else b, **k)
+        ekle(kume, tur, dict(kurucu=kurucu, no=no, tohum=tohum, hasarli=hasarli, mcp=mcp, **ek, iz=iz(dosyalar)), {**b, "mcp": MCP_HASARLI if hasarli else MCP} if mcp else b, **k)
 
     for kume, kurucu, numaralar, hasarli in PLAN:
         for no in numaralar:
             modelli(kume, kurucu, no, hasarli)
     for no, (_, kayit, _, _, hasarli) in enumerate(_defter()):
         modelli("defterden", "defter", no, hasarli, defter=kayit)
+    if tohum:  # "defterden" her tohumda aynıdır: yazılı açığı haftalık koşu yeniden bildirmesin
+        acik = {x["soru"] for x in json.loads((BURASI / "bilinen.json").read_text(encoding="utf-8"))["acik"]}
+        sorular = [s for s in sorular if s["kume"] != "defterden" or s["id"] not in acik]
     for konu, kayit, girdi, beklenen in METIN:
         ekle("defterden", konu, girdi, beklenen, defter=kayit)
     return sorular

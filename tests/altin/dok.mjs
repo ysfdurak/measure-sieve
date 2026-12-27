@@ -1,5 +1,5 @@
 // Ölçü Eleği'ni verilen köklerden çalıştırır ve çıktısını olduğu gibi döker (yargı yok; yargı hesap.py'de).
-//   node dok.mjs <kök>     girdi: satır başına bir JSON { files, mcp?, boz? }, çıktı: satır başına bir JSON
+//   node dok.mjs <kök>     girdi: satır başına bir JSON { files, mcp?, ogeler?, boz? }, çıktı: satır başına bir JSON
 import path from 'node:path';
 import os from 'node:os';
 import fs from 'node:fs';
@@ -28,6 +28,10 @@ async function cekirdek(files, boz) {
     Object.assign(x, { betik: sc.script, pq: sc.powerQuery });
     // Kullanıcı aday olmayanı da elle seçebilir: okunamayan modelde betik yine verilmemeli
     if (x.kapali) x.elleBetik = c.teScript(r, c.removalPlan(r, r.items.filter(n => n.origin === 'model').map(n => ({ kind: 'node', id: n.id }))), t).script;
+    const hepsi = r.items.filter(n => n.origin === 'model').map(n => ({ kind: 'node', id: n.id }));
+    if (x.kapali) x.elleKopya = cl.cleanupPlan(r, hepsi).removedUnits.length;
+    // Elle seçimde yalnız her ikinci öğe: kalan bir formülün kullandığı öğe betiğe girmemeli
+    else { const e = c.teScript(r, c.removalPlan(r, hepsi.filter((_, i) => i % 2)), t); Object.assign(x, { yarimBetik: e.script, yarimPq: e.powerQuery }); }
     const cp = cl.cleanupPlan(r, sec);
     x.kaldirilan = cp.removedUnits.map(u => (u.kind === 'table' ? 't|' + r.tables[u.id].name : key(r.nodes[u.id])));
     if (!cp.removedUnits.length) continue;
@@ -59,7 +63,7 @@ async function mcpAc() {
   await istemci.connect(new StdioClientTransport({ command: process.execPath, args: [path.join(KOK, 'mcp/server.mjs'), tmp] }));
 }
 let sira = 0;
-async function mcp(files, modeller) {
+async function mcp(files, modeller, ogeler) {
   if (!istemci) await mcpAc();
   const d = path.join(tmp, 's' + sira++), cagir = async (name, a) => (await istemci.callTool({ name, arguments: { yollar: [d], ...a } })).content[0].text;
   for (const [p, s] of Object.entries(files)) { const y = path.join(d, p); fs.mkdirSync(path.dirname(y), { recursive: true }); fs.writeFileSync(y, enc(s)); }
@@ -68,7 +72,7 @@ async function mcp(files, modeller) {
     const td = makeT(dil), ters = Object.fromEntries(c.STATUS_ORDER.map(s => [td('st.' + s), s]));
     cikti[dil] = [];
     for (const m of modeller) {
-      const ek = modeller.length > 1 ? { model: m } : {}, liste = await cagir('modeli_tara', { tumu: true, dil, ...ek }), plan = await cagir('silme_plani', { kapsam: ['measure', 'sutun', 'tablo'], dil, ...ek });
+      const ek = modeller.length > 1 ? { model: m } : {}, liste = await cagir('modeli_tara', { tumu: true, dil, ...ek }), plan = await cagir('silme_plani', { ...(ogeler ? { ogeler } : { kapsam: ['measure', 'sutun', 'tablo'] }), dil, ...ek });
       const satir = liste.split('\n').map(l => /^- \[([^\]]+)\] (.*?) — /.exec(l)).filter(Boolean).map(([, durum, ad]) => [ters[durum] ?? durum, ad.replace(/ \((gizli|hidden)\)$/, '')]);
       const kod = d_ => (new RegExp('```' + d_ + '\\n([\\s\\S]*?)\\n```').exec(plan) ?? [, ''])[1];
       cikti[dil].push({ satir, betik: kod('csharp'), pq: kod('powerquery') });
@@ -84,7 +88,7 @@ for await (const l of readline.createInterface({ input: process.stdin })) {
     const k = JSON.parse(l);
     if (k.gizli !== undefined) { const { redactSecrets } = await al('web/js/redact.js'); o = { gizli: redactSecrets(k.gizli, k.tur ?? 'text') }; }
     else if (k.hucre !== undefined) o = { hucre: c.tsvCell(k.hucre) };
-    else { o = await cekirdek(k.files, k.boz); if (k.mcp) o.mcp = await mcp(k.files, k.mcp); }
+    else { o = await cekirdek(k.files, k.boz); if (k.mcp) o.mcp = await mcp(k.files, k.mcp, k.ogeler); }
   } catch (e) { o = { cokme: String(e?.stack ?? e).split('\n').slice(0, 2).join(' ').slice(0, 300) }; }
   process.stdout.write(JSON.stringify(o) + '\n');
 }

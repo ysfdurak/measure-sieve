@@ -123,6 +123,27 @@ def _ikiz_harf(M):
     M.reports[0]["kok"].append((olcu("Kullanan"), "görsel"))
 
 
+def _gruplama(M):
+    """Alan parametresi olmayan tabloda gruplama sütunu: Kategori kullanılırsa Marka da kullanılır."""
+    next(c for c in M.t("Ürün")["cols"] if c["name"] == "Kategori")["groupby"] = "Marka"
+
+
+def _sayilan_tablo(M):
+    """Ölçü, hesaplanmış tabloyu yalnız sayar; o tablonun formülündeki ölçü kullanılır."""
+    H = tablo("Seçilen Ürün")
+    H.update(part="calculated", texpr="FILTER(VALUES('Ürün'[Marka]), [Köşe Ölçüsü] > 0)", tdeps=[C("Ürün", "Marka"), KM], cols=[dict(kol("Marka"), src="Ürün[Marka]")])
+    M.tables.append(H)
+    M.gri.add(C("Seçilen Ürün", "Marka"))
+    M.tables[0]["meas"].append(olc("Seçilen Sayısı", "COUNTROWS('Seçilen Ürün')", [("t", "Seçilen Ürün")]))
+    M.reports[0]["pages"][0]["visuals"].append(gorsel(3, [olcu("Seçilen Sayısı")]))
+    M.reports[0]["kok"].append((olcu("Seçilen Sayısı"), "görsel"))
+
+
+def _kacis(M):
+    """Kullanılmayan ölçünün adında çift tırnak ve ters bölü var: betik doğru yazmalı."""
+    M.tables[0]["meas"].append(olc('Oran "net" \\ brüt', "1", []))
+
+
 def _ayni_adli(M):
     """İki raporda aynı adlı, farklı formüllü rapor ölçüsü."""
     M.reports.append(rapor_kur(M.ad + " R2", [olcu("Toplam Tutar")], M.reports[0]["bicim"]))
@@ -186,6 +207,9 @@ SAGLAM = [
     ("hesaplama grubunun seçim yok ifadesi", "hata-defteri.md:2237", _hesap_grubu(True)),
     ("hesaplama grubu öğesindeki ölçü", "hata-defteri.md:2237", _hesap_grubu(False)),
     ("gruplama sütunu ve alan parametresi", "hata-defteri.md:2237", _parametre),
+    ("gruplama sütunu, parametre olmayan tabloda", "hata-defteri.md:2237", _gruplama),
+    ("yalnız sayılan hesaplanmış tablonun formülündeki ölçü", "hata-defteri.md:2226", _sayilan_tablo),
+    ("adında tırnak ve ters bölü olan boş ölçü", "temel davranış", _kacis),
     ("toplama tablosunun temel sütunu", "hata-defteri.md:2237", _toplama),
     ("telefon düzeni (mobile.json)", "hata-defteri.md:2237", lambda M: yer(M, KM, "mobil düzen")),
     ("nesne güvenliğindeki sütun", "hata-defteri.md:2237", ROL(ols=[("Satış", "Köşe")])),

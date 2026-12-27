@@ -206,7 +206,7 @@ Soru: *"Silinen şeyler hiçbir görsele ulaşmıyorsa rakam neden değişsin?"*
 - `tests/lineage.test.mjs`: M kodundan kaynak çıkarma (yorum/metin içi, iç içe çağrı, parametre, önceki adım), iki yönlü soyağacı, ilişki uyarıları.
 - `tests/explain.test.mjs`: 20 ölçülük doğruluk seti, açıklanmaması gereken kalıplar, parantez (gruplama) korunumu.
 - `tests/okunamayan-parca.test.mjs`, `tests/tur2.test.mjs`, `tests/bagimlilik-guvenligi.test.mjs`: okunamayan rapor parçasında aday çıkmaması, kırık bağlantıyla izinli klasör dışına yazılmaması, bağımlılık zinciri.
-- `tests/altin/`: sürekli kontrol. Üretilmiş 476 model yeni ve yayındaki koda sorulur; doğru liste modeli kuran betiğin kaydından çıkar. Liste, silme betiği, temiz kopya ve MCP çıktısı karşılaştırılır. Yöntem: [BENI-OKU](../tests/altin/BENI-OKU.md).
+- `tests/altin/`: sürekli kontrol. Üretilmiş 482 model yeni ve yayındaki koda sorulur; doğru liste modeli kuran betiğin kaydından çıkar. Liste, silme betiği, temiz kopya ve MCP çıktısı karşılaştırılır. Yöntem: [BENI-OKU](../tests/altin/BENI-OKU.md).
 - `tests/gercek-dosyalar.mjs`: elle deneme betiği. Sonuçlar: [GERCEK_DOSYA_TESTLERI.md](GERCEK_DOSYA_TESTLERI.md).
 
 ### Ölçülmüş sayılar

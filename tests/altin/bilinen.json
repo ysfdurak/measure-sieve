@@ -27,6 +27,14 @@
   {
    "soru": "zor-124",
    "neden": "Yalnız tek TMDL dosyasının sonunda satır sonu yok: yarıda kesilmiş dosyadan ayırt edilemediği için model kapalı kalıyor ve nedeni yazıyor. Aday kaçıyor, yanlış aday yok. İncelenen 571 gerçek dosyada örneği yok."
+  },
+  {
+   "soru": "defterden-015",
+   "neden": "Uygulama hatası, düzeltilecek: elle hem bir ölçü ya da sütun hem de onu formülünde kullanan hesaplanmış tablonun sütunu seçilince betik ilkini siler, tabloyu silemez (yorum satırı yazar); tablonun formülü bozulur. Kendiliğinden seçilen adaylarda olmaz."
+  },
+  {
+   "soru": "defterden-016",
+   "neden": "Uygulama hatası, düzeltilecek: elle hem bir ölçü ya da sütun hem de onu formülünde kullanan hesaplanmış tablonun sütunu seçilince betik ilkini siler, tabloyu silemez (yorum satırı yazar); tablonun formülü bozulur. Kendiliğinden seçilen adaylarda olmaz."
   }
  ],
  "kabul": [],
