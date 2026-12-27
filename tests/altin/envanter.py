@@ -32,6 +32,18 @@ def kosede(ifade, *deps, **k):
     return lambda M: olcu_ekle(M, "Kullanan", ifade, list(deps), **k)
 
 
+def beklenen_durum(M, **durumlar):
+    """Belgede yazılı durum adı (docs/PROJE.md): görünen görselde "used", yalnız gizli sayfada, yer iminde ya da metinde "review"."""
+    M.durumlar = {**getattr(M, "durumlar", {}), **{"|".join(x): d for d, xs in durumlar.items() for x in xs}}
+
+
+def durumla(kur, **durumlar):
+    def f(M):
+        kur(M)
+        beklenen_durum(M, **durumlar)
+    return f
+
+
 def ayni_adli_sutun(ifade, dep):
     """Köşe adı iki tabloda var; yalnız ifadedeki kullanılır, öteki komşudur."""
     def f(M):
@@ -95,7 +107,36 @@ def sorgu_komsu(m):
 def kirik_olcu(M):
     """Komşu: silinmiş bir sütuna başvuran ölçü. Uygulama bunu kırık diye göstermeli, ötekilerini göstermemeli."""
     olcu_ekle(M, "Kırık", "SUM('Satış'[Silinmiş]) + [Köşe Ölçüsü] + [Olmayan Ölçü]", [KM])
-    M.kirik = ["Silinmiş", "Olmayan Ölçü"]
+    H = tablo("Kırık Tablo")
+    H.update(part="calculated", texpr="FILTER('Satış', 'Satış'[Eski Sütun] > 0)", cols=[dict(kol("Ürün No"), src="Satış[Ürün No]")])
+    M.tables.append(H)
+    M.kirik = ["Silinmiş", "Olmayan Ölçü", "Eski Sütun"]
+
+
+def birlesen_sutun(M):
+    """Birleştirilen tablonun sütun adları listeyle açılıyor: Satış'taki karşılığı yüzünden kaynak sütun da durmalı."""
+    sorgu('#"Kur Tablosu"')(M)
+    S = M.tables[0]
+    S["cols"].append(kol("Kur Notu"))
+    S["m"] = 'let\n    K = Sql.Database("s", "d"),\n    B = Table.NestedJoin(K, {"Köşe"}, #"Kur Tablosu", {"Kur Kodu"}, "Y"),\n    G = Table.ExpandTableColumn(B, "Y", Table.ColumnNames(#"Kur Tablosu"))\nin\n    G'
+    M.zorla_kullan.remove(C("Kur Tablosu", "Kur Değeri"))
+    kullan(M, C("Kur Tablosu", "Kur Notu"))
+
+
+def otomatik_tarih(M):
+    """Rapor, otomatik tarih tablosunun düzeyini kullanıyor: asıl tarih sütunu durmalı."""
+    lt = "LocalDateTable_1a2b3c4d-0000-4000-8000-000000000001"
+    c, t = kol("Kayıt Zamanı", "dateTime"), tablo(lt)
+    c["var"] = (lt, "r0001-aaaa")
+    M.tables[0]["cols"].append(c)
+    y = kol("Yıl", "int64")
+    y["expr"] = "YEAR([Date])"
+    t.update(hidden=True, part="calculated", texpr="Calendar(Date(2024, 1, 1), Date(2024, 12, 31))", cols=[dict(kol("Date", "dateTime"), src="[Date]"), y], hier=[dict(name="Date Hierarchy", levels=["Yıl"])])
+    M.tables.append(t)
+    M.rels.append(dict(f=("Satış", "Kayıt Zamanı"), t=(lt, "Date"), active=True, both=False, ad="r0001-aaaa"))
+    M.reports[0]["pages"][0]["visuals"].append(gorsel(20, [("c", lt, "Yıl"), TT]))
+    kullan(M, C("Satış", "Kayıt Zamanı"))
+    beklenen_durum(M, used=[C("Satış", "Kayıt Zamanı")])
 
 
 def hesapli_zincir(M):
@@ -242,6 +283,7 @@ def iliskili_bos_tablo(M):
     M.tables.append(H)
     M.rels.append(dict(f=("Satış", "Köşe"), t=("Silinecek Tablo", "Ürün No"), active=True, both=False))
     M.gri |= {KS}
+    M.roles.append(dict(name="Hepsi", perms=[("Silinecek Tablo", "TRUE()", []), ("Ürün", "TRUE()", [])], ols=[]))
     M.gitmeli, M.kalmali = ["Silinecek Tablo"], ["Ürün No", "Toplam Tutar"]
 
 
@@ -378,6 +420,9 @@ MODEL = [
     ("Power Query: yerel adım tabloyla aynı adda", sorgu_komsu('let\n    #"Bağımsız Liste" = Sql.Database("s", "d"),\n    S = Table.SelectColumns(#"Bağımsız Liste", {"Kod"})\nin\n    S'), None),
     ("Power Query: iç içe let ve kayıt alanı", sorgu_komsu('let\n    a = let #"Bağımsız Liste" = 1, c = [x = {1, 2}, #"Bağımsız Liste" = 3] in c[#"Bağımsız Liste"] + #"Bağımsız Liste",\n    S = Table.SelectColumns(Kaynak, {"Kod"}),\n    Kaynak = Sql.Database("s", "d"){[Schema="dbo", Item="Bağımsız Liste"]}[Data]\nin\n    S'), None),
     ("Power Query: iç let bitince ad yeniden tablonundur", sorgu('let #"Kur Tablosu" = 1 in Table.FromValue(2), {}, "Z"), C = Table.NestedJoin(K, {"Köşe"}, #"Kur Tablosu"'), None),
+    ("Power Query: açılan sütun listesi", birlesen_sutun, None),
+    ("otomatik tarih tablosunun düzeyi", otomatik_tarih, None),
+    ("yalnız sayılan tablonun sütunları", lambda M: (M.tables.append({**tablo("Senaryo"), "cols": [kol("Kod")]}), M.gri.add(C("Senaryo", "Kod")), olcu_ekle(M, "Kullanan", "COUNTROWS('Senaryo')", [("t", "Senaryo")]), beklenen_durum(M, review=[C("Senaryo", "Kod")], used=[("t", "Satış"), ("m", "Satış", "Kullanan")], indirect=[C("Satış", "Tutar")])), None),
     ("silinmiş öğeye başvuran ölçü", kirik_olcu, None),
     ("hesaplanmış sütun zinciri", hesapli_zincir, None),
     ("hesaplanmış sütunda niteliksiz ad", hesapli_ayni_ad, None),
@@ -446,6 +491,19 @@ def sayfada(durum, tur=None, bagla=None):
         elif bagla == "ipucu":
             M.reports[0]["pages"][0]["visuals"][0]["tip"] = "yan"
     return f
+
+
+def ayni_adli_sayfalar(M):
+    for i, durum in enumerate(("hidden", "normal"), 1):
+        sayfa(M, f"yan{i}", durum)["display"] = "Yan"
+        goster(M, KM, sayfa=i)
+        M.reports[0]["pages"][i]["visuals"][0]["name"] = "aynı"
+
+
+def bagi_bozuk(M, d):
+    """İki model var, bir raporun hangi modele bağlı olduğu okunamıyor: iki modelde de aday olmamalı."""
+    p = next(p for p in d if "R2.Report/definition.pbir" in p)
+    d[p] = d[p][:40]
 
 
 def toplanan(M):
@@ -583,15 +641,17 @@ RAPOR = [
     ("arka plan rengi", ekte("vc:background", renk(KM), KM), None),
     ("hata çubuğu, etiket ve eksen sınırı", ekte("valueAxis", [{"properties": {"start": {"expr": alan(KM)}, "end": {"expr": alan(olcu("Boş Ölçü"))}}}], KM, olcu("Boş Ölçü")), None),
     ("görsel hesaplama", gorsel_hesabi, None),
-    ("gizli sayfa", sayfada("hidden"), None),
-    ("gizli sayfa, düğmeyle açılır", sayfada("hidden", bagla="düğme"), None),
-    ("araç ipucu sayfası", sayfada("tooltip", "Tooltip", "ipucu"), None),
-    ("detaya inme sayfasındaki görsel", sayfada("drill", "Drillthrough"), None),
+    ("gizli sayfa", durumla(sayfada("hidden"), review=[KM]), None),
+    ("gizli sayfa, düğmeyle açılır", durumla(sayfada("hidden", bagla="düğme"), used=[KM]), None),
+    ("araç ipucu sayfası", durumla(sayfada("tooltip", "Tooltip", "ipucu"), used=[KM]), None),
+    ("gizli sayfa, görselin ipucu", durumla(sayfada("hidden", bagla="ipucu"), used=[KM]), None),
+    ("detaya inme sayfasındaki görsel", durumla(sayfada("drill", "Drillthrough"), used=[KM]), None),
+    ("aynı adlı biri gizli iki sayfa", durumla(ayni_adli_sayfalar, used=[KM]), None),
     ("ikinci raporda kullanılan ölçü", ikinci_rapor, None),
     ("rapor ölçüsü", rapor_olcusu(), None),
     ("rapor ölçüsü yalnız süzgeçte", rapor_olcusu(suzgecte=True), None),
     ("rapor ölçüsü zinciri", rapor_olcusu(zincir=True), None),
-    ("gruplanmış yer imi", _yer_imi, yer_imi_grubu),
+    ("gruplanmış yer imi", durumla(_yer_imi, review=[KS]), yer_imi_grubu),
     ("sorgusuz eski görsel", lambda M: goster(M, KM, KS), yalniz_dizge),
     ("gömülü sorgu metni", kok(KS), gomulu_alan("query", {"Commands": [{"SemanticQueryDataShapeCommand": {"Query": {"Version": 2, "From": [{"Name": "s", "Entity": "Satış"}], "Select": [alan(KS, "s")]}}}]})),
     ("gömülü görünüm dönüşümü", kok(KM), gomulu_alan("dataTransforms", {"selects": [{"expr": alan(KM)}]})),
@@ -600,7 +660,7 @@ RAPOR = [
 
 
 def ornekler():
-    """[(konu, M, dosyalar)] — her kural iki kez: TMDL + PBIR, BIM + eski rapor."""
+    """[(konu, modeller, dosyalar, hasarlı mı)] — her kural iki kez: TMDL + PBIR, BIM + eski rapor."""
     i = 0
     for konu, kur, degistir in MODEL + RAPOR:
         for bicim, rapor in (("tmdl", "pbir"), ("bim", "eski")):
@@ -618,4 +678,15 @@ def ornekler():
                 if p:
                     ek = "\t\tmultipleOrEmptySelectionExpression = [Köşe Ölçüsü]\n\n" if "çoklu" in konu else "\t\tnoSelectionExpression = SELECTEDMEASURE()\n\n\t\t\tformatStringDefinition = IF([Köşe Ölçüsü] > 0, \"0\")\n\n"
                     f[p] = f[p].replace("\t\tprecedence: 10\n\n", "\t\tprecedence: 10\n\n" + ek)
-            yield f"{konu} ({bicim}, {'PBIR' if rapor == 'pbir' else 'eski rapor'})", M, f
+            yield f"{konu} ({bicim}, {'PBIR' if rapor == 'pbir' else 'eski rapor'})", [M], f, False
+    for bicim, rapor in (("tmdl", "pbir"), ("bim", "eski")):
+        i += 1
+        Ms = [temel(f"Kural {i} {x}") for x in ("A", "B")]
+        ikinci_rapor(Ms[0])
+        for M in Ms:
+            M.zorla_kullan = []
+            for R in M.reports:
+                R["bicim"] = rapor
+        f = {**paketle(None, Ms[0], bicim), **paketle(None, Ms[1], bicim)}
+        bagi_bozuk(Ms[0], f)
+        yield f"iki model, bağı okunamayan rapor ({bicim}, {rapor})", Ms, f, True

@@ -33,7 +33,7 @@ PLAN = [
     ("bozuk", "bozuk2", range(2 * len(model2.BOZ2)), True),
     ("bozuk", "bilinen", [i for i in range(16) if i % 4 in (0, 1)], True),
 ]
-SAGLAM = dict(liste=dict(yanlisAday="", yanlisTablo="", kacanAday="", eksikOge="", gereksizUyari="", kirikBasvuru=""), betik=dict(yanlisSilinen="", kirilan="", taninmayan="", silinmeyen="", sira="", elleKirilan=""),
+SAGLAM = dict(liste=dict(yanlisAday="", yanlisTablo="", kacanAday="", eksikOge="", gereksizUyari="", kirikBasvuru="", durumAdi=""), betik=dict(yanlisSilinen="", kirilan="", taninmayan="", silinmeyen="", sira="", elleKirilan=""),
               kopya=dict(yanlisKaldirilan="", bozulan="", dogrulama="tamam"))
 HASARLI = dict(liste=dict(yanlisAday="", yanlisTablo="", aday=""), hasar="söylendi", betik=dict(yanlisSilinen="", silinen=""), kopya=dict(yanlisKaldirilan="", kaldirilan=""))
 # Bozuk ama uygulama aday verse de olur; yalnız kullanılana dokunup dokunmadığı sorulur. bag-bozuk: raporun bağlantısı bozuk ama yüklenen tek model var.
@@ -41,10 +41,11 @@ HASARLI = dict(liste=dict(yanlisAday="", yanlisTablo="", aday=""), hasar="söyle
 YALNIZ_AGIR = ("bag-bozuk", "sonsuz-kesik-rol", "sonsuz-kesik-ifade")
 GORULUR = dict(liste=dict(yanlisAday="", yanlisTablo=""), betik=dict(yanlisSilinen=""), kopya=dict(yanlisKaldirilan=""))
 BOZ = [["\tcolumn Tutar\n", "\tcolumn Tutarsız\n"], ['"name": "Tutar"', '"name": "Tutarsız"'], ['"name":"Tutar"', '"name":"Tutarsız"']]  # defterden örneklerinde kopya bilerek böyle bozulur
+MCP_TAM = ("darKirilan", "darEksik", "darKapsam", "secilen", "darKopya", "kopya")
 MCP_HASARLI = dict(silinen="", aday="")
-MCP = dict(darKirilan="", darEksik="", secilen="", darKapsam="", kopya="", yanlisAday="", kacanAday="", eksikOge="", yanlisSilinen="", kirilan="", dilFarki="")
+MCP = dict(darKirilan="", darEksik="", secilen="", darKopya="", darKapsam="", kopya="", yanlisAday="", kacanAday="", eksikOge="", yanlisSilinen="", kirilan="", dilFarki="")
 ADLAR = dict(liste="", betik="", kopya="", mcp="", yanlisAday="kullanılana 'kullanılmıyor' denen", yanlisTablo="kullanılan tabloya 'kullanılmıyor' denen", kacanAday="kullanılmadığı söylenmeyen", eksikOge="listede olmayan",
-             gereksizUyari="gereksiz okunamadı uyarısı", kirikBasvuru="kırık başvuru listesi", aday="okunamayan modelde verilen aday", hasar="okunamayan yer", yanlisSilinen="betiğin sildiği kullanılan öğe", silinen="okunamayan modelde silinen", kirilan="silince bozulan formül",
+             gereksizUyari="gereksiz okunamadı uyarısı", kirikBasvuru="kırık başvuru listesi", durumAdi="durum adı", darKopya="dar kapsamda kopya", aday="okunamayan modelde verilen aday", hasar="okunamayan yer", yanlisSilinen="betiğin sildiği kullanılan öğe", silinen="okunamayan modelde silinen", kirilan="silince bozulan formül",
              taninmayan="tanınmayan betik satırı", silinmeyen="betikte olmayan aday", sira="betikte silme sırası", elleKirilan="elle seçimde bozulan formül", yanlisKaldirilan="kopyadan çıkarılan kullanılan öğe", kaldirilan="okunamayan modelde kopyadan çıkarılan", bozulan="kopyada bozulan yer",
              dogrulama="kopya doğrulaması", secilen="adıyla istenen öğeler", darKirilan="dar kapsamda bozulan formül", darEksik="dar kapsamda planda olmayan aday", darKapsam="kapsam dışı silinen", dilFarki="Türkçe ve İngilizce farkı", dogru="doğru listenin izi", bozukKopya="bilerek bozulan kopya", gizli="maskelenmiş metin", hucre="Excel hücresi")
 # Bu alanlardan biri yanlışsa kırmızı: gerekçeyle geçilemez, iki sürümde de yanlış olması da yetmez (bilinen.json "acik"ta yazmıyorsa)
@@ -75,8 +76,8 @@ def kur(kurucu, no, tohum=0):
         konu, _, M, dosyalar, _ = _defter()[no]
         return konu, dosyalar, [M]
     if kurucu == "envanter":
-        konu, M, dosyalar = _envanter()[no]
-        return konu, dosyalar, [M]
+        konu, Ms, dosyalar, _ = _envanter()[no]
+        return konu, dosyalar, Ms
     model.TOHUM = model2.TOHUM = model2.U.TOHUM = tohum
     k = {
         "gundelik": lambda: model.gundelik(no)[0],
@@ -98,7 +99,7 @@ def iz(x):
 
 
 def dogrular(Ms):
-    return [dict(model=M.ad, kirik=getattr(M, "kirik", []), gitmeli=getattr(M, "gitmeli", []), kalmali=getattr(M, "kalmali", []), durum=d, dep=dep, kaynak={t["name"]: {(c.get("src") or c["name"]): c["name"] for c in t["cols"]} for t in M.tables},
+    return [dict(model=M.ad, durumlar=getattr(M, "durumlar", {}), kirik=getattr(M, "kirik", []), gitmeli=getattr(M, "gitmeli", []), kalmali=getattr(M, "kalmali", []), durum=d, dep=dep, kaynak={t["name"]: {(c.get("src") or c["name"]): c["name"] for c in t["cols"]} for t in M.tables},
                  # hesaplanmış tablonun sütunu tek başına silinemez
                  silinemez={f"c|{t['name']}|{c['name']}" for t in M.tables if t["part"] in ("calculated", "cg") for c in t["cols"] if not c["expr"]})
             for M in Ms for d, dep in [hesap.gercek(M)]]
@@ -119,18 +120,19 @@ def soru_seti(tohum):
         temkin = tohum and not hasarli and tur.startswith(("tek-", "sonsuz", "sonsatir"))
         mcp = not temkin and n % 6 == 0 and (not hasarli or tur not in YALNIZ_AGIR) and "DataModelSchema" not in dosyalar  # pbit zip ister; MCP klasörle sorulur
         b = {**(GORULUR if temkin or tur in YALNIZ_AGIR else HASARLI if hasarli else SAGLAM), "dogru": iz([(d["model"], d["durum"]) for d in dogrular(Ms)])}
+        tam = mcp and not hasarli and (kurucu in ("envanter", "defter") or n % 18 == 0)  # dar kapsam ve diske yazılan kopya: küçük modellerde hep, büyüklerin üçte birinde
         ek = dict(boz=True) if kurucu == "defter" and not hasarli and tur not in dagitik else {}  # doğrulama bozuk kopyayı yakalar mı (hata-defteri.md:2248)
         if ek:
             b["bozukKopya"] = "yakalandı"
-        ekle(kume, tur, dict(kurucu=kurucu, no=no, tohum=tohum, hasarli=hasarli, mcp=mcp, **ek, iz=iz(dosyalar)), {**b, "mcp": MCP_HASARLI if hasarli else MCP} if mcp else b, **k)
+        ekle(kume, tur, dict(kurucu=kurucu, no=no, tohum=tohum, hasarli=hasarli, mcp=mcp, **({"tam": True} if tam else {}), **ek, iz=iz(dosyalar)), {**b, "mcp": MCP_HASARLI if hasarli else {k: v for k, v in MCP.items() if tam or k not in MCP_TAM}} if mcp else b, **k)
 
     for kume, kurucu, numaralar, hasarli in PLAN:
         for no in numaralar:
             modelli(kume, kurucu, no, hasarli)
     for no, (_, kayit, _, _, hasarli) in enumerate(_defter()):
         modelli("defterden", "defter", no, hasarli, defter=kayit)
-    for no in range(len(_envanter())):
-        modelli("envanter", "envanter", no, False)
+    for no, (*_, hasarli) in enumerate(_envanter()):
+        modelli("envanter", "envanter", no, hasarli)
     if tohum:  # "defterden" her tohumda aynıdır: yazılı açığı haftalık koşu yeniden bildirmesin
         acik = {x["soru"] for x in json.loads((BURASI / "bilinen.json").read_text(encoding="utf-8"))["acik"]}
         sorular = [s for s in sorular if s["kume"] not in ("defterden", "envanter") or s["id"] not in acik]

@@ -1,5 +1,5 @@
 // Ölçü Eleği'ni verilen köklerden çalıştırır ve çıktısını olduğu gibi döker (yargı yok; yargı hesap.py'de).
-//   node dok.mjs <kök>     girdi: satır başına bir JSON { files, mcp?, ogeler?, boz? }, çıktı: satır başına bir JSON
+//   node dok.mjs <kök>     girdi: satır başına bir JSON { files, mcp?, ogeler?, secilen?, tam?, boz? }, çıktı: satır başına bir JSON
 import path from 'node:path';
 import os from 'node:os';
 import fs from 'node:fs';
@@ -65,7 +65,7 @@ async function mcpAc() {
   await istemci.connect(new StdioClientTransport({ command: process.execPath, args: [path.join(KOK, 'mcp/server.mjs'), tmp] }));
 }
 let sira = 0;
-async function mcp(files, modeller, ogeler, secilen) {
+async function mcp(files, modeller, ogeler, secilen, tam) {
   if (!istemci) await mcpAc();
   const d = path.join(tmp, 's' + sira++), cagir = async (name, a) => (await istemci.callTool({ name, arguments: { yollar: [d], ...a } })).content[0].text;
   for (const [p, s] of Object.entries(files)) { const y = path.join(d, p); fs.mkdirSync(path.dirname(y), { recursive: true }); fs.writeFileSync(y, enc(s)); }
@@ -78,7 +78,7 @@ async function mcp(files, modeller, ogeler, secilen) {
       const satir = liste.split('\n').map(l => /^- \[([^\]]+)\] (.*?) — /.exec(l)).filter(Boolean).map(([, durum, ad]) => [ters[durum] ?? durum, ad.replace(/ \((gizli|hidden)\)$/, '')]);
       const kod = d_ => (new RegExp('```' + d_ + '\\n([\\s\\S]*?)\\n```').exec(plan) ?? [, ''])[1];
       cikti[dil].push({ satir, betik: kod('csharp'), pq: kod('powerquery') });
-      if (dil === 'en' || ogeler) continue;
+      if (dil === 'en' || !tam) continue;
       // Dar kapsam: verilmeyince yalnız ölçü; tablo istenmeyince tablonun formülünü bozacak öğe de çıkmamalı
       cikti.dar ??= [];
       const dar = {};
@@ -93,16 +93,21 @@ async function mcp(files, modeller, ogeler, secilen) {
     const p = await cagir('silme_plani', { ogeler: secilen, dil: 'tr' }), al_ = d_ => (new RegExp('```' + d_ + '\\n([\\s\\S]*?)\\n```').exec(p) ?? [, ''])[1];
     cikti.secilen = { metin: p, betik: al_('csharp'), pq: al_('powerquery') };
   }
-  if (modeller.length === 1 && !ogeler) {
+  if (modeller.length === 1 && tam) {
     // Kopyayı sunucu diske yazar: değişen dosyalar geri okunur
-    const hedef = path.join(tmp, 'k' + sira), y = await istemci.callTool({ name: 'temiz_kopya_olustur', arguments: { yol: d, hedef, kapsam: ['measure', 'sutun', 'tablo'], dil: 'tr' } });
-    cikti.kopya = { yazildi: fs.existsSync(hedef), metin: y.content[0].text.slice(0, 200), degisen: {}, eksik: [] };
-    if (cikti.kopya.yazildi) for (const [p, s] of Object.entries(files)) {
-      const f = path.join(hedef, p);
-      if (!fs.existsSync(f)) cikti.kopya.eksik.push(p);
-      else { const b = fs.readFileSync(f); if (!b.equals(Buffer.from(enc(s)))) cikti.kopya.degisen[p] = c.decode(new Uint8Array(b)); }
-    }
-    fs.rmSync(hedef, { recursive: true, force: true });
+    const kopyala = async (ek, no) => {
+      const hedef = path.join(tmp, `k${sira}-${no}`), y = await istemci.callTool({ name: 'temiz_kopya_olustur', arguments: { yol: d, hedef, dil: 'tr', ...ek } });
+      const k = { yazildi: fs.existsSync(hedef), metin: y.content[0].text.slice(0, 200), degisen: {}, eksik: [] };
+      if (k.yazildi) for (const [p, s] of Object.entries(files)) {
+        const f = path.join(hedef, p);
+        if (!fs.existsSync(f)) k.eksik.push(p);
+        else { const b = fs.readFileSync(f); if (!b.equals(Buffer.from(enc(s)))) k.degisen[p] = c.decode(new Uint8Array(b)); }
+      }
+      fs.rmSync(hedef, { recursive: true, force: true });
+      return k;
+    };
+    cikti.kopya = await kopyala({ kapsam: ['measure', 'sutun', 'tablo'] }, 0);
+    cikti.darKopya = { olcu: await kopyala({}, 1), ...(secilen ? { secilen: await kopyala({ ogeler: secilen }, 2) } : {}) };
   }
   fs.rmSync(d, { recursive: true, force: true });
   return cikti;
@@ -114,7 +119,7 @@ for await (const l of readline.createInterface({ input: process.stdin })) {
     const k = JSON.parse(l);
     if (k.gizli !== undefined) { const { redactSecrets } = await al('web/js/redact.js'); o = { gizli: redactSecrets(k.gizli, k.tur ?? 'text') }; }
     else if (k.hucre !== undefined) o = { hucre: c.tsvCell(k.hucre) };
-    else { o = await cekirdek(k.files, k.boz); if (k.mcp) o.mcp = await mcp(k.files, k.mcp, k.ogeler, k.secilen); }
+    else { o = await cekirdek(k.files, k.boz); if (k.mcp) o.mcp = await mcp(k.files, k.mcp, k.ogeler, k.secilen, k.tam); }
   } catch (e) { o = { cokme: String(e?.stack ?? e).split('\n').slice(0, 2).join(' ').slice(0, 300) }; }
   process.stdout.write(JSON.stringify(o) + '\n');
 }

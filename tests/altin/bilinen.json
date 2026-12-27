@@ -37,14 +37,6 @@
    "neden": "Uygulama hatası: silme planında tablo kapsamı istenmezse (MCP, kapsam: measure ve sutun) hesaplanmış tablonun formülündeki ölçü ya da sütun silinir, tablo kalır; formülü bozulur. Elle seçim gerekmez. Düzeltme PR 63'te; birleşince satır silinir."
   },
   {
-   "soru": "zor-007",
-   "neden": "Uygulama hatası: silme planında tablo kapsamı istenmezse (MCP, kapsam: measure ve sutun) hesaplanmış tablonun formülündeki ölçü ya da sütun silinir, tablo kalır; formülü bozulur. Elle seçim gerekmez. Düzeltme PR 63'te; birleşince satır silinir."
-  },
-  {
-   "soru": "zor-031",
-   "neden": "Uygulama hatası: silme planında tablo kapsamı istenmezse (MCP, kapsam: measure ve sutun) hesaplanmış tablonun formülündeki ölçü ya da sütun silinir, tablo kalır; formülü bozulur. Elle seçim gerekmez. Düzeltme PR 63'te; birleşince satır silinir."
-  },
-  {
    "soru": "zor-037",
    "neden": "Uygulama hatası: silme planında tablo kapsamı istenmezse (MCP, kapsam: measure ve sutun) hesaplanmış tablonun formülündeki ölçü ya da sütun silinir, tablo kalır; formülü bozulur. Elle seçim gerekmez. Düzeltme PR 63'te; birleşince satır silinir."
   },
