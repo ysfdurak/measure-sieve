@@ -229,15 +229,20 @@ export function modelFromMetadata(db) {
   const colType = c => c.Type != null ? c.Type : c.BindingType; // 1 veri, 2 hesaplanmış, 3 satır no, 4 hesaplanmış tablo sütunu
   const FSD = byId(rows('FormatStringDefinition')), DRD = byId(rows('DetailRowsDefinition'));
   const kpis = new Map(rows('KPI').map(k => [k.MeasureID, k]));
-  const out = { tables: [], relationships: [], roles: [], roleDefs: [], functions: [], expressions: [], dataSources: [] };
+  const out = { tables: [], relationships: [], roles: [], roleDefs: [], functions: [], expressions: [], dataSources: [], unread: [], split: false };
+  // Okunan ifade satırları: sahibi tanınmayan satır kalırsa (K5) model.unread'e yazılır
+  const seen = new Set(), take = (map, id) => { const d = id != null ? map.get(id) : null; if (d) seen.add(d); return d; };
+  const DCD = byId(rows('DataCoverageDefinition'));
   const tbls = new Map();
   // SystemFlags bit 1: motorun iç tabloları (H$, R$, U$...). Bunlar kullanıcı nesnesi değildir, atlanır.
   [...T.values()].forEach(t => {
     const name = t.Name;
     if ((t.SystemFlags || 0) & 1) return;
     const tbl = { name, hidden: !!t.IsHidden, system: !!t.ShowAsVariationsOnly || /^(LocalDateTable|DateTableTemplate)_/i.test(name),
-      dataCategory: t.DataCategory || '', calculated: false, expr: '', calcGroup: false, calcItems: [], columns: [], measures: [], hierarchies: [], queries: [], parts: [], calendars: [], selectionExprs: [], refresh: '', description: t.Description || '' };
+      dataCategory: t.DataCategory || '', calculated: false, expr: '', calcGroup: false, calcItems: [], columns: [], measures: [], hierarchies: [], queries: [], parts: [], calendars: [], selectionExprs: [], others: [], refresh: '', description: t.Description || '' };
     tbls.set(t.ID, tbl); out.tables.push(tbl);
+    // Tablonun varsayılan ayrıntı satırları ifadesi
+    const dd = take(DRD, t.DefaultDetailRowsDefinitionID); if (dd && dd.Expression) tbl.others.push({ what: 'detailRows', label: name + ' › defaultDetailRowsDefinition', expr: dd.Expression });
   });
   const variationTable = new Map();
   rows('Variation').forEach(v => { const h = H.get(v.DefaultHierarchyID); const t = h && T.get(h.TableID); if (t) { if (!variationTable.has(v.ColumnID)) variationTable.set(v.ColumnID, []); variationTable.get(v.ColumnID).push(t.Name); } });
@@ -257,7 +262,7 @@ export function modelFromMetadata(db) {
     const tbl = tbls.get(m.TableID); if (!tbl) return;
     const k = kpis.get(m.ID);
     const exprOf = d => (d && d.Expression) || '';
-    const all = { format: exprOf(FSD.get(m.FormatStringDefinitionID)), detail: exprOf(DRD.get(m.DetailRowsDefinitionID)), target: k && k.TargetExpression, status: k && k.StatusExpression, trend: k && k.TrendExpression };
+    const all = { format: exprOf(take(FSD, m.FormatStringDefinitionID)), detail: exprOf(take(DRD, m.DetailRowsDefinitionID)), target: k && k.TargetExpression, status: k && k.StatusExpression, trend: k && k.TrendExpression };
     const more = Object.fromEntries(Object.entries(all).filter(([, v]) => v)), extras = Object.values(more).join('\n');
     tbl.measures.push({ name: m.Name, expr: m.Expression || '', extras, format: m.FormatString || '', hidden: !!m.IsHidden, folder: m.DisplayFolder || '', description: m.Description || '', more });
   });
@@ -271,6 +276,9 @@ export function modelFromMetadata(db) {
   DS.forEach(d => out.dataSources.push({ name: d.Name, connectionString: d.ConnectionString || '' }));
   rows('Partition').forEach(p => {
     const tbl = tbls.get(p.TableID); if (!tbl) return;
+    // Karma tabloda DirectQuery bölümünün kapsadığı veri (DAX)
+    const dc = take(DCD, p.DataCoverageDefinitionID) || [...DCD.values()].find(d => d.PartitionID === p.ID); if (dc) seen.add(dc);
+    if (dc && dc.Expression) tbl.others.push({ what: 'coverage', label: `${tbl.name} › ${p.Name || tbl.name} › dataCoverageDefinition`, expr: dc.Expression });
     if (p.Type === 2) { tbl.calculated = true; tbl.expr += (p.QueryDefinition || '') + '\n'; }
     else if (p.Type === 4 && p.QueryDefinition) tbl.queries.push({ name: p.Name || tbl.name, expr: p.QueryDefinition, mode: p.Mode === 1 ? 'directQuery' : 'import' });
     else if (p.Type === 1) tbl.parts.push({ name: p.Name || tbl.name, kind: 'query', source: (DS.get(p.DataSourceID) || {}).Name || '', entity: '', mode: 'import' });
@@ -285,13 +293,13 @@ export function modelFromMetadata(db) {
   rows('CalculationItem').forEach(ci => {
     const g = CG.get(ci.CalculationGroupID), tbl = g && tbls.get(g.TableID); if (!tbl) return;
     tbl.calcGroup = true;
-    const fs = ci.FormatStringDefinitionID && FSD.get(ci.FormatStringDefinitionID);
+    const fs = ci.FormatStringDefinitionID && take(FSD, ci.FormatStringDefinitionID);
     tbl.calcItems.push({ name: ci.Name, expr: (ci.Expression || '') + '\n' + (fs ? fs.Expression || '' : ''), dax: ci.Expression || '', formatExpr: fs ? fs.Expression || '' : '' });
   });
   // Seçim yokken ya da çoklu seçimde çalışan ifadeler (noSelectionExpression, multipleOrEmptySelectionExpression)
   rows('CalculationExpression').forEach(x => {
     const g = CG.get(x.CalculationGroupID), tbl = g && tbls.get(g.TableID); if (!tbl || !x.Expression) return;
-    const fs = x.FormatStringDefinitionID && FSD.get(x.FormatStringDefinitionID);
+    const fs = x.FormatStringDefinitionID && take(FSD, x.FormatStringDefinitionID);
     tbl.calcGroup = true; tbl.selectionExprs.push({ name: x.Name || 'selectionExpression', expr: x.Expression + '\n' + (fs ? fs.Expression || '' : '') });
   });
   const relCol = (r, modern, legacy) => r[modern] != null ? r[modern] : r[legacy];
@@ -316,5 +324,7 @@ export function modelFromMetadata(db) {
       olsTable: tp.MetadataPermission ? OLS[tp.MetadataPermission] || String(tp.MetadataPermission) : '',
       olsColumns: colPerms.filter(c => c.TablePermissionID === tp.ID && C.get(c.ColumnID)).map(c => ({ column: colName(C.get(c.ColumnID)), permission: OLS[c.MetadataPermission] || 'default' })) })) }));
   rows('Function').forEach(f => { if (f.Expression) out.functions.push({ name: f.Name, expr: f.Expression }); });
+  rows('Expression').forEach(e => { if (e.Expression && !(e.Kind == null || e.Kind === 0)) out.unread.push(`Expression (${e.Name}, Kind ${e.Kind})`); });
+  [['FormatStringDefinition', FSD], ['DetailRowsDefinition', DRD], ['DataCoverageDefinition', DCD]].forEach(([n, map]) => map.forEach(d => { if (d.Expression && !seen.has(d)) out.unread.push(`${n} #${d.ID}`); }));
   return out;
 }

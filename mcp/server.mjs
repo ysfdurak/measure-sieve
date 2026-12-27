@@ -16,7 +16,7 @@ import { cleanupPlan, buildCleanFiles, verifyCopy, packCopy } from '../web/js/cl
 import { buildQueries, runQueries, findDesktopPorts, pickPort, compareSnapshots, saveSnapshot, loadSnapshot } from './desktop.mjs';
 import { buildProjects, analyze } from '../web/js/core.js';
 import JSZip from 'jszip';
-import { removalPlan, teScript, CANDIDATE, nodeLabel, norm } from '../web/js/core.js';
+import { removalPlan, teScript, notFullyRead, CANDIDATE, nodeLabel, norm } from '../web/js/core.js';
 import { listNames } from '../web/js/i18n.js';
 import { makeT, reasonText, noteText, usageText } from '../web/js/i18n.js';
 import { buildLineage } from '../web/js/lineage.js';
@@ -235,6 +235,9 @@ server.registerTool('silme_plani', {
 }, async ({ yollar, model, dil, ogeler, kapsam }) => {
   const t = makeT(dil || 'tr'), r = await load(yollar), x = pickProject(r, model);
   if (!x || !x.hasModel) return text('Silme planı için model gerekir (PBIT veya PBIP). / A model is needed (PBIT or PBIP).');
+  // Okunamayan yer varken plan ve betik verilmez; nedeni ve ne yapılacağı söylenir (ekrandaki panelin karşılığı)
+  const stop = notFullyRead(x);
+  if (stop) return text([`${t('stop.' + stop)} ${t('stop.why')}`, ...x.notes.filter(n => /^(model|report)PartUnreadable$/.test(n.code)).map(n => { const k = noteText(t, n); return `! ${k.title}: ${k.text}`; })].join('\n'));
   const sel = [], notFound = [];
   if (ogeler && ogeler.length) {
     ogeler.forEach(raw => {

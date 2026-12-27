@@ -6,7 +6,7 @@
 //   - hesaplanmış tablolar (alan parametreleri dahil)
 // Kaldırılmayanlar (gerekçesiyle listelenir): veri sütunları ve içe aktarılan tablolar (Power Query'de
 // kaldırılmalı), rapor measure'ları, raporda/güvenlik rolünde/ilişkide kullanılanlar, kalan bir öğeyi bozacaklar.
-import { removalPlan, blockedUnits, extractGroup, buildProjects, analyze, decode, parseJson, norm, nodeLabel, modelFromBim, modelFromTmdl } from './core.js';
+import { removalPlan, blockedUnits, extractGroup, buildProjects, analyze, decode, parseJson, norm, nodeLabel, modelFromBim, modelFromTmdl, tmdlLines, notFullyRead } from './core.js';
 
 /* ---------------------------------------------------------------- 1. Ne kaldırılabilir? */
 
@@ -27,8 +27,13 @@ export function cleanupPlan(res, selection) {
   const skipped = new Map(); // unit index → {code, detail}
   const units = plan.units;
   const label = u => u.kind === 'table' ? `'${T[u.id].name}'` : nodeLabel(N[u.id]);
+  // Modelin tanınmayan bir parçası varsa (K5) ya da nesneler olağan dosyaların dışına dağılmışsa kopyadan hiçbir şey silinmez:
+  // ilkinde orada neyin kullanıldığı bilinmez, ikincisinde silinecek blok bu aracın düzenlediği dosyada değildir.
+  // Raporun bir parçası okunamadıysa da aynı.
+  const nf = notFullyRead(res), stop = nf ? nf + 'Unread' : res.splitLayout ? 'splitLayout' : null;
   // Önce türe göre ele
   units.forEach((u, i) => {
+    if (stop) return skipped.set(i, { code: stop });
     if (u.kind === 'table') {
       const t = T[u.id];
       if (!t.calculated || t.calcGroup) return skipped.set(i, { code: t.calcGroup ? 'calcGroup' : 'importTable' });
@@ -193,11 +198,11 @@ export function translationBlocks(lines) {
 const tidy = lines => lines.join('\n').replace(/\n{3,}/g, '\n\n');
 
 export function applyTmdlFile(path, text, rm) {
-  const lp = path.toLowerCase(), nl = text.includes('\r\n') ? '\r\n' : '\n';
-  let lines = text.replace(/\r/g, '').split('\n');
+  const lp = path.toLowerCase(), nl = text.includes('\r\n') ? '\r\n' : text.includes('\n') || !text.includes('\r') ? '\n' : '\r';
+  let lines = tmdlLines(text);
   const tGone = n => rm.tables.has(norm(n));
   const cGone = (t, c) => tGone(t) || rm.columns.has(norm(t) + '|' + norm(c));
-  const out = s => { if (/\n$/.test(text.replace(/\r/g, '')) && !s.endsWith('\n')) s += '\n'; return s.replace(/\n/g, nl); };
+  const out = s => { if (/[\r\n]$/.test(text) && !s.endsWith('\n')) s += '\n'; return s.replace(/\n/g, nl); };
   if (/(^|\/)relationships\.tmdl$/.test(lp)) {
     const ranges = blocks(lines, 0).filter(b => {
       if (b.kw !== 'relationship') return false;
@@ -366,7 +371,7 @@ async function danglingMetadata(src, entries) {
     const side = f => /(^|\/)(perspectives|cultures)\//i.test(f.path);
     model = modelFromTmdl(files.filter(f => !side(f)));
     files.filter(side).forEach(f => {
-      const lines = f.text.replace(/\r/g, '').split('\n'), where = f.path.split('/').slice(-2).join('/');
+      const lines = tmdlLines(f.text), where = f.path.split('/').slice(-2).join('/');
       if (/(^|\/)cultures\//i.test(f.path)) translationBlocks(lines).forEach(b => extra.push({ where, ...b }));
       else blocks(lines, 1).filter(b => b.kw === 'perspectiveTable').forEach(pt => {
         extra.push({ where, kind: 'table', table: pt.name });

@@ -83,11 +83,12 @@ export const DICT = {
     'listSep': ', ', 'andMore': '{list} ve {n} öğe daha', 'autoDate': 'otomatik tarih tablosu',
     'k.field': 'görsel alanı', 'k.filter': 'filtre', 'k.format': 'biçimlendirme', 'k.title': 'dinamik başlık', 'k.bookmark': 'yer imi', 'k.viscalc': 'görsel hesaplama',
     'ps.hidden': 'gizli sayfa', 'ps.tooltip': 'araç ipucu sayfası', 'ps.drill': 'detay sayfası', 'ps.linked': 'düğmeyle açılan gizli sayfa',
-    'what.relationship': 'ilişki', 'what.role': 'güvenlik rolü', 'what.calcGroup': 'hesaplama grubu', 'what.key': 'tablo anahtarı', 'what.function': 'DAX işlevi', 'what.sort': 'sıralama sütunu', 'what.calendar': 'takvim tanımı', 'what.refresh': 'artımlı yenileme kuralı', 'what.mquery': 'Power Query sorgusu', 'what.mparam': 'dinamik M parametresi', 'what.agg': 'toplama tablosu', 'what.hierarchy': 'görseldeki hiyerarşi',
+    'what.detailRows': 'tablonun ayrıntı satırları ifadesi', 'what.coverage': 'bölümün veri kapsamı ifadesi', 'what.relationship': 'ilişki', 'what.role': 'güvenlik rolü', 'what.calcGroup': 'hesaplama grubu', 'what.key': 'tablo anahtarı', 'what.function': 'DAX işlevi', 'what.sort': 'sıralama sütunu', 'what.calendar': 'takvim tanımı', 'what.refresh': 'artımlı yenileme kuralı', 'what.mquery': 'Power Query sorgusu', 'what.mparam': 'dinamik M parametresi', 'what.agg': 'toplama tablosu', 'what.hierarchy': 'görseldeki hiyerarşi',
     'v.reportFilter': 'Rapor filtresi', 'v.pageFilter': 'Sayfa filtresi', 'v.visual': 'Görsel', 'v.bookmark': 'Yer imi',
     'r.direct': '{counts}', 'r.directExtra': '{counts} · {extra}',
     'r.via': 'Şunlarda kullanılıyor: {names}', 'r.viaExtra': 'Şunlarda kullanılıyor: {names} · {extra}',
     'r.structural.relationship': 'İlişki anahtarı: {label}', 'r.structural.role': 'Güvenlik rolünde: {label}', 'r.structural.calcGroup': 'Hesaplama grubunda: {label}',
+    'r.structural.detailRows': 'Tablonun ayrıntı satırları ifadesinde: {label}', 'r.structural.coverage': 'Bölümün veri kapsamı ifadesinde: {label}',
     'r.structural.key': 'Tablonun anahtar sütunu', 'r.structural.function': 'DAX işlevinde: {label}',
     'r.structural.calendar': 'Takvim tanımında: {label}', 'r.structural.refresh': 'Artımlı yenileme kuralında: {label}', 'r.structural.mquery': 'Power Query\'de kullanılıyor: {label}',
     'r.structural.mparam': 'Dinamik M parametresinin değer listesi: {label}', 'r.structural.agg': 'Toplama tablosunda: {label}',
@@ -98,6 +99,7 @@ export const DICT = {
     'r.hiddenPage': 'Yalnızca gizli sayfada: {names}', 'r.bookmarkOnly': 'Yalnızca yer iminde kayıtlı', 'r.text': 'Metin olarak geçiyor: {names}',
     'r.viaReview': 'Kontrol edilecek öğede kullanılıyor: {names}',
     'r.partUnread': 'Raporun okunamayan bir parçasında kullanılıyor olabilir: {names}',
+    'r.modelPartUnread': 'Modelin okunamayan bir yerinde kullanılıyor olabilir: {names}',
     'r.onlyUnused': 'Yalnızca kullanılmayan öğelerde: {names}', 'r.onlyParam': 'Yalnızca kullanılmayan alan parametresinde: {names}',
     'r.none': 'Görsellerde, filtrelerde ve formüllerde bulunamadı.',
     'r.tableUsed': '{n}/{total} öğesi kullanılıyor', 'r.calcGroupTable': 'Hesaplama grubu', 'r.bridge': 'Filtreyi taşıyor: {names} arasındaki ilişki yolunda',
@@ -113,6 +115,17 @@ export const DICT = {
     'n.ignoredFile': '{name} sonuca katılmadı|Bu .json dosyasında rapor sayfası bulunamadı. Rapor dosyası eski biçimde report.json, yeni biçimde PBIP klasörüdür.',
     'n.ownModel': '{name} bu modele bağlanmadı|Dosyanın kendi modeli var ama okunamadı. Raporu bu sonuca katılmadı, model listesinde ayrı duruyor.',
     'n.reportUnreadable': 'Rapor okunamadı|Rapor düzeni çözümlenemedi: {name}',
+    'n.modelPartUnreadable': 'Model tam okunamadı, silme önerilmiyor|{name}: {why}',
+    'mu.more': '{list} ve {n} yer daha',
+    'mu.conflict': 'birleştirme çakışması çözülmemiş. Çakışmayı çöz, dosyayı yeniden yükle.',
+    'mu.empty': 'dosya boş. Aslını yeniden al ve yükle.',
+    'mu.cut': 'dosya yarıda kesilmiş görünüyor. Aslını yeniden al; dosya tamsa sonuna boş satır ekleyip yükle.',
+    'mu.open': 'parantez, tırnak ya da ifade açık kalmış. Satırı düzelt, dosyayı yeniden yükle.',
+    'mu.repeat': 'aynı ayar ikinci kez yazılmış. Üstündeki nesne başlığı silinmiş ya da kaymış; onu düzelt, dosyayı yeniden yükle.',
+    'mu.line': 'satır anlaşılmadı, yeri ya da girintisi bozuk olabilir. Düzelt, dosyayı yeniden yükle.',
+    'mu.unknown': 'araç bu nesneyi ya da ifadeyi tanımıyor. Adını geri bildirimle ilet.',
+    'stop.model': 'Model tam okunamadı.', 'stop.report': 'Raporun bir parçası okunamadı.', 'stop.why': 'Seçilen öğe okunamayan yerde kullanılıyor olabilir; silme betiği verilmiyor.',
+    'n.splitLayout': 'Model dosyaları olağan düzende değil|{name} modelinde nesneler olağan dosyaların dışında tanımlı (ör. Tabular Editor\'ın "nesne başına dosya" düzeni ya da model.tmdl içinde ilişki). Analiz tamdır; ama temizlenmiş kopya bu düzende üretilmez. Silme için Tabular Editor betiğini kullan ya da modeli Power BI Desktop ile kaydedip yeniden yükle.',
     'n.reportPartUnreadable': 'Raporun bir parçası okunamadı|Şu parça çözümlenemedi (bozuk JSON ya da birleştirme çakışması kalmış olabilir): {name}. Orada kullanılan öğe bilinmediği için hiçbir şey "kullanılmıyor" sayılmadı; dosyayı Power BI Desktop\'ta açıp yeniden kaydet ve tekrar yükle.',
     'n.assumedBinding': 'Raporlar tek modele bağlandı|{reports} raporu {model} modeline bağlı kabul edildi. Farklı bir modele bağlıysa o modeli de yükle.',
     'n.unboundReports': 'Bazı raporların modeli bulunamadı|{reports} hangi modele bağlı anlaşılamadı. Bu raporlar ayrı gösteriliyor.',
@@ -142,6 +155,7 @@ export const DICT = {
     'chk.removed': 'Kopyadan {n} öğe kaldırıldı', 'chk.noLoss': 'Başka hiçbir öğe kaybolmadı', 'chk.reportFields': 'Temizlik raporda eksik alan doğurmadı',
     'chk.formulas': 'Temizlik kırık başvuru doğurmadı', 'chk.metadata': 'Güvenlik, perspektif ve çeviri kayıtları silinen öğeye işaret etmiyor', 'chk.already': 'aslında da vardı: {names}', 'chk.liveKept': 'Kullanılan her öğe hâlâ kullanılıyor',
     'c.skippedTitle': 'Otomatik kaldırılmayanlar ({n})',
+    'sk.modelUnread': 'modelin bir parçası tanınmadı; orada kullanılıyor olabilir', 'sk.reportUnread': 'raporun bir parçası okunamadı; orada kullanılıyor olabilir', 'sk.splitLayout': 'model dosyaları olağan düzende değil; bu düzende kopyadan silinmez',
     'sk.importTable': 'içe aktarılan tablo; Power Query\'de sorguyu kaldır', 'sk.calcGroup': 'hesaplama grubu', 'sk.reportMeasure': 'rapor ölçüsü; raporun içinden kaldır',
     'sk.dataColumn': 'veri sütunu; Power Query\'de kaldır', 'sk.inReport': 'raporda kullanılıyor (gizli sayfa ya da yer imi dahil)', 'sk.structural': 'şurada kullanılıyor: {detail}', 'sk.calcTableCol': 'hesaplanmış tablonun sütunu; tablonun DAX formülünden çıkar', 'sk.sameName': 'yalnız büyük/küçük harfi farklı bir öğe daha var; elle kaldır', 'sk.breaks': 'kalan öğeleri bozar: {detail}',
     'c.download': '{name} indir', 'c.downloadNote': 'Aslına dokunulmadı. Kopyayı ayrı bir klasöre kaydet. Kopya çalışır kalsın diye içindeki hiçbir değer *** yapılmaz: modelde parola ya da anahtar varsa kopyada da durur.', 'c.saved': 'Kaydedildi.', 'c.savedZip': 'Kaydedildi. claude.ai .pbit uzantısını doğrudan indiremediği için dosya ZIP içinde; içindeki .pbit dosyasını kullan.', 'c.saveFail': 'Kaydedilemedi ({why}).',
@@ -302,11 +316,12 @@ export const DICT = {
     'k.field': 'visual field', 'k.filter': 'filter', 'k.format': 'formatting', 'k.title': 'dynamic title', 'k.bookmark': 'bookmark', 'k.viscalc': 'visual calculation',
     'k.field.pl': 'visual fields', 'k.filter.pl': 'filters', 'k.format.pl': 'formatting rules', 'k.title.pl': 'dynamic titles', 'k.bookmark.pl': 'bookmarks', 'k.viscalc.pl': 'visual calculations',
     'ps.hidden': 'hidden page', 'ps.tooltip': 'tooltip page', 'ps.drill': 'drillthrough page', 'ps.linked': 'hidden page opened by a button',
-    'what.relationship': 'relationship', 'what.role': 'security role', 'what.calcGroup': 'calculation group', 'what.key': 'table key', 'what.function': 'DAX function', 'what.sort': 'sort-by column', 'what.calendar': 'calendar', 'what.refresh': 'incremental refresh policy', 'what.mquery': 'Power Query', 'what.mparam': 'dynamic M parameter', 'what.agg': 'aggregation table', 'what.hierarchy': 'hierarchy in a visual',
+    'what.detailRows': 'detail rows expression of the table', 'what.coverage': 'data coverage expression of the partition', 'what.relationship': 'relationship', 'what.role': 'security role', 'what.calcGroup': 'calculation group', 'what.key': 'table key', 'what.function': 'DAX function', 'what.sort': 'sort-by column', 'what.calendar': 'calendar', 'what.refresh': 'incremental refresh policy', 'what.mquery': 'Power Query', 'what.mparam': 'dynamic M parameter', 'what.agg': 'aggregation table', 'what.hierarchy': 'hierarchy in a visual',
     'v.reportFilter': 'Report filter', 'v.pageFilter': 'Page filter', 'v.visual': 'Visual', 'v.bookmark': 'Bookmark',
     'r.direct': '{counts}', 'r.directExtra': '{counts} · {extra}',
     'r.via': 'Used in: {names}', 'r.viaExtra': 'Used in: {names} · {extra}',
     'r.structural.relationship': 'Relationship key: {label}', 'r.structural.role': 'In security role: {label}', 'r.structural.calcGroup': 'In calculation group: {label}',
+    'r.structural.detailRows': 'In the detail rows expression of the table: {label}', 'r.structural.coverage': 'In the data coverage expression of the partition: {label}',
     'r.structural.key': 'Key column of the table', 'r.structural.function': 'In DAX function: {label}',
     'r.structural.calendar': 'In calendar: {label}', 'r.structural.refresh': 'In incremental refresh policy: {label}', 'r.structural.mquery': 'Used in Power Query: {label}',
     'r.structural.mparam': 'Value list of dynamic M parameter: {label}', 'r.structural.agg': 'In aggregation: {label}',
@@ -317,6 +332,7 @@ export const DICT = {
     'r.hiddenPage': 'Only on a hidden page: {names}', 'r.bookmarkOnly': 'Only saved in a bookmark', 'r.text': 'Appears as text: {names}',
     'r.viaReview': 'Used by an item to check: {names}',
     'r.partUnread': 'May be used in a part of the report that could not be read: {names}',
+    'r.modelPartUnread': 'May be used in a part of the model that could not be read: {names}',
     'r.onlyUnused': 'Only used by unused items: {names}', 'r.onlyParam': 'Only in an unused field parameter: {names}',
     'r.none': 'Not found in visuals, filters or formulas.',
     'r.tableUsed': '{n}/{total} items used', 'r.calcGroupTable': 'Calculation group', 'r.bridge': 'Carries the filter between {names}',
@@ -332,6 +348,17 @@ export const DICT = {
     'n.ignoredFile': '{name} was not included|No report pages were found in this .json file. The report file is report.json in the old format and a PBIP folder in the new one.',
     'n.ownModel': '{name} was not linked to this model|The file has its own model, but it could not be read. Its report is not part of this result; it is listed separately in the model menu.',
     'n.reportUnreadable': 'Could not read a report|The report layout could not be parsed: {name}',
+    'n.modelPartUnreadable': 'Model not fully read, no removals suggested|{name}: {why}',
+    'mu.more': '{list} and {n} more',
+    'mu.conflict': 'a merge conflict is unresolved. Resolve it and load the file again.',
+    'mu.empty': 'the file is empty. Get the original again and load it.',
+    'mu.cut': 'the file looks cut off. Get the original again; if it is complete, add an empty line at the end and load it.',
+    'mu.open': 'a bracket, quote or expression is left open. Fix the line and load the file again.',
+    'mu.repeat': 'the same setting appears twice. The object header above it was deleted or shifted; fix it and load the file again.',
+    'mu.line': 'this line could not be understood; it may be misplaced or badly indented. Fix it and load the file again.',
+    'mu.unknown': 'the tool does not recognise this object or expression. Send its name as feedback.',
+    'stop.model': 'The model could not be read in full.', 'stop.report': 'Part of the report could not be read.', 'stop.why': 'The selected item may be used in the unread part, so no removal script is given.',
+    'n.splitLayout': 'Model files are not in the usual layout|In the model {name}, objects are defined outside their usual files (for example Tabular Editor\'s one-file-per-object layout, or a relationship inside model.tmdl). The analysis is complete, but a cleaned copy is not produced for this layout. Use the Tabular Editor script to remove items, or save the model with Power BI Desktop and load it again.',
     'n.reportPartUnreadable': 'Part of the report could not be read|This part could not be parsed (broken JSON, or a merge conflict may be left in it): {name}. What it uses is unknown, so nothing was marked unused; open the file in Power BI Desktop, save it again and reload.',
     'n.assumedBinding': 'Reports linked to the only model|{reports} assumed to use the {model} model. If they use another model, load that one too.',
     'n.unboundReports': 'Model not found for some reports|Could not tell which model {reports} use. They are shown separately.',
@@ -361,6 +388,7 @@ export const DICT = {
     'chk.removed': '{n} {n|item|items} removed from the copy', 'chk.noLoss': 'No other item was lost', 'chk.reportFields': 'No report field went missing because of the cleanup',
     'chk.formulas': 'No new broken references in the remaining formulas', 'chk.metadata': 'Security, perspective and translation entries do not point at removed items', 'chk.already': 'already in the original: {names}', 'chk.liveKept': 'Every used item is still used',
     'c.skippedTitle': 'Not removed automatically ({n})',
+    'sk.modelUnread': 'part of the model was not recognised; it may be used there', 'sk.reportUnread': 'part of the report could not be read; it may be used there', 'sk.splitLayout': 'model files are not in the usual layout; nothing is removed from the copy in this layout',
     'sk.importTable': 'imported table; remove its query in Power Query', 'sk.calcGroup': 'calculation group', 'sk.reportMeasure': 'report measure; remove it inside the report',
     'sk.dataColumn': 'data column; remove it in Power Query', 'sk.inReport': 'used in the report (including hidden pages or bookmarks)', 'sk.structural': 'used in: {detail}', 'sk.calcTableCol': 'column of a calculated table; remove it from the table\'s DAX formula', 'sk.sameName': 'another item differs only by letter case; remove it by hand', 'sk.breaks': 'would break: {detail}',
     'c.download': 'Download {name}', 'c.downloadNote': 'The original was not touched. Save the copy to a separate folder. Nothing in the copy is replaced with ***, so it keeps working: if the model holds a password or key, the copy holds it too.', 'c.saved': 'Saved.', 'c.savedZip': 'Saved. claude.ai cannot download the .pbit extension directly, so the file is inside a ZIP; use the .pbit inside it.', 'c.saveFail': 'Could not save ({why}).',
@@ -492,8 +520,13 @@ export function reasonText(t, r) {
 export function noteText(t, note) {
   const a = note.args || {};
   const p = { ...a, reports: Array.isArray(a.reports) ? a.reports.join(', ') : a.reports };
-  const [title, text] = t('n.' + note.code, p).split('|');
-  return { title, text: text || '', err: !!note.err };
+  // Model tam okunamadı: tek satır; en açık neden, onun ilk yeri ve ne yapılacağı
+  if (note.code === 'modelPartUnreadable' && a.items) {
+    const code = ['conflict', 'empty', 'cut', 'open', 'repeat', 'line', 'unknown'].find(w => a.why.includes(w)), first = a.items[a.why.indexOf(code)], rest = a.items.length - 1;
+    p.name = rest ? t('mu.more', { list: first, n: rest }) : first; p.why = t('mu.' + code);
+  }
+  const s = t('n.' + note.code, p), i = s.indexOf('|');   // metindeki "|" (ör. "|||||||" çakışma işareti) ayraç sayılmaz
+  return { title: i < 0 ? s : s.slice(0, i), text: i < 0 ? '' : s.slice(i + 1), err: !!note.err };
 }
 /** Bir rapor kullanımının nerede olduğunu anlatır: "Rapor › Sayfa › Görsel · görsel alanı · gizli sayfa" */
 export function usageText(t, u, multiReport) {
