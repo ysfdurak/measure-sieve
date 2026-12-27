@@ -1,6 +1,6 @@
 // Measure Sieve · tarayıcı arayüzü
 // Dosyaları okur, çekirdeğe (core.js) verir ve sonucu çizer. Hesap yapmaz; tüm kararlar çekirdekte.
-import { extractGroup, buildProjects, analyze, removalPlan, teScript, notFullyRead, sniff, STATUS_ORDER, CANDIDATE, norm, nodeLabel, tokenizeDax, readZipEntry, entryLimit, LIMITS, foldName, newestProject, flatPartsLost } from './core.js';
+import { extractGroup, buildProjects, analyze, removalPlan, teScript, notFullyRead, lostFile, sniff, STATUS_ORDER, CANDIDATE, norm, nodeLabel, tokenizeDax, readZipEntry, entryLimit, LIMITS, foldName, newestProject, flatPartsLost } from './core.js';
 import { makeT, reasonText, noteText, usageText, listNames, LANGS } from './i18n.js';
 import { sampleEntries, sampleName } from './sample.js';
 import { cleanupPlan, buildCleanFiles, verifyCopy, packCopy } from './clean.js';
@@ -48,7 +48,7 @@ const key = (kind, id) => (kind === 'table' ? 't:' : 'n:') + id;
 
 /** Kurumda bir modele birkaç rapor bağlı olur. Yalnız biri yüklüyse "kullanılmıyor" onun için doğrudur: başka rapor olup olmadığı sorulur,
  *  cevap gelene kadar adaylar kendiliğinden seçilmez ve "bozulan yok" denmez (MSV-02). Örnek model kurgudur, sorulmaz. */
-const askReports = () => !!state.res && state.res.hasModel && !state.sample && state.res.reports.length < 2 && !state.answered.has(state.pi);
+const askReports = () => !!state.res && state.res.hasModel && !notFullyRead(state.res) && !state.sample && state.res.reports.length < 2 && !state.answered.has(state.pi);
 const selectCandidates = () => state.res.items.filter(n => n.kind === 'measure' && CANDIDATE(n.status) && n.origin !== 'reportOnly').forEach(n => state.selected.add(key('node', n.id)));
 /** fresh: az önce yüklenen dosyalar. Sonuç onlara geçer; yoksa yeni dosya yalnız listeye eklenmiş gibi görünürdü. */
 function setProjects(extractions, fresh = []) {
@@ -85,17 +85,17 @@ async function zipGroup(file) {
 }
 async function ingest(items) {
   if (!items.length) return;
-  const groups = [], notes = [], loose = []; let flat = false;
+  const groups = [], notes = [], loose = [], shut = []; let flat = false;
   if (typeof window.JSZip === 'undefined' && items.some(i => /\.(pbit|pbix|zip)$/i.test(i.file.name))) { state.loadNotes = [{ code: 'zipMissing', err: true }]; render(); return; }
   setBusy(true);
   try {
     for (const it of items) {
       if (/\.(pbit|pbix|zip)$/i.test(it.file.name)) {
         try { groups.push(await zipGroup(it.file)); }
-        catch (err) { notes.push({ code: err && err.code ? err.code : 'notZip', err: true, args: { name: it.file.name } }); }
+        catch (err) { shut.push(lostFile(it.file.name, err && err.code ? err.code : 'notZip')); }
       } else loose.push(it); // klasörün tamamı (veri önbelleği dahil): temizlenmiş kopya için gerekir
     }
-    if (!groups.length && !loose.length && !notes.length) notes.push({ code: 'unsupported', err: true, args: { name: items[0].file.name } });
+    if (!groups.length && !loose.length && !notes.length && !shut.length) notes.push({ code: 'unsupported', err: true, args: { name: items[0].file.name } });
     if (loose.length && !loose.some(i => /\.(json|tmdl|bim|pbir|pbism|pbip)$/i.test(i.file.name))) { notes.push({ code: 'unsupported', err: true, args: { name: loose[0].file.name } }); loose.length = 0; }
     if (loose.length) {
       if (loose.length === 1 && /\.pbip$/i.test(loose[0].file.name)) notes.push({ code: 'pbipPointer', err: true, args: { name: loose[0].file.name } });
@@ -114,13 +114,18 @@ async function ingest(items) {
     for (const g of groups) extracted.push(await extractGroup(g));
     // Uyarı yalnız gerçekten okunamayan bir parça varsa: model.bim + report.json desteklenen bir seçimdir
     if (flat && flatPartsLost(loose.map(i => i.file.name), extracted[extracted.length - 1].reports.length > 0)) notes.push({ code: 'pbipFlat', err: true });
-    const useful = [];
-    extracted.filter(x => x.models.length || x.reports.length).forEach(x => {
+    const useful = [], hasContent = x => x.models.length || x.reports.length;
+    // Açılamayan ya da raporu okunamayan dosya, yanında model varsa listede kalır: o modelde aday çıkmaz, dosya "×" ile çıkarılabilir (olcu-elegi-4-02)
+    extracted.push(...shut);
+    const withModel = [...(state.sample ? [] : state.extractions), ...extracted].some(x => x.models.length), keep = x => hasContent(x) || (withModel && x.lostReports.length > 0);
+    extracted.filter(keep).forEach(x => {
       if ([...(state.sample ? [] : state.extractions), ...useful].some(y => sameExtraction(x, y))) notes.push({ code: 'sameFile', args: { name: x.label } }); else useful.push(x);
     });
-    extracted.filter(x => !x.models.length && !x.reports.length).forEach(x => notes.push(...(x.notes.length ? x.notes.map(n => ({ ...n, err: true })) : [{ code: 'noContent', err: true, args: { name: x.label } }])));
+    extracted.filter(x => !keep(x)).forEach(x => notes.push(...(x.notes.length ? x.notes.map(n => ({ ...n, err: true })) : [{ code: 'noContent', err: true, args: { name: x.label } }])));
     if (useful.length) {
       if (state.sample) { state.extractions = []; state.sample = false; }
+      // Düzeltilip yeniden yüklenen dosya, listedeki okunamamış hâlinin yerine geçer
+      state.extractions = state.extractions.filter(y => hasContent(y) || !useful.some(x => x.label === y.label));
       state.extractions.push(...useful);
       setProjects(state.extractions, useful);
     }

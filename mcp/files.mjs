@@ -3,7 +3,7 @@
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import JSZip from 'jszip';
-import { extractGroup, buildProjects, analyze, sniff, readZipEntry, entryLimit, LIMITS } from '../web/js/core.js';
+import { extractGroup, buildProjects, analyze, sniff, readZipEntry, entryLimit, lostFile, LIMITS } from '../web/js/core.js';
 
 const MAX_FILES = 20000;
 const MAX_BYTES = 300 * 1024 * 1024;
@@ -70,7 +70,7 @@ async function packedIn(dir) {
 
 export async function analyzePaths(paths) {
   const extractions = [], errors = [];
-  const expanded = [];
+  const expanded = [], given = new Set(paths);
   for (const p of paths) {
     expanded.push(p);
     try { if ((await fs.stat(p)).isDirectory()) expanded.push(...await packedIn(p)); } catch (e) { /* readPath hatayı bildirir */ }
@@ -78,7 +78,8 @@ export async function analyzePaths(paths) {
   paths = expanded;
   for (const p of paths) {
     const r = await readPath(p);
-    if (r.error) errors.push({ label: r.label, error: r.error });
+    // Adıyla verilen ama açılamayan rapor dosyası: o modelde neyin kullanıldığı bilinmez (olcu-elegi-4-02). Klasörde rastlanan dosya sayılmaz.
+    if (r.error) { errors.push({ label: r.label, error: r.error }); if (given.has(p) && /\.(pbit|pbix|zip)$/i.test(p)) extractions.push({ ...lostFile(r.label, r.error), notes: [] }); }
     else extractions.push(r.extraction);
   }
   const { projects, notes } = buildProjects(extractions);

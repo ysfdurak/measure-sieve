@@ -235,7 +235,7 @@ Soru: *"Silinen şeyler hiçbir görsele ulaşmıyorsa rakam neden değişsin?"*
 |---|---|---|
 | "Geçerli dosya değil" ya da korumalı uyarısı | Duyarlılık etiketi dosyayı şifrelemiş | Etiketi kaldırıp yeniden kaydet |
 | Rapor yok görünüyor | PBIP parçaları tek tek seçildi, klasör yolu kayboldu | "Klasör seç" ya da sürükle bırak |
-| Hiç aday çıkmıyor | Raporun bir parçası okunamadı; emin olunmadığı için hepsi "kontrol et" | Uyarıdaki dosyayı düzelt |
+| Hiç aday çıkmıyor | Rapor ya da model tam okunamadı; emin olunmadığı için hepsi "kontrol et" | Uyarıdaki dosyayı düzelt |
 | Hepsi kullanılmıyor görünüyor | Yalnız model yüklendi | Raporları ekle |
 | MCP "dosya erişimi kapalı" | Başlatırken klasör verilmedi | Ayara izinli klasörü ekle ([MCP.md](MCP.md)) |
 
