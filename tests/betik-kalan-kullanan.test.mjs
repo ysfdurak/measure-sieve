@@ -95,7 +95,7 @@ test('MCP silme planı aynı kuralı uygular', async () => {
     }
     // Elle seçim gerekmez: tablo kapsamı istenmeyince kullanılmayan tablo kalır, formülünün kullandıkları da kalmalı
     const plan = async kapsam => { const m = (await c.callTool({ name: 'silme_plani', arguments: { yollar: [d], ...(kapsam ? { kapsam } : {}) } })).content[0].text; return [m, [...m.matchAll(/```\w+\n([\s\S]*?)\n```/g)].map(x => temizle(x[1])).join('\n')]; };
-    for (const kapsam of [undefined, ['measure'], ['measure', 'sutun']]) {
+    for (const kapsam of [['measure', 'sutun'], ['measure'], undefined]) {
       const [m, kod] = await plan(kapsam);
       for (const k of ['"Alt"', '"Eşik"', '"Seçenek"', '"Şehir"']) assert.ok(!kod.includes(k), `${kapsam}: ${k}\n${m}`);
       assert.match(m, /Atlandı: Satış\[Seçenek\] silinirse .*'Eksen'/);
