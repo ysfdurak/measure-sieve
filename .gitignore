@@ -10,3 +10,4 @@ dist/
 ornekler/
 MeasureSieve-Test/
 *.abf
+__pycache__/

@@ -18,6 +18,7 @@
 - **Açılış sayfası üç kullanım yoluyla başlıyor:** Dene, Kendi bilgisayarında çalıştır, Kurumda kur.
 - **Düzeltme (belge):** Kurulum belgesi "telefona kurulabilir ve çevrimdışı çalışır" diyordu, ama uygulamada bu yoktu. Artık var ve her değişiklikte sınanıyor.
 - **English.** Installable from the browser (Chrome, Edge) and works offline after the first visit; no administrator rights. The README now opens with three ways to use it: try it, run it on your own computer, deploy it in your organisation.
+- **Sürekli kontrol.** Her değişiklikte 476 örnek model hem yeni kodla hem yayındaki kodla taranır. Doğru liste ayrıca hesaplanır; kullanılan bir öğeye "kullanılmıyor" denirse değişiklik kırmızı olur (`tests/altin/BENI-OKU.md`).
 
 ## 1.4.4 · 24 Aralık 2026
 
