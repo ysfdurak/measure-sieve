@@ -1587,6 +1587,12 @@ export function unitUsers(res, u) {
       } else if (s.what !== 'key') out.set('x:' + s.what + s.label, s.label);
     });
   });
+  // Hesaplanmış tablonun formülü: kullanan tablodur. Yalnız sütunları silinince formül yerinde kalır, bu yüzden sütunlar kullanan sayılmaz.
+  T.forEach(t => {
+    if (!t.usesNodes.size || (u.kind === 'table' && t.id === u.id) || ![...u.members].some(m => t.usesNodes.has(m))) return;
+    t.nodes.forEach(i => { if (N[i].kind === 'column' && !N[i].calculated && ![...u.members].some(m => N[m].tableId === t.id)) out.delete('n:' + i); });
+    out.set('t:' + t.id, `'${t.name}'`);
+  });
   if (u.kind === 'table') {
     const t = T[u.id];
     t.usedByNodes.forEach(d => { if (!u.members.has(d)) out.set('n:' + d, nodeLabel(N[d])); });
@@ -1676,9 +1682,17 @@ export function teScript(res, plan, t) {
   const pq = new Map();
   // Silinmeyecek bir öğenin kullandığı öğe betiğe girmez (aksi halde kalan öğe kırık formülle kalır).
   // Bir öğe atlanınca, onun kullandığı öğeler de atlanır (temizlenmiş kopyadaki kuralın aynısı).
-  const blocked = blockedUnits(res, plan.units);
+  // Betiğin silemediği öğe (hesaplanmış tablonun sütunu, rapor ölçüsü) seçilse de modelde kalır; kullandıkları da kalır.
+  const kept = new Map(), usedHier = n => n.hierarchies.filter(h => h.used).map(h => h.name);
   plan.units.forEach(u => {
-    if (blocked.has(u)) { lines.push('// ' + oneLine(t('script.skipBreaks', { name: labelOf(res, u), names: blocked.get(u).join(', ') }))); return; }
+    if (u.kind === 'table') return;
+    const n = res.nodes[u.id], hier = usedHier(n);
+    if (n.origin === 'report' || hier.length || (n.kind === 'column' && !n.calculated && n.tableId != null && res.tables[n.tableId] && res.tables[n.tableId].calculated)) kept.set(u, [...new Set(hier)]);
+  });
+  const stuck = new Set([...kept.keys()].flatMap(unitKeys)), blocked = blockedUnits(res, plan.units, new Map(kept));
+  const cannot = u => kept.has(u) || [...unitUsers(res, u).keys()].some(k => k[0] === 'x' || stuck.has(k)); // kullananı seçmek yetmez
+  plan.units.forEach(u => {
+    if (blocked.has(u) && blocked.get(u).length) { lines.push('// ' + oneLine(t(cannot(u) ? 'script.skipStuck' : 'script.skipBreaks', { name: labelOf(res, u), names: blocked.get(u).join(', ') }))); return; }
     if (u.kind === 'table') { const tb = res.tables[u.id]; lines.push(`Model.Tables["${cs(tb.name)}"].Delete();`); return; }
     const n = res.nodes[u.id];
     if (n.origin === 'report') { lines.push('// ' + oneLine(t('script.skipReport', { name: n.name }))); return; }
