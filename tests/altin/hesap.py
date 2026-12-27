@@ -102,31 +102,57 @@ def liste_yargi(durum, ogeler, tablolar):
 # ---------------------------------------------------------------- silme betiği ve Power Query adımı
 
 
+def yorumsuz(metin):
+    """C# ve M kodundan yorumları çıkarır; metin içindeki // korunur. Tek satırlık yorumlar ayrıca döner: [(yer, yorum)]."""
+    kod, yorum, i = [], [], 0
+    for m in re.finditer(r'"(?:[^"\\]|\\.|"")*"|//[^\n]*|/\*.*?\*/', metin, re.S):
+        kod.append(metin[i : m.start()])
+        i = m.end()
+        if m[0][0] == '"':
+            kod.append(m[0])
+        else:
+            yorum.append((len("".join(kod)), m[0].strip("/* \t")))
+    return "".join(kod) + metin[i:], yorum
+
+
 def betik_oku(metin):
-    """Tabular Editor betiğindeki silme satırları → anahtarlar; tanınmayan satır "??" ile döner."""
+    """Tabular Editor betiğindeki silmeler → anahtarlar. Anlama bakılır: yorum, boşluk ve satır bölme fark etmez. Tanınmayan deyim "??" ile döner."""
     coz = lambda s: s.replace('\\"', '"').replace("\\\\", "\\")
-    cikti = []
-    for satir in metin.split("\n"):
-        m = re.match(r'^Model\.Tables\["((?:[^"\\]|\\.)*)"\](?:\.(Measures|Columns)\["((?:[^"\\]|\\.)*)"\])?\.Delete\(\);$', satir)
-        if m:
-            cikti.append("t|" + coz(m[1]) if not m[2] else ("m|" if m[2] == "Measures" else "c|") + coz(m[1]) + "|" + coz(m[3]))
-        elif satir.strip() and not satir.startswith("//"):
-            cikti.append("??" + satir)
-    return cikti
+    kod, _ = yorumsuz(metin)
+    metin_, cikti, son = r'"((?:[^"\\]|\\.)*)"', [], 0
+    ifade = re.compile(r"\s*Model\s*\.\s*Tables\s*\[\s*" + metin_ + r"\s*\]\s*(?:\.\s*(Measures|Columns)\s*\[\s*" + metin_ + r"\s*\]\s*)?\.\s*Delete\s*\(\s*\)\s*;")
+    while m := ifade.match(kod, son):
+        cikti.append("t|" + coz(m[1]) if not m[2] else ("m|" if m[2] == "Measures" else "c|") + coz(m[1]) + "|" + coz(m[3]))
+        son = m.end()
+    return cikti + (["??" + " ".join(kod[son:].split())[:80]] if kod[son:].strip() else [])
 
 
-def power_query_oku(metin):
-    """Table.RemoveColumns adımları → sütun anahtarları (üstteki yorum tablo adıdır)."""
-    cikti, tablo = [], None
-    for satir in metin.split("\n"):
-        m = re.match(r"^// (.+)$", satir)
-        if m and tablo is None:
-            tablo = m[1]
-        m = re.search(r"\{(.*)\}\)$", satir)
-        if m:
-            cikti += [f"c|{tablo}|" + x.replace('""', '"') for x in re.findall(r'"((?:[^"]|"")*)"', m[1])]
-            tablo = None
-    return cikti
+def power_query_oku(metin, kaynak):
+    """Table.RemoveColumns adımları → sütun anahtarları. kaynak: {tablo: {Power Query'deki ad: modeldeki ad}}.
+    Liste tek satırda ya da alt alta olabilir; tablo adımdan önceki yorumlardan bulunur. Tanınmayan kod "??" ile döner."""
+    kod, yorum = yorumsuz(metin)
+    ad = r'"(?:[^"]|"")*"'
+    adim, cikti, son = re.compile(r"\s*=?\s*Table\.RemoveColumns\s*\(\s*(?:#" + ad + r"|\w+)\s*,\s*(?:\{((?:\s*" + ad + r"\s*,?)*)\s*\}|(" + ad + r"))\s*(?:,\s*[\w.]+\s*)?\)"), [], 0
+    while m := adim.match(kod, son):
+        once = [y for yer, y in yorum if son <= yer <= m.end()]
+        tablo = next((y for y in once if y in kaynak), once[0] if once else "?")
+        for x in re.findall(ad, m[1] if m[1] is not None else m[2]):
+            x = x[1:-1].replace('""', '"')
+            cikti.append(f"c|{tablo}|" + kaynak.get(tablo, {}).get(x, x + " (kaynakta yok)"))
+        son = m.end()
+    return cikti + (["??" + " ".join(kod[son:].split())[:80]] if kod[son:].strip() else [])
+
+
+def guvenli_kume(secim, dep, silinemez):
+    """Seçilenlerden, kalan hiçbir formülü bozmadan silinebilecek en geniş küme."""
+    s = {x for x in secim if x not in silinemez}
+    while True:
+        gider = genislet(s, dep)
+        kalan = {z for k, v in dep.items() if k not in gider for z in v}
+        s2 = {x for x in s if not (genislet([x], dep) & kalan)}
+        if s2 == s:
+            return s
+        s = s2
 
 
 def genislet(silinen, durum):
@@ -213,8 +239,22 @@ def _bim_farki(once, sonra, s):
             else:
                 hata += [f"{ad}[{o['name']}] değişti" for o, g in zip(bek, gel) if json.dumps(o, sort_keys=True) != json.dumps(g, sort_keys=True)]
         hata += [f"{ad}: {alan} değişti" for alan in ("partitions", "calculationGroup", "calendars", "defaultDetailRowsDefinition") if t.get(alan) != kalan[ad].get(alan)]
+    for p in B.get("perspectives", []):
+        for t in p["tables"]:
+            hata += [f"perspektifte artık {o['name']}" for alan, h in (("measures", "m"), ("columns", "c")) for o in t.get(alan, []) if f"{h}|{t['name']}|{o['name']}" in s]
     if not any(x.startswith("t|") for x in s):
         hata += [f"{alan} değişti" for alan in ("roles", "functions", "expressions") if A.get(alan) != B.get(alan)]
+    return hata
+
+
+def _gorunum_artigi(metin, s):
+    """Perspektifte silinen öğenin adı kalmamalı."""
+    tablo, hata = "", []
+    for tur, ad in re.findall(r"^\t+perspective(Table|Measure|Column) (.+)$", metin.replace("\r", ""), re.M):
+        ad = tmdl_adi("x " + ad)
+        tablo = ad if tur == "Table" else tablo
+        if (f"t|{ad}" if tur == "Table" else f"{tur[0].lower()}|{tablo}|{ad}") in s:
+            hata.append(f"perspektifte artık {ad}")
     return hata
 
 
@@ -236,4 +276,7 @@ def kopya_farki(dosyalar, degisen, silinen, durum):
             fark.subtract(Counter(x for _, ls in bloklar(yeni) for x in ls))
             serbest = re.compile(r"^\s*(sortByColumn: |hierarchy|level|column:|lineageTag: [lh]-1)")  # silinen sütunun sıralaması ve hiyerarşi düzeyi de gider
             hata += [f"{yol.split('/')[-1]}: {x.strip()}" for x, n in fark.items() if n and not serbest.match(x)]
+            hata += [f"{yol.split('/')[-1]}: artık {x}" for x in re.findall(r"^\t\t(?:sortByColumn|\tcolumn): (.+)$", yeni.replace("\r", ""), re.M) if f"c|{tablo}|{tmdl_adi('x ' + x)}" in s]
+        elif yol.endswith(".tmdl") and "/perspectives/" in yol:
+            hata += _gorunum_artigi(yeni, s)
     return hata

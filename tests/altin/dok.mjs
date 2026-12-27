@@ -76,7 +76,27 @@ async function mcp(files, modeller, ogeler) {
       const satir = liste.split('\n').map(l => /^- \[([^\]]+)\] (.*?) — /.exec(l)).filter(Boolean).map(([, durum, ad]) => [ters[durum] ?? durum, ad.replace(/ \((gizli|hidden)\)$/, '')]);
       const kod = d_ => (new RegExp('```' + d_ + '\\n([\\s\\S]*?)\\n```').exec(plan) ?? [, ''])[1];
       cikti[dil].push({ satir, betik: kod('csharp'), pq: kod('powerquery') });
+      if (dil === 'en' || ogeler) continue;
+      // Dar kapsam: verilmeyince yalnız ölçü; tablo istenmeyince tablonun formülünü bozacak öğe de çıkmamalı
+      cikti.dar ??= [];
+      const dar = {};
+      for (const [k, kapsam] of [['m', undefined], ['mc', ['measure', 'sutun']], ['c', ['sutun']], ['t', ['tablo']]]) {
+        const p = await cagir('silme_plani', { ...(kapsam ? { kapsam } : {}), dil, ...ek }), al_ = d_ => (new RegExp('```' + d_ + '\\n([\\s\\S]*?)\\n```').exec(p) ?? [, ''])[1];
+        dar[k] = { betik: al_('csharp'), pq: al_('powerquery') };
+      }
+      cikti.dar.push(dar);
     }
+  }
+  if (modeller.length === 1 && !ogeler) {
+    // Kopyayı sunucu diske yazar: değişen dosyalar geri okunur
+    const hedef = path.join(tmp, 'k' + sira), y = await istemci.callTool({ name: 'temiz_kopya_olustur', arguments: { yol: d, hedef, kapsam: ['measure', 'sutun', 'tablo'], dil: 'tr' } });
+    cikti.kopya = { yazildi: fs.existsSync(hedef), metin: y.content[0].text.slice(0, 200), degisen: {}, eksik: [] };
+    if (cikti.kopya.yazildi) for (const [p, s] of Object.entries(files)) {
+      const f = path.join(hedef, p);
+      if (!fs.existsSync(f)) cikti.kopya.eksik.push(p);
+      else { const b = fs.readFileSync(f); if (!b.equals(Buffer.from(enc(s)))) cikti.kopya.degisen[p] = c.decode(new Uint8Array(b)); }
+    }
+    fs.rmSync(hedef, { recursive: true, force: true });
   }
   fs.rmSync(d, { recursive: true, force: true });
   return cikti;

@@ -332,6 +332,11 @@ def kur(rnd, ad, zor=False, buyuk=False):
     if rnd.random() < 0.2:
         t = rnd.choice(M.tables)
         M.persp.append(dict(name="Yönetim", tables=[(t["name"], [m["name"] for m in t["meas"][:3]], [c["name"] for c in t["cols"][:2]])]))
+    for t in M.tables:  # kaynakta adı farklı sütunlar: modelde yeniden adlandırılmış
+        if t["part"] == "m" and not t["cg"]:
+            for c in t["cols"][1::4]:
+                if not c["expr"] and not c.get("src"):
+                    c["src"] = "SRC_" + re.sub(r"\W", "_", c["name"].upper())
     return M
 
 
@@ -504,6 +509,8 @@ def objs(V):
     vc["title"] = [{"properties": {"show": lit("true"), "text": ({"expr": alan(V["title"])} if V["title"] else lit(f"'{V['type']} başlığı'"))}}]
     if V["tip"]:
         vc["visualTooltip"] = [{"properties": {"show": lit("true"), "type": lit("'ReportPage'"), "section": lit(f"'{V['tip']}'")}}]
+    for ad, x in (V.get("ek") or {}).items():  # envanter.py: seyrek yerler
+        (vc if ad.startswith("vc:") else o)[ad.replace("vc:", "")] = x
     return o, vc
 
 
@@ -712,7 +719,7 @@ def olcu_tmdl(m, cit):
     if mo.get("drd"):
         s += f"\n\t\tdetailRowsDefinition ={ifade(mo['drd'][0],False,4)}\n"
     if mo.get("kpi"):
-        s += f"\n\t\tkpi\n\t\t\tstatusGraphic: Three Circles Colored\n\n\t\t\ttargetExpression = {mo['kpi'][0]}\n\n\t\t\tstatusExpression ={ifade(mo['kpi'][1],False,5)}\n"
+        s += f"\n\t\tkpi\n\t\t\tstatusGraphic: Three Circles Colored\n\n\t\t\ttargetExpression = {mo['kpi'][0]}\n\n\t\t\tstatusExpression ={ifade(mo['kpi'][1],False,5)}\n" + (f"\n\t\t\ttrendExpression ={ifade(mo['kpi'][3],False,5)}\n" if len(mo["kpi"]) > 3 else "")
     if m.get("ann"):
         s += f'\n\t\tannotation PBI_FormatHint = {{"isGeneralNumber":true}}\n'
     return s + "\n"
@@ -784,7 +791,7 @@ def tablo_tmdl(M, t, cit):
             s += f"\t\tnoSelectionExpression = {t['nosel'][0]}\n\n"
     s += "".join(olcu_tmdl(m, cit) for m in t["meas"]) + "".join(kolon_tmdl(t, c) for c in t["cols"])
     for h in t["hier"]:
-        s += f"\thierarchy {tq(h['name'])}\n\t\tlineageTag: h-1\n\n" + "".join(f"\t\tlevel {tq(l)}\n\t\t\tlineageTag: l-1\n\t\t\tcolumn: {tq(l)}\n\n" for l in h["levels"])
+        s += f"\thierarchy {tq(h['name'])}\n\t\tlineageTag: h-1\n\n" + "".join(f"\t\tlevel {tq(h.get('ad', {}).get(l, l))}\n\t\t\tlineageTag: l-1\n\t\t\tcolumn: {tq(l)}\n\n" for l in h["levels"])
     if t.get("cal"):
         s += f"\tcalendar {tq(t['cal'][0])}\n\t\tlineageTag: k-1\n\n\t\tcalendarColumnGroup = year\n\t\t\tprimaryColumn: {tq(t['cal'][1])}\n\n"
     s += bolum_tmdl(t)
@@ -927,7 +934,7 @@ def bim(M):
         elif t["part"] == "cg":
             o["partitions"] = [{"name": t["name"], "mode": "import", "source": {"type": "calculationGroup"}}]
         else:
-            o["partitions"] = [{"name": t["name"], "mode": "import", "source": {"type": "m", "expression": ["let", '    Kaynak = Sql.Database("sql.sirket.local", "DWH")', "in", "    Kaynak"]}}]
+            o["partitions"] = [{"name": t["name"], "mode": "import", "source": {"type": "m", "expression": t["m"].split("\n") if t.get("m") else ["let", '    Kaynak = Sql.Database("sql.sirket.local", "DWH")', "in", "    Kaynak"]}}]
             if t["cover"]:
                 o["partitions"].append({"name": "Soğuk Veri", "mode": "directQuery", "dataCoverageDefinition": {"expression": t["cover"][0]}, "source": {"type": "m", "expression": "let a = 1 in a"}})
         if t["meas"]:
@@ -944,10 +951,10 @@ def bim(M):
                 if mo.get("drd"):
                     k["detailRowsDefinition"] = {"expression": L(mo["drd"][0])}
                 if mo.get("kpi"):
-                    k["kpi"] = {"targetExpression": mo["kpi"][0], "statusGraphic": "Three Circles Colored", "statusExpression": L(mo["kpi"][1])}
+                    k["kpi"] = {"targetExpression": mo["kpi"][0], "statusGraphic": "Three Circles Colored", "statusExpression": L(mo["kpi"][1]), **({"trendExpression": L(mo["kpi"][3])} if len(mo["kpi"]) > 3 else {})}
                 o["measures"].append(k)
         if t["hier"]:
-            o["hierarchies"] = [{"name": h["name"], "levels": [{"ordinal": i, "name": l, "column": l} for i, l in enumerate(h["levels"])]} for h in t["hier"]]
+            o["hierarchies"] = [{"name": h["name"], "levels": [{"ordinal": i, "name": h.get("ad", {}).get(l, l), "column": l} for i, l in enumerate(h["levels"])]} for h in t["hier"]]
         if t.get("cal"):
             o["calendars"] = [{"name": t["cal"][0], "calendarColumnGroups": [{"timeUnit": "year", "primaryColumn": t["cal"][1]}]}]
         o["annotations"] = [{"name": "PBI_ResultType", "value": "Table"}]
