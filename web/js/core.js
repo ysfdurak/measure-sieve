@@ -487,7 +487,7 @@ export function tmdlOdd(lines, lowerPath = '', endsWithNewline = true) {
   const odd = [], cut = s => { s = s.trim(); return s.length > 28 ? s.slice(0, 28) + '…' : s; };
   // prev: bir önceki dolu satırın düzeyi (-1: henüz nesne açılmadı). expr: içinde bulunulan "ad = ifade" başlığının düzeyi;
   // ifadenin devam satırları başlıktan en az iki düzey içeridedir ve girintileri serbesttir.
-  // leaf: önceki satır "ad: değer" ayar satırıydı; ayar satırının çocuğu olmaz.
+  // leaf: önceki satır "ad: değer" ayar satırı ya da ek açıklamaydı (annotation); bunların çocuğu olmaz.
   let fence = false, last = -1, prev = -1, expr = null, leaf = false, inTable = false;
   lines.forEach((l, i) => {
     const t = l.trim(), ticks = (l.match(/```/g) || []).length;
@@ -500,7 +500,7 @@ export function tmdlOdd(lines, lowerPath = '', endsWithNewline = true) {
       const lv = expr !== null || !inTable ? null : /^(measure|column|partition|hierarchy|calculationGroup)(\s+[^:=\s]|$)/.test(t) ? 1 : TMDL_TABLE.test(t) ? 0 : null;
       // Sahipsiz ya da yeri kaymış satır: çocuğu olamayacak bir satırın altında, ya da tablo nesnesi (ölçü, sütun, bölüm) yanlış düzeyde
       if (expr === null && (ind > prev + (leaf ? 0 : 1) || (lv !== null && ind !== lv))) odd.push({ line: i + 1, text: cut(l) });
-      if (expr === null) { prev = ind; leaf = /^[A-Za-z]\w*\s*:/.test(t); if (TMDL_ASSIGN.test(t) || /=\s*(```.*)?$/.test(t)) expr = ind; }
+      if (expr === null) { prev = ind; leaf = /^[A-Za-z]\w*\s*:/.test(t) || TMDL_SKIP.test(t); if (TMDL_ASSIGN.test(t) || /=\s*(```.*)?$/.test(t)) expr = ind; }
     }
     if (ticks % 2 === 1) fence = !fence;
   });
