@@ -521,13 +521,15 @@ function tmdlBareTail(lines, last, lowerPath, ctx) {
   if (/(^|\/)model\.tmdl$/.test(lowerPath)) return all(TMDL_TOP_KNOWN);
   if (all(/^relationship\s/)) {
     const p = tmdlProps(blocks[blocks.length - 1].slice(1), 1), has = v => typeof v === 'string' && ctx.columns.has(tmdlDotted(v).map(norm).join('\u0001'));
-    return has(p.fromColumn) && has(p.toColumn);
+    if (!has(p.fromColumn) || !has(p.toColumn)) return false;
+    ctx.bareRel = true; return true;   // sonraki ilişki kaybolmuş olabilir: engellemez, ama söylenir (bareTail notu)
   }
   if (all(/^expression\s/)) return closing && (!ctx.queryOrder || ctx.queryOrder.every(q => ctx.expressions.has(q) || ctx.tables.has(q)));
   if (all(/^function\s/)) return closing;
   if (top.length !== 1) return false;
   if (/^role\s/.test(top[0])) return tmdlBlocks(blocks[0], 1).some(b => /^tablePermission\s[^=]*=\s*\S/.test(b[0].trim()) && b.includes(lines[last]) && !tmdlOpenText(tmdlObject(b, 1).expr));
   if (!TMDL_TABLE.test(top[0])) return false;
+  if (ind === 1) return closing && !tag && lines.some((l, i) => i < last && indentOf(l) === 1 && /^(measure|column|partition)\s/.test(l.trim()));   // tablo düzeyindeki ek açıklama ölçü, sütun ve bölümlerden sonra yazılır
   const own = tmdlBlocks(blocks[0].slice(1), 1), end = own[own.length - 1];
   if (!end || !/^partition\s/.test(end[0].trim())) return false;
   const kind = tmdlObject(end, 1).expr, at = end.findIndex(l => /^\s*source\s*=/.test(l)), src = at < 0 ? '' : end.slice(at).join('\n').replace(/^\s*source\s*=/, '').trim();
@@ -753,7 +755,7 @@ export function modelFromTmdl(files) {
     });
     });
   });
-  out.unread = [...new Set(out.unread)];
+  out.unread = [...new Set(out.unread)]; out.bareTail = !!(ctx && ctx.bareRel);
   return out;
 }
 
@@ -1515,7 +1517,7 @@ export function analyze(project) {
   return {
     label: project.label, source: project.source || null, hasModel, hasReport, modelUnread, reportUnread: unread, splitLayout, nodes, items, tables, tableItems, duplicates, sameExpr, broken, autoDate,
     reports: reports.map(r => ({ name: r.name, pages: r.pages, visuals: r.visuals, pageOrder: r.pageOrder || [] })),
-    missing: [...missing.values()], notes: [...(project.notes || []), ...(unread.length ? [{ code: 'reportPartUnreadable', err: true, args: { name: unread.join(', ') } }] : []), ...(modelUnread.length ? [{ code: 'modelPartUnreadable', err: true, args: { name: modelUnread.join(', '), items: modelUnread, why: modelUnread.map(x => (model.unreadWhy || {})[x] || 'unknown') } }] : []), ...(splitLayout ? [{ code: 'splitLayout', args: { name: project.label } }] : []), ...roleFindings.map(roleNote)], binary: !!project.binary, live: !!project.live, roleFindings,
+    missing: [...missing.values()], notes: [...(project.notes || []), ...(unread.length ? [{ code: 'reportPartUnreadable', err: true, args: { name: unread.join(', ') } }] : []), ...(modelUnread.length ? [{ code: 'modelPartUnreadable', err: true, args: { name: modelUnread.join(', '), items: modelUnread, why: modelUnread.map(x => (model.unreadWhy || {})[x] || 'unknown') } }] : []), ...(model && model.bareTail && !modelUnread.length && model.relationships.length ? [{ code: 'bareTail', args: { n: model.relationships.length, last: (r => `${r.fromTable}[${r.fromColumn}] → ${r.toTable}[${r.toColumn}]`)(model.relationships[model.relationships.length - 1]) } }] : []), ...(splitLayout ? [{ code: 'splitLayout', args: { name: project.label } }] : []), ...roleFindings.map(roleNote)], binary: !!project.binary, live: !!project.live, roleFindings,
     relationships: model ? model.relationships : [], roles: model ? model.roles : [], roleDefs: model ? (model.roleDefs || []) : [], expressions: model ? (model.expressions || []) : [], dataSources: model ? (model.dataSources || []).map(d => (d.type ? d : dataSourceOf(d))) : []
   };
 }

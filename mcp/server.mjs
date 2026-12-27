@@ -255,6 +255,7 @@ server.registerTool('silme_plani', {
   const plan = removalPlan(x, sel), sc = teScript(x, plan, t);
   const lines = [`${t('panel.count', { n: plan.units.length })}`, ...plan.labels.map((l, i) => `${i + 1}. ${l}`)];
   if (notFound.length) lines.push('', `Bulunamayan / not found: ${notFound.join(', ')}`);
+  x.notes.filter(n => n.code === 'bareTail').forEach(n => { const k = noteText(t, n); lines.push('', `! ${k.title}: ${k.text}`); });
   const strip = s => s.replace(/<\/?b>/g, '');
   if (plan.warnings.length) {
     lines.push('', t('panel.warn') + ':');
