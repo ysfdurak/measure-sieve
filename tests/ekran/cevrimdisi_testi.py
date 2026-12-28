@@ -76,7 +76,8 @@ def dene(br, adres, ad):
     p.evaluate('() => navigator.serviceWorker.ready')
     ctx.set_offline(True)
     dis = []
-    p.on('requestfailed', lambda r: dis.append(r.url))
+    # Sayfadan ayrılırken tarayıcının iptal ettiği istek başarısız sayılmaz; Playwright 1.66 bunu bildirir (28 Aralık 2026, sorgu-haritasi)
+    p.on('requestfailed', lambda r: None if 'ERR_ABORTED' in (r.failure or '') else dis.append(r.url))
 
     p.reload()
     p.wait_for_function('() => window.__sieve && window.__sieve.state.res', timeout=30000)
