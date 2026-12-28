@@ -1,0 +1,54 @@
+{
+ "acik": [
+  {
+   "soru": "zor-002",
+   "neden": "Tabular Editor'ün JSON klasör düzeni okunmuyor; uygulama modeli bulamadığını söylüyor, aday vermiyor. Sahada görülmedi (yarış raporu 2)."
+  },
+  {
+   "soru": "zor-026",
+   "neden": "Tabular Editor'ün JSON klasör düzeni okunmuyor; uygulama modeli bulamadığını söylüyor, aday vermiyor. Sahada görülmedi (yarış raporu 2)."
+  },
+  {
+   "soru": "zor-050",
+   "neden": "Tabular Editor'ün JSON klasör düzeni okunmuyor; uygulama modeli bulamadığını söylüyor, aday vermiyor. Sahada görülmedi (yarış raporu 2)."
+  },
+  {
+   "soru": "zor-099",
+   "neden": "Yalnız tek TMDL dosyasının sonunda satır sonu yok: yarıda kesilmiş dosyadan ayırt edilemediği için model kapalı kalıyor ve nedeni yazıyor. Aday kaçıyor, yanlış aday yok. İncelenen 571 gerçek dosyada örneği yok."
+  },
+  {
+   "soru": "zor-109",
+   "neden": "Yalnız tek TMDL dosyasının sonunda satır sonu yok: yarıda kesilmiş dosyadan ayırt edilemediği için model kapalı kalıyor ve nedeni yazıyor. Aday kaçıyor, yanlış aday yok. İncelenen 571 gerçek dosyada örneği yok."
+  },
+  {
+   "soru": "zor-114",
+   "neden": "Yalnız tek TMDL dosyasının sonunda satır sonu yok: yarıda kesilmiş dosyadan ayırt edilemediği için model kapalı kalıyor ve nedeni yazıyor. Aday kaçıyor, yanlış aday yok. İncelenen 571 gerçek dosyada örneği yok."
+  },
+  {
+   "soru": "zor-124",
+   "neden": "Yalnız tek TMDL dosyasının sonunda satır sonu yok: yarıda kesilmiş dosyadan ayırt edilemediği için model kapalı kalıyor ve nedeni yazıyor. Aday kaçıyor, yanlış aday yok. İncelenen 571 gerçek dosyada örneği yok."
+  },
+  {
+   "soru": "gundelik-163",
+   "neden": "Uygulama hatası: silme planında tablo kapsamı istenmezse (MCP, kapsam: measure ve sutun) hesaplanmış tablonun formülündeki ölçü ya da sütun silinir, tablo kalır; formülü bozulur. Elle seçim gerekmez. Düzeltme PR 63'te; birleşince satır silinir."
+  },
+  {
+   "soru": "zor-001",
+   "neden": "Uygulama hatası: silme planında tablo kapsamı istenmezse (MCP, kapsam: measure ve sutun) hesaplanmış tablonun formülündeki ölçü ya da sütun silinir, tablo kalır; formülü bozulur. Elle seçim gerekmez. Düzeltme PR 63'te; birleşince satır silinir."
+  },
+  {
+   "soru": "zor-037",
+   "neden": "Uygulama hatası: silme planında tablo kapsamı istenmezse (MCP, kapsam: measure ve sutun) hesaplanmış tablonun formülündeki ölçü ya da sütun silinir, tablo kalır; formülü bozulur. Elle seçim gerekmez. Düzeltme PR 63'te; birleşince satır silinir."
+  },
+  {
+   "soru": "defterden-015",
+   "neden": "Uygulama hatası: elle seçimde ya da silme planında tablo kapsamı istenmezse (MCP, kapsam: measure ve sutun) hesaplanmış tablonun formülündeki ölçü ya da sütun silinir, tablo kalır; formülü bozulur. Elle seçim gerekmez. Düzeltme PR 63'te; birleşince satır silinir."
+  },
+  {
+   "soru": "defterden-016",
+   "neden": "Uygulama hatası: elle seçimde ya da silme planında tablo kapsamı istenmezse (MCP, kapsam: measure ve sutun) hesaplanmış tablonun formülündeki ölçü ya da sütun silinir, tablo kalır; formülü bozulur. Elle seçim gerekmez. Düzeltme PR 63'te; birleşince satır silinir."
+  }
+ ],
+ "kabul": [],
+ "eskiKayit": []
+}
