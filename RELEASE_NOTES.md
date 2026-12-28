@@ -18,6 +18,8 @@
 - **Açılış sayfası üç kullanım yoluyla başlıyor:** Dene, Kendi bilgisayarında çalıştır, Kurumda kur.
 - **Düzeltme (belge):** Kurulum belgesi "telefona kurulabilir ve çevrimdışı çalışır" diyordu, ama uygulamada bu yoktu. Artık var ve her değişiklikte sınanıyor.
 - **English.** Installable from the browser (Chrome, Edge) and works offline after the first visit; no administrator rights. The README now opens with three ways to use it: try it, run it on your own computer, deploy it in your organisation.
+- **Düzeltme (silme betiği): betiğin silemediği öğenin kullandıkları da kalır.** Elle bir ölçü ile onu formülünde kullanan hesaplanmış tablonun (ya da alan parametresinin) sütunu birlikte seçilince betik ölçüyü siliyor, tablo bozuluyordu. Aynısı rapor ölçüsünün kullandığı ölçüde ve sıralama sütununda da vardı. Artık hiçbiri silinmez, betik nedenini yazar; görselde kullanılan hiyerarşinin düzeyi de silinmez. Yapay zekâ bağlantısında (MCP) elle seçim gerekmiyordu: silme planı tablolar istenmeden (`kapsam: measure, sutun`) hazırlanınca da olurdu.
+- **English.** Fixed the removal script: when a measure and a column of the calculated table that uses it were both picked by hand, the script deleted the measure and broke the table. The MCP removal plan did the same without any hand picking when tables were left out of the scope. Items used by something the script cannot remove now stay, with the reason in the script.
 - **Sürekli kontrol.** Her değişiklikte 670 örnek model hem yeni kodla hem yayındaki kodla taranır. Doğru liste ayrıca hesaplanır; kullanılan bir öğeye "kullanılmıyor" denirse değişiklik kırmızı olur (`tests/altin/BENI-OKU.md`).
 
 ## 1.4.4 · 24 Aralık 2026

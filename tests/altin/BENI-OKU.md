@@ -70,7 +70,6 @@ Betik ve Power Query çıktısı ayrıştırılıp anlamına bakılır: boşluk,
 ## Bilinen açıklar ve sorulmayanlar
 
 - **Tabular Editor JSON klasörü** okunmuyor, uygulama söylüyor. **Tek dosyasının sonunda satır sonu olmayan model** gereksiz yere kapalı kalıyor, nedeni yazıyor. İkisi de `bilinen.json`'da.
-- **Uygulama hatası, düzeltmesi PR 63'te:** hesaplanmış tablonun formülündeki ölçü ya da sütun silinir, tablo kalır; formülü bozulur. İki yoldan olur: elle ölçüyle o tablonun sütunu birlikte seçilince (`defterden-015`, `-016`) ve hiç seçim yapmadan, MCP'de `silme_plani` tablo kapsamı olmadan istenince (`gundelik-163`, `zor-001`, `zor-037`). PR 63 birleşince beşi de `bilinen.json`'dan silinir.
 - **Tam satır sonunda kesilmiş TMDL dosyası** kesildiğini belli etmez; uygulama yanlış aday verebilir. Sorulmuyor, çünkü doğru cevabı dosyadan bulmanın yolu yok.
 - **Defterde olup burada sorulmayanlar:** ekrandaki sayı, düğme, metin ve düzen kayıtları (`tests/ekran`, `tests/ekran-ve-belge.test.mjs`); görsel sayımı ve başlıksız görseller (`tests/lineage.test.mjs`); PBIX okuma ve Desktop bağlantısı (`tests/pbix-clean.test.mjs`, `tests/desktop.test.mjs`); MCP'nin klasör sınırı (`tests/mcp.test.mjs`); yayın ve sürüm kayıtları.
 - Modeller üretilmiştir, gerçek kurum modeli yoktur. PBIX (ikili) sorulmaz.
