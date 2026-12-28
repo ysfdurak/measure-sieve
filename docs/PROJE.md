@@ -10,7 +10,7 @@ Bu belge, projeyi anlatabilmen ve sorulara cevap verebilmen için yazıldı. Kod
 | Kimin için | Rapor geliştiren ya da başkasından rapor devralan kişi |
 | Canlı | https://measure-sieve.ysfdurak.com |
 | Depo | github.com/ysfdurak/measure-sieve · Apache-2.0 |
-| Durum | 1.4.4 (24 Aralık 2026); güncel durum `DURUM.md`'de |
+| Durum | 1.5.0 (28 Aralık 2026); güncel durum `DURUM.md`'de |
 | Sunucu | Yok. Dosya tarayıcıda okunur, hiçbir yere gönderilmez |
 | Claude ile | Bilgisayarda çalışan MCP sunucusu, 9 araç |
 
@@ -406,6 +406,7 @@ Web ve MCP aynı modülleri kullanır; bu yüzden MCP'nin `devir_belgesi` aracı
 
 ### Değişiklik günlüğü
 
+- **28 Aralık 2026 · 1.5.0:** Okunmayan model yerleri okunuyor; tam okunamayan modelde ve raporda aday, betik, kopya yok; silme betiği kalan formülü bozmuyor; sürekli kontrol (670 model); uygulama olarak yükleme ve internetsiz çalışma.
 - **24 Aralık 2026 · 1.4.4:** Tek raporla silme sorusu; aynı formül gruplarının ilk 5'i. Belge `PROJE_REHBERI.md` adından `PROJE.md`'ye geçti; bakış tablosu, veri modeli, değişiklik haritası, sorun giderme ve sözlük eklendi.
 
 - **22 Aralık 2026 · ortak çatı:** Rapor tarihi cihazın gününe göre (ortak tarih parçası): gece 00.00–03.00 arası bir önceki gün yazılıyordu.
