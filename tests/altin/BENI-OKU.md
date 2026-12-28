@@ -79,10 +79,13 @@ Betik ve Power Query çıktısı ayrıştırılıp anlamına bakılır: boşluk,
 
 1. Özetteki soruyu diske yaz: `python3 -B tests/altin/uret.py --yaz zor-012 /tmp/model`; uygulamada aç.
 2. Yanlış aday ya da betik varsa kodu düzelt. Bu alanlar için gerekçe kabul edilmez.
-3. Başka bir alanda bilerek değişen davranışsa `bilinen.json` → `kabul`'e soru ve neden yazılır (`gundelik`te geçmez). Beklenen yanlışsa `hesap.py` düzeltilir ve `python3 -B tests/altin/uret.py` çalıştırılır; özet bunu büyük yazar.
+3. Hakemin kendisi yanlışsa `hesap.py` ya da `uyarlayici.py` düzeltilir. Bu klasörde bir dosya değişince ana daldaki hakem de yeni kodu yargılar; onun yanlış dediği alan `bilinen.json` → `hakem`'e `{"ad": "silinmeyen", "neden": "..."}` diye yazılmadan geçmez.
+4. Başka bir alanda bilerek değişen davranışsa `bilinen.json` → `kabul`'e soru ve neden yazılır (`gundelik`te geçmez). Beklenen yanlışsa `hesap.py` düzeltilir ve `python3 -B tests/altin/uret.py` çalıştırılır; özet bunu büyük yazar.
 
 Haftada bir (pazar 03:47) aynı üreteç yeni modeller kurar ve ana daldaki kod son sürüm etiketiyle yarışır. Yakalanan sorular iş akışının çıktısında durur.
 
-## Ölçüm (27 Aralık 2026)
+## Ölçüm (28 Aralık 2026)
 
-Soruları yazanın kendi denemesi: geri konan 26 hatanın 24'ü kırmızı; kalan ikisi başka bir koruma yüzünden sonucu değiştirmiyor. 12 zararsız değişikliğin 12'si yeşil. v1.4.4'e karşı yaklaşık 115 model yalnız yeni kodda doğru.
+- **Mutasyon taraması:** çekirdek, temiz kopya ve MCP sunucusunda 2.555 olası bozmadan rastgele 230'u denendi; **144'ü (%63) yakalandı.** Kaçan 86'nın elle okunmasına göre 59'u sonucu değiştirmiyor (gerekçe metni, kaynak bilgisi, başka korumanın örttüğü koşul). Kalan 27'nin 11'ini deponun kendi testleri yakalıyor; 16'sı hiçbir yerde yakalanmıyor: Power Query'nin seyrek iç içe yazımları, hasarın yerini gösteren satır, doğrulamanın bazı koşulları.
+- Bağımsız ölçümde kaçan hatalardan KPI eğilimi, düzey adı, tırnaklı sorgu adı, eski detaya inme ve MCP kapsamı artık kırmızı. Alt alta yazılan Power Query listesi, bölünen betik satırı ve sütun sırası yeşil.
+- `hesap.py`'de yargıyı boşaltmak, uygulama hatasıyla birlikte de tek başına da kırmızı.
