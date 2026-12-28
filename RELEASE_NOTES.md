@@ -3,14 +3,14 @@
 ## 1.5.0 · 28 Aralık 2026
 
 - **Daha az yanlış "kullanılmıyor".** Artık şuralarda geçen ölçü ve sütunlar da kullanılmış sayılır: tablonun ayrıntı satırları ifadesi, bölümün veri kapsamı, `relationships.tmdl` dışındaki ilişkiler, `ref role` altındaki satır filtresi, iki raporda aynı adlı ama farklı formüllü rapor ölçüsü ve Tabular Editor'ın "nesne başına dosya" düzeni.
-- **Tam okunamayan modelde silme önerilmez.** Yarıda kesilmiş dosya, çakışma işareti, açılamayan rapor ya da tanınmayan bir model parçası varsa ekran önce bunu, yerini ve ne yapılacağını yazar; aday, betik ve temizlenmiş kopya verilmez. Eskiden uyarısız aday çıkabiliyordu.
+- **Tam okunamayan modelde silme önerilmez.** Satır ortasında kesilmiş dosya, çakışma işareti, açılamayan rapor ya da tanınmayan bir model parçası varsa ekran önce bunu, yerini ve ne yapılacağını yazar; aday, betik ve temizlenmiş kopya verilmez. Eskiden uyarısız aday çıkabiliyordu. Tam satır sonunda kesilmiş dosya anlaşılamaz.
 - **Silme betiği kalan formülü bozmaz.** Hesaplanmış tablonun ya da alan parametresinin kullandığı ölçü, tablo silinmiyorsa silinmez; nedeni betikte yazar. MCP'nin silme planı da aynı.
 - **Dağınık dosya düzeninde** (nesne başına dosya, model.tmdl içinde ilişki) analiz ve betik çalışır, temizlenmiş kopya üretilmez.
 - **Uygulama olarak yüklenir, internetsiz çalışır.** Chrome ve Edge'de adres çubuğundaki "Yükle". Yönetici izni istemez; dosyaların önbelleğe girmez.
 
 **Eski dosyalarında ne değişir?** Araç sonuç saklamaz. Aynı modeli yeniden taradığında bazı adaylar listeden düşebilir; bunlar gerçekte kullanılıyordu. Eski sürümden kalan ve henüz çalıştırmadığın silme betiğini kullanma, yeniden üret. Eski sürümle temizlediğin modelde hesaplanmış tabloların ve ayrıntı satırlarının ("Show details") çalıştığına bir kez bak.
 
-- **English.** Fewer false "unused" results: detail rows expressions, partition data coverage, relationships outside `relationships.tmdl`, row filters under `ref role`, same-named report measures and Tabular Editor's one-file-per-object layout are now read. When a model or report cannot be read in full, the page says where and why and offers nothing for removal. The removal script no longer deletes a measure that a remaining calculated table uses. The app can be installed and works offline. Rescan before running a script made with an older version.
+- **English.** Fewer false "unused" results: detail rows expressions, partition data coverage, relationships outside `relationships.tmdl`, row filters under `ref role`, same-named report measures and Tabular Editor's one-file-per-object layout are now read. When a model or report cannot be read in full, the page says where and why and offers nothing for removal. A file cut exactly at the end of a line cannot be detected. The removal script no longer deletes a measure that a remaining calculated table uses. The app can be installed and works offline. Rescan before running a script made with an older version.
 
 Geliştirici ayrıntısı: `docs/PROJE.md` ve `tests/altin/BENI-OKU.md` (her değişiklikte 670 örnek modelle sürekli kontrol).
 
