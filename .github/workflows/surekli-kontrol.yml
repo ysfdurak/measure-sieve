@@ -1,0 +1,77 @@
+# Sürekli kontrol: aynı altın sorular PR'ın kodunda ve yayındaki kodda (main) koşar; doğru cevap uygulamadan bağımsız hesaplanır.
+# Şablon: ysfdurak.com/sablonlar/surekli-kontrol. Yöntem, bilinen açıklar ve gerekçe yazma: soru klasöründeki BENI-OKU.md
+# Haftada bir (ve elle, tohum yazılınca) aynı üreteç yeni sorular kurar: ana daldaki kod son sürüm etiketiyle yarışır; yalnız eski doğruysa ya da
+# sonuç sessizce yanlışsa kırmızı. Yakalanan sorular dosya olarak çıkar, depoya kendiliğinden yazılmaz.
+name: Sürekli kontrol
+on:
+  pull_request:
+  schedule:
+    - cron: '47 0 * * 0' # Pazar 03:47 TR = 00:47 UTC: taze sorular, yayımlanmış son sürüme karşı
+  workflow_dispatch:
+    inputs:
+      tohum:
+        description: 'Taze soru tohumu (boş: depodaki soru seti, ana dala karşı)'
+        required: false
+        default: ''
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+env:
+  ALTIN: tests/altin
+  UYARLAYICI: uyarlayici.py
+jobs:
+  yaris:
+    name: Yayındaki sürümle yarış
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - name: Yayındaki kod (main)
+        if: github.event_name != 'schedule' && inputs.tohum == ''
+        uses: actions/checkout@v7
+        with:
+          ref: main
+          path: .yayinda
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '26'
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+      # Bağımlılıklar: MCP soruları sunucunun kendisini çalıştırır, her sürüm kendi paketleriyle koşar.
+      - name: MCP paketleri (yeni sürüm)
+        run: npm ci --prefix mcp --ignore-scripts --no-audit --no-fund
+      - name: MCP paketleri (yayındaki sürüm)
+        if: github.event_name != 'schedule' && inputs.tohum == ''
+        run: npm ci --prefix .yayinda/mcp --ignore-scripts --no-audit --no-fund
+      - name: Soru seti üreteçle aynı mı
+        run: python3 -B "$ALTIN/uret.py" --denetle
+      - name: Yarış (depodaki sorular, ana dala karşı)
+        if: github.event_name != 'schedule' && inputs.tohum == ''
+        run: |
+          set -- --uyarlayici "$ALTIN/$UYARLAYICI" --sorular "$ALTIN/altin.json" --bilinen "$ALTIN/bilinen.json" --yayindaki ".yayinda/$ALTIN" --yeni . --eski .yayinda
+          if [ -d "$ALTIN/eski-kayit" ]; then set -- "$@" --eski-kayit "$ALTIN/eski-kayit"; fi
+          node "$ALTIN/yaris.mjs" "$@" --saniye 100 --ozet "$GITHUB_STEP_SUMMARY" --yakalanan "$RUNNER_TEMP/yakalanan.json"
+      - name: Yarış (taze sorular, son sürüm etiketine karşı)
+        if: github.event_name == 'schedule' || inputs.tohum != ''
+        env:
+          TOHUM: ${{ inputs.tohum }}
+        run: |
+          tohum="${TOHUM:-$(date -u +%Y%m%d)}"
+          git fetch --quiet --depth=1 origin 'refs/tags/v*:refs/tags/v*' || true
+          etiket="$(git tag -l 'v*' --sort=-v:refname | head -n 1)"
+          etiket="${etiket:-HEAD}"   # hiç sürüm etiketi yoksa ana dalın kendisi: yalnız sessiz yanlış aranır
+          git worktree add --quiet --detach .yayinda "$etiket"
+          npm ci --prefix .yayinda/mcp --ignore-scripts --no-audit --no-fund
+          echo "Taze sorular: tohum $tohum, karşı sürüm $etiket" | tee -a "$GITHUB_STEP_SUMMARY"
+          python3 -B "$ALTIN/uret.py" --tohum "$tohum" --cikti "$RUNNER_TEMP/taze.json"
+          node "$ALTIN/yaris.mjs" --uyarlayici "$ALTIN/$UYARLAYICI" --sorular "$RUNNER_TEMP/taze.json" --sessiz-kirmizi 1 --yeni . --eski .yayinda --saniye 100 --ozet "$GITHUB_STEP_SUMMARY" --yakalanan "$RUNNER_TEMP/yakalanan.json"
+      - name: Yakalanan sorular
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: yakalanan-sorular
+          path: ${{ runner.temp }}/yakalanan.json
+          if-no-files-found: ignore

@@ -1,0 +1,34 @@
+{
+ "acik": [
+  {
+   "soru": "zor-002",
+   "neden": "Tabular Editor'ün JSON klasör düzeni okunmuyor; uygulama modeli bulamadığını söylüyor, aday vermiyor. Sahada görülmedi (yarış raporu 2)."
+  },
+  {
+   "soru": "zor-026",
+   "neden": "Tabular Editor'ün JSON klasör düzeni okunmuyor; uygulama modeli bulamadığını söylüyor, aday vermiyor. Sahada görülmedi (yarış raporu 2)."
+  },
+  {
+   "soru": "zor-050",
+   "neden": "Tabular Editor'ün JSON klasör düzeni okunmuyor; uygulama modeli bulamadığını söylüyor, aday vermiyor. Sahada görülmedi (yarış raporu 2)."
+  },
+  {
+   "soru": "zor-099",
+   "neden": "Yalnız tek TMDL dosyasının sonunda satır sonu yok: yarıda kesilmiş dosyadan ayırt edilemediği için model kapalı kalıyor ve nedeni yazıyor. Aday kaçıyor, yanlış aday yok. İncelenen 571 gerçek dosyada örneği yok."
+  },
+  {
+   "soru": "zor-109",
+   "neden": "Yalnız tek TMDL dosyasının sonunda satır sonu yok: yarıda kesilmiş dosyadan ayırt edilemediği için model kapalı kalıyor ve nedeni yazıyor. Aday kaçıyor, yanlış aday yok. İncelenen 571 gerçek dosyada örneği yok."
+  },
+  {
+   "soru": "zor-114",
+   "neden": "Yalnız tek TMDL dosyasının sonunda satır sonu yok: yarıda kesilmiş dosyadan ayırt edilemediği için model kapalı kalıyor ve nedeni yazıyor. Aday kaçıyor, yanlış aday yok. İncelenen 571 gerçek dosyada örneği yok."
+  },
+  {
+   "soru": "zor-124",
+   "neden": "Yalnız tek TMDL dosyasının sonunda satır sonu yok: yarıda kesilmiş dosyadan ayırt edilemediği için model kapalı kalıyor ve nedeni yazıyor. Aday kaçıyor, yanlış aday yok. İncelenen 571 gerçek dosyada örneği yok."
+  }
+ ],
+ "kabul": [],
+ "eskiKayit": []
+}
