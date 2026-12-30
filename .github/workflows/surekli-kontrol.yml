@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
     inputs:
       tohum:
-        description: 'Taze soru tohumu (boş: depodaki soru seti, ana dala karşı)'
+        description: 'Taze soru tohumu (bugun: bugünün tarihi · boş: depodaki soru seti, ana dala karşı)'
         required: false
         default: ''
 permissions:
@@ -59,6 +59,7 @@ jobs:
         env:
           TOHUM: ${{ inputs.tohum }}
         run: |
+          [ "$TOHUM" = bugun ] && TOHUM=   # sunucudaki takvim "bugun" gönderir: her hafta yeni sorular
           tohum="${TOHUM:-$(date -u +%Y%m%d)}"
           git fetch --quiet --depth=1 origin 'refs/tags/v*:refs/tags/v*' || true
           etiket="$(git tag -l 'v*' --sort=-v:refname | head -n 1)"
