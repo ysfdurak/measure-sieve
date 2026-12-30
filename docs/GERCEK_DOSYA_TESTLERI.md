@@ -92,3 +92,11 @@ TMDL düzenlemeleri satır satır diff ile de kontrol edildi: yalnızca hedef bl
 `microsoft/powerbi-desktop-samples` deposundaki 59 dosyanın hepsi (2018–2026 arası Desktop sürümleri; 922 ölçü) okundu. Çökme ve okunamayan dosya yok; en uzunu 1,2 saniye.
 
 "Kullanılmıyor" denen 1.923 ölçü ve sütun ayrı bir yoldan denetlendi: raporun ham JSON'u hiç ayrıştırılmadan metin olarak arandı. Yalnız 4 dosyada 2 ad geçti (`Sales[Sparkline Line]`, `Cost Element[Cost Element Group]`); ikisi de tablodan çıkarılmış alandan geriye kalan **sütun genişliği** ayarı (`selector.metadata`), yani alan gerçekten kullanılmıyor. Yanlış aday: 0.
+
+## Açık kaynak araçlarla aynı dosyalarda karşılaştırma (30 Aralık 2026)
+
+26 gerçek PBIP modeli (Microsoft BCApps, fabric-toolbox, Analysis-Services, fabric-samples, pbip-demo, pbi_file_formats), 28 rapor, 4.854 ölçü, 7.410 sütun. Karşılaştırılan sürümler: davispulins/pbi-reference-explorer ve sharathPyata/pbip-explorer, o günkü ana dalları, çekirdekleri Node'da koşturularak.
+
+- Rapora bakan bağımsız tarama: 4.758 adaydan 4'ünün adı raporda alan olarak geçiyor; dördü de başka tablodaki aynı adlı sütun.
+- Karşılaştırmanın bulduğu hata: başka sorguların kullandığı tek sütunlu (tek değer döndüren) sorgunun sütunu aday çıkıyordu. Düzeltildi.
+- Adı yalnız başka bir ölçüde tırnak içinde geçen 775 ölçü "Kontrol et" çıkıyordu. DAX'ta metin başvuru olmadığı için artık aday.

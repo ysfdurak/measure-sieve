@@ -955,6 +955,21 @@ const MODEL_ROOT = /^(.*?)([^/]+\.(?:semanticmodel|dataset))\//i;
 const REPORT_ROOT = /^(.*?)([^/]+\.report)\//i;
 const stem = s => s.replace(/\.(semanticmodel|dataset|report|pbix|pbit|pbip|zip|bim)$/i, '');
 
+/** Copilot/VerifiedAnswers altındaki görsel tanımları. Okunamayan dosya "kullanılmıyor" dedirtmez: modelin okunmayan parçası sayılır. */
+async function readCopilot(model, key, es) {
+  const dir = (key ? key + '/' : '') + 'copilot/verifiedanswers/'; model.copilot = [];
+  const mine = es.filter(e => e.path.toLowerCase().startsWith(dir) && /\.json$/i.test(e.path)), byAnswer = new Map();
+  for (const e of mine) {
+    const rest = e.path.slice(dir.length).split('/'), id = rest.length > 2 ? rest[1] : rest[0];
+    let j = null; try { j = parseJson(decode(await e.read())); } catch (err) { model.unread.push(e.path.slice(key ? key.length + 1 : 0)); continue; }
+    if (!byAnswer.has(id)) byAnswer.set(id, { name: '', reps: [] });
+    const a = byAnswer.get(id), rep = newReport('Copilot'); walk(j, { page: null, state: 'normal', visual: null, kind: null }, rep, {}); a.reps.push(rep);
+    if (!a.name && j && typeof j === 'object') a.name = [j.displayName, j.name, Array.isArray(j.triggers) && (typeof j.triggers[0] === 'string' ? j.triggers[0] : null)].find(x => typeof x === 'string' && x.trim()) || '';
+    if (rep.unread.length) model.unread.push(e.path.slice(key ? key.length + 1 : 0));
+  }
+  byAnswer.forEach((a, id) => { const refs = a.reps.flatMap(r => r.refs); if (refs.length) model.copilot.push({ name: a.name || id, refs }); });
+}
+
 /**
  * Bir dosya grubunu (bir ZIP ya da bir klasör) okur.
  * Dönen yapı: { label, models:[{key,label,model}], reports:[rapor + modelRef], notes:[], binaryModel, live }
@@ -990,6 +1005,7 @@ export async function extractGroup(g) {
         catch (err) { res.unreadableModel = true; res.notes.push({ code: 'pbixModelFailed', args: { name: g.label, why: String(err && err.message || err) } }); continue; }
       }
       else { const files = []; for (const e of r.files.filter(e => /\.tmdl$/i.test(e.path))) files.push({ path: e.path, text: decode(await e.read()) }); model = modelFromTmdl(files); format = 'tmdl'; }
+      if (model && model.tables.length) await readCopilot(model, r.key, es);
       if (model && model.tables.length) res.models.push({ key: r.key, label: r.label, model, format, files: r.files });
       else { res.unreadableModel = true; res.notes.push({ code: 'emptyModel', err: true, args: { name: r.label } }); }
     } catch (err) {
@@ -1148,7 +1164,9 @@ function powerQueryUse(model, tables, nodes, mark) {
       if (q.table === a) return;
       const words = new Set([...q.words].map(norm));
       if (q.table) q.table.nodes.forEach(i => { const c = nodes[i]; if (c.kind === 'column' && !c.calculated) words.add(norm(c.source || c.name)); });
-      cols.forEach(n => { if (words.has(norm(n.source)) || words.has(norm(n.name))) mark(n, 'mquery', q.name); });
+      // Tek sütunlu tablo: sütun çıkınca geriye hiçbir şey kalmaz. Sorgu tek değer de döndürebilir (if BayrakSorgusu then …); o zaman üretilen
+      // Table.RemoveColumns adımı onu kullanan bütün sorguları bozar.
+      cols.forEach(n => { if (cols.length === 1 || words.has(norm(n.source)) || words.has(norm(n.name))) mark(n, 'mquery', q.name); });
     });
   });
 }
@@ -1289,7 +1307,8 @@ export function analyze(project) {
     const text = n.expr + '\n' + n.extras, r = scanDax(text, n.table || null, n.kind === 'column'); if (extOf.has(n)) r.nodes = new Set(ownExt([...r.nodes], [...extOf.get(n)]));
     r.nodes.forEach(d => link(n, d)); r.tables.forEach(i => { n.usesTables.add(i); tables[i].usedByNodes.add(n.id); });
     n.unresolved = r.broken;
-    if (n.kind === 'measure') tokenizeDax(text).forEach(t => { if (t.t === 'string' && t.val.trim()) measureIdx.get(t.val).forEach(d => { if (d !== n) d.textRefs.push({ where: 'measure', name: n.name }); }); });
+    // Tırnak içindeki ad DAX'ta başvuru değildir; yalnız SELECTEDMEASURENAME() ile karşılaştırılıyorsa insan baksın
+    if (n.kind === 'measure' && /\bSELECTEDMEASURENAME\b/i.test(text)) tokenizeDax(text).forEach(t => { if (t.t === 'string' && t.val.trim()) measureIdx.get(t.val).forEach(d => { if (d !== n) d.textRefs.push({ where: 'measure', name: n.name }); }); });
   });
   // Sıralama ve gruplama sütunu, alan parametresi ve hesaplanmış tablo bağımlılıkları
   tables.forEach(t => {
@@ -1387,6 +1406,12 @@ export function analyze(project) {
     if (!old) n.usages.push({ report: ref.report, page: ref.page, visual: ref.visual, kind: ref.kind, state: ref.state, key: k });
     else if (old.state === 'hidden' && ref.state !== 'hidden') old.state = ref.state; // aynı adlı iki sayfa: görünen sayfa geçerli
     });
+  }));
+  // Copilot'un doğrulanmış yanıtları (Prep data for AI): görsel raporda değil modelin Copilot klasöründe durur
+  if (model) (model.copilot || []).forEach(c => c.refs.forEach(ref => {
+    if (ref.type === 'hierarchy' || ref.type === 'level') hierOf(ref.table, ref.hierarchy).forEach(x => { x.h.used = true; });
+    const n = ref.type === 'measure' ? measureOf(ref.name) : ref.type === 'column' ? colOf(ref.table, ref.name) || (ref.soft ? null : measureOf(ref.name)) : ref.type === 'level' ? hierLevelCol(ref.table, ref.hierarchy, ref.name) : null;
+    if (n && !(ref.type === 'measure' && ref.soft && norm(n.table) !== norm(ref.table))) mark(n, 'copilot', c.name);
   }));
   // Görselde kullanılan bir hiyerarşinin öbür düzeyleri: okuyucu oraya inebilir
   tables.forEach(t => (t.hierarchies || []).forEach(h => h.levels.forEach(l => colsOf(t, l.column).forEach(n => n.hierarchies.push({ name: h.name, used: !!h.used })))));

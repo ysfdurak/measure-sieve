@@ -250,6 +250,7 @@ Soru: *"Silinen şeyler hiçbir görsele ulaşmıyorsa rakam neden değişsin?"*
 - Başka rapor olup olmadığını araç bilemez, yalnız sorar; cevap kullanıcının sorumluluğundadır.
 - Veri sütunları ve içe aktarılan tablolar otomatik kaldırılmaz; Power Query adımı üretilir.
 - Q&A (doğal dil sorusu) önerileri ve görsel dışı kişisel ayarlar izlenmez.
+- Copilot'un doğrulanmış yanıtları yalnız PBIP'te (`Copilot/VerifiedAnswers`) okunur; PBIX ve PBIT'te görülmez. AI şema seçimi (`schema.json`) kullanım sayılmaz, çünkü alan seçimidir. Biçim belgeye göre kurulan örnekle sınandı, gerçek bir doğrulanmış yanıt dosyasıyla değil.
 
 ## 13. Sık sorulabilecek sorular
 
