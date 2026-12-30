@@ -1,14 +1,16 @@
-// Measure Sieve · Model sağlığı: modelin tanımından kesin anlaşılan ve ne yapılacağı belli olan 15 kural.
+// Measure Sieve · Model sağlığı: modelin tanımından kesin anlaşılan ve ne yapılacağı belli olan 40 kural.
 // Kural eklerken: yargı isteyen (ad biçimi, sayı biçimi) kural girmez; bulgu "şu öğede şunu yap" diye bitmelidir.
 // Veri satırı okunmaz. Metinler i18n.js'de: hl.<kod> (ne), hl.<kod>.why (neden, ne yapmalı).
-import { norm, tokenizeDax, scanM } from './core.js';
+import { norm, tokenizeDax, scanM, stripM } from './core.js';
 
-export const HEALTH_GROUPS = ['number', 'size', 'dax', 'report'];
+export const HEALTH_GROUPS = ['number', 'source', 'dax', 'size', 'report'];
 export const HEALTH_RULES = [
   ['relType', 'number'], ['inactiveNever', 'number'], ['userelRls', 'number'], ['sumId', 'number'], ['monthSort', 'number'],
-  ['autoDate', 'size'], ['relatedCol', 'size'], ['doubleCol', 'size'], ['unusedQuery', 'size'],
-  ['divide', 'dax'], ['iferror', 'dax'], ['wrapper', 'dax'], ['evalLog', 'dax'],
-  ['offPage', 'report'], ['noDesc', 'report']
+  ['switchOrder', 'number'], ['sameBranch', 'number'], ['rankTable', 'number'], ['eqBlank', 'number'], ['avgRatio', 'number'], ['tiFactDate', 'number'], ['hardYear', 'number'], ['dateText', 'number'], ['todayCol', 'number'], ['m2m', 'number'], ['bidi', 'number'], ['rlsUser', 'number'],
+  ['firstN', 'source'], ['dropErrors', 'source'], ['localPath', 'source'], ['devSource', 'source'], ['unusedQuery', 'source'],
+  ['divide', 'dax'], ['iferror', 'dax'], ['searchNoAlt', 'dax'], ['filterTable', 'dax'], ['summarizeExt', 'dax'], ['repeatRef', 'dax'], ['formatMeasure', 'dax'], ['plusZero', 'dax'], ['wrapper', 'dax'], ['evalLog', 'dax'],
+  ['autoDate', 'size'], ['relatedCol', 'size'], ['calcColMeasure', 'size'], ['doubleCol', 'size'],
+  ['manyVisuals', 'report'], ['offPage', 'report'], ['visibleKey', 'report'], ['noDesc', 'report']
 ];
 const NUMERIC = new Set(['int64', 'double', 'decimal']);
 // Son sözcüğü bunlardan biri olan sayı bir kimlik ya da dönemdir: toplamı anlamsızdır
@@ -34,6 +36,51 @@ const dividesByValue = toks => toks.some((k, i) => k.t === 'text' && [...k.v.mat
   const rest = k.v.slice(m.index + 1).trimStart();
   return rest ? !/^\d/.test(rest) : !!toks[i + 1];
 }));
+
+// ---- İkinci grup (30 Aralık 2026): formülün parçalarına bakan kurallar
+const RATIO = /^(?:oran|oranı|orani|rate|ratio|pct|percent|percentage|yüzde|yuzde|yüzdesi|margin|marj|marjı|%)$/i;
+const YEAR = /^(?:year|yıl|yil|yılı|yili)$/i;
+const TI = /^(?:TOTALYTD|TOTALQTD|TOTALMTD|DATESYTD|DATESQTD|DATESMTD|SAMEPERIODLASTYEAR|DATEADD|DATESBETWEEN|DATESINPERIOD|PARALLELPERIOD|PREVIOUSYEAR|PREVIOUSQUARTER|PREVIOUSMONTH|PREVIOUSDAY|NEXTYEAR|NEXTQUARTER|NEXTMONTH|NEXTDAY)$/;
+const TEXT_DATE = /^\s*(\d{1,2})[./-](\d{1,2})[./-]\d{4}\b/;
+export const PAGE_LIMIT = 20;
+/** Formülü sözcük, sayı, işleç, metin ve başvurulara ayırır. Yorum atılır. */
+function atoms(expr) {
+  const out = [];
+  for (const k of code(expr)) {
+    if (k.t !== 'text') { out.push({ k: k.t, v: k.v, val: k.val, table: k.table, name: k.name }); continue; }
+    for (const m of k.v.matchAll(/([\p{L}_][\p{L}\p{N}_.]*)|(\d+(?:\.\d+)?)|(<>|<=|>=|==|&&|\|\||[^\s])/gu)) out.push(m[1] ? { k: 'word', v: m[1], u: m[1].toUpperCase() } : m[2] ? { k: 'num', v: m[2] } : { k: 'op', v: m[3] });
+  }
+  return out;
+}
+const isOp = (a, v) => !!a && a.k === 'op' && a.v === v;
+/** i: işlev adı. Bağımsız değişkenleri parça parça verir; kapanmıyorsa null. */
+function argsOf(a, i) {
+  if (!isOp(a[i + 1], '(')) return null;
+  const out = [[]]; let d = 0;
+  for (let j = i + 1; j < a.length; j++) {
+    const x = a[j];
+    if (x.k === 'op' && (x.v === '(' || x.v === '{')) { if (d++) out[out.length - 1].push(x); continue; }
+    if (x.k === 'op' && (x.v === ')' || x.v === '}')) { if (!--d) return { args: out.length === 1 && !out[0].length ? [] : out, end: j }; out[out.length - 1].push(x); continue; }
+    if (d === 1 && isOp(x, ',')) out.push([]); else out[out.length - 1].push(x);
+  }
+  return null;
+}
+const textOf = a => a.map(x => (x.k === 'string' ? x.v : x.v.toLowerCase())).join(' ');
+/** Tek başına tablo adı mı ('Satış' ya da Satış)? */
+const tableOnly = (a, tables) => (a.length === 1 && (a[0].k === 'table' ? tables.get(norm(a[0].table)) : a[0].k === 'word' ? tables.get(norm(a[0].v)) : null)) || null;
+/** SWITCH ( TRUE (), x > 10, …, x > 100, … ): ilk koşul ikincinin bütün satırlarını alır */
+function unreachable(args) {
+  if (textOf(args[0] || []) !== 'true' && textOf(args[0] || []) !== 'true ( )') return null;
+  const seen = [];
+  for (let i = 1; i + 1 < args.length; i += 2) {
+    const c = args[i], n = c.length, op = c[n - 2], num = c[n - 1]; if (!(n >= 3 && num.k === 'num' && op.k === 'op' && /^(?:<|>|<=|>=)$/.test(op.v)) || c.some(x => x.k === 'op' && /^(?:&&|\|\|)$/.test(x.v)) || isOp(c[n - 3], '-')) continue;
+    const cur = { left: textOf(c.slice(0, n - 2)), up: op.v[0] === '>', eq: op.v.length > 1, n: +num.v, text: `${op.v} ${num.v}` };
+    const hit = seen.find(p => p.left === cur.left && p.up === cur.up && (p.up ? cur.n > p.n || (cur.n === p.n && (p.eq || !cur.eq)) : cur.n < p.n || (cur.n === p.n && (p.eq || !cur.eq))));
+    if (hit) return [hit.text, cur.text];
+    seen.push(cur);
+  }
+  return null;
+}
 
 /**
  * R: analyze() sonucu. Dönüş: [{ code, group, n, items: [metin], nodes: [kimlik] }], yalnız bulgusu olan kurallar, HEALTH_RULES sırasıyla.
@@ -67,6 +114,64 @@ export function modelHealth(R) {
     if (c.calculated && calls(code(c.expr), /\bRELATED\s*\(\s*$/i)) add('relatedCol', label(c), c.id);
     if (c.dataType === 'double' && !c.calculated && !R.tables[c.tableId].calculated) add('doubleCol', label(c), c.id);
   });
+  const tables = new Map(user.map(t => [norm(t.name), t])), measureOf = x => !x.table && nodes.find(n => n.kind === 'measure' && norm(n.name) === norm(x.name));
+  const numeric = x => { if (measureOf(x)) return true; const c = x.table ? col(x.table, x.name) : null; return !!c && NUMERIC.has(c.dataType); };
+  const many = new Set((R.relationships || []).filter(r => r.active && r.fromCard === 'many' && r.toCard === 'one' && !sys.has(norm(r.toTable))).map(r => norm(r.fromTable) + '\u0001' + norm(r.fromColumn)));
+  (R.relationships || []).forEach(r => {
+    if (!r.active || sys.has(norm(r.fromTable)) || sys.has(norm(r.toTable))) return;
+    const text = `${r.fromTable}[${r.fromColumn}] → ${r.toTable}[${r.toColumn}]`;
+    if (r.fromCard === 'many' && r.toCard === 'many') add('m2m', text); else if (r.crossFilter === 'both' && r.fromCard !== r.toCard) add('bidi', text);
+  });
+  (R.roles || []).forEach(r => { if (atoms(r.expr).some(x => x.k === 'string' && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x.val || ''))) add('rlsUser', r.name); });
+  columns.forEach(c => {
+    if (!keep(c)) return;
+    if (!c.hidden && many.has(norm(c.table) + '\u0001' + norm(c.name)) && !tables.get(norm(c.table))?.hidden) add('visibleKey', label(c), c.id);
+    if (c.calculated && [...c.uses].some(i => R.nodes[i].kind === 'measure')) add('calcColMeasure', label(c), c.id);
+    if (c.calculated && atoms(c.expr).some((x, i, a) => x.k === 'word' && /^(?:TODAY|NOW|UTCNOW|UTCTODAY)$/.test(x.u) && isOp(a[i + 1], '('))) add('todayCol', label(c), c.id);
+  });
+  const formulas = [...measures, ...columns.filter(c => c.calculated && keep(c))];
+  formulas.forEach(n => {
+    const a = atoms(n.expr); if (!a.length) return;
+    const isM = n.kind === 'measure', said = new Set(), say = (c, text = label(n)) => { if (!said.has(c)) { said.add(c); add(c, text, n.id); } }, guarded = a.some(x => x.k === 'word' && /^(?:IFERROR|ISERROR)$/.test(x.u));
+    a.forEach((x, i) => {
+      if (x.k === 'word' && isOp(a[i + 1], '(')) {
+        const f = x.u, p = argsOf(a, i), g = p ? p.args : [];
+        if (f === 'SWITCH') { const u = unreachable(g); if (u) say('switchOrder', { m: label(n), a: u[0], b: u[1] }); }
+        if (f === 'IF' && g.length === 3 && textOf(g[1]) === textOf(g[2])) say('sameBranch');
+        if (isM && f === 'RANKX' && g.length >= 2 && !(g[2] || []).length && tableOnly(g[0], tables) && g[1].some(z => (z.k === 'ref' && measureOf(z)) || (z.k === 'word' && /^(?:SUM|SUMX|COUNT|COUNTROWS|AVERAGE|MAX|MIN|CALCULATE|DISTINCTCOUNT)$/.test(z.u))) && !a.some(z => z.k === 'word' && /^(?:ALL|ALLSELECTED|ALLEXCEPT|REMOVEFILTERS)$/.test(z.u))) say('rankTable');
+        if (isM && f === 'AVERAGE' && g.length === 1 && g[0].length === 1 && g[0][0].k === 'ref' && (RATIO.test(words(g[0][0].name).pop() || '') || /%\s*$/.test(g[0][0].name))) say('avgRatio');
+        if (isM && TI.test(f)) { const c = (/^TOTAL/.test(f) ? g[1] : g[0]) || []; if (c.length === 1 && c[0].k === 'ref' && c[0].table && many.has(norm(c[0].table) + '\u0001' + norm(c[0].name)) && !/time/i.test(tables.get(norm(c[0].table))?.dataCategory || '')) say('tiFactDate', { m: label(n), c: `${c[0].table}[${c[0].name}]` }); }
+        if (f === 'DATEVALUE' && g.length === 1 && g[0].length === 1 && g[0][0].k === 'string') { const d = TEXT_DATE.exec(g[0][0].val || ''); if (d && d[1] !== d[2]) say('dateText'); }
+        if ((f === 'SEARCH' || f === 'FIND') && p && g.length < 4 && !guarded) say('searchNoAlt');
+        if (/^CALCULATE(?:TABLE)?$/.test(f)) g.slice(1).forEach(y => {
+          if (!(y[0] && y[0].k === 'word' && y[0].u === 'FILTER')) return;
+          const q = argsOf(y, 0), t = q && q.args.length === 2 && q.end === y.length - 1 ? tableOnly(q.args[0], tables) : null; if (!t) return;
+          const refs = q.args[1].filter(z => z.k === 'ref'); if (refs.length && refs.every(z => z.table && norm(z.table) === norm(t.name) && !nodes.some(o => o.kind === 'measure' && norm(o.name) === norm(z.name))) && !q.args[1].some(z => z.k === 'word' && /^(?:CALCULATE|MAX|MIN|SUM|EARLIER|RELATED|COUNTROWS)$/.test(z.u))) say('filterTable');
+        });
+        if (f === 'SUMMARIZE' && g.some((y, j) => j > 1 && y.length === 1 && y[0].k === 'string')) say('summarizeExt');
+      }
+      // [ölçü] = BLANK(): sıfır da boşa eşit sayılır. == ayırt eder
+      if (x.k === 'op' && (x.v === '=' || x.v === '<>') && a[i + 1] && a[i + 1].k === 'word' && a[i + 1].u === 'BLANK' && a[i - 1] && a[i - 1].k === 'ref' && numeric(a[i - 1])) say('eqBlank');
+      if (isM && x.k === 'ref' && YEAR.test(words(x.name).pop() || '') && a[i + 1] && /^==?$/.test(a[i + 1].v) && a[i + 2] && a[i + 2].k === 'num' && /^20\d\d$/.test(a[i + 2].v) && !n.name.includes(a[i + 2].v)) say('hardYear', { m: label(n), y: a[i + 2].v });
+    });
+    if (!isM) return;
+    const f0 = a[0].k === 'word' && a[0].u === 'FORMAT' ? argsOf(a, 0) : null; if (f0 && f0.end === a.length - 1) say('formatMeasure');
+    if (a.length > 2 && a[a.length - 1].k === 'num' && +a[a.length - 1].v === 0 && isOp(a[a.length - 2], '+')) say('plusZero');
+    const count = new Map(), other = new Set(); // CALCULATE içindeki başvuru başka süzgeçle hesaplanır, tekrar değildir
+    a.forEach((x, i) => { if (x.k === 'word' && /^CALCULATE(?:TABLE)?$/.test(x.u)) { const p = argsOf(a, i); if (p) for (let j = i; j < p.end; j++) other.add(j); } });
+    a.forEach((x, i) => { if (x.k === 'ref' && !other.has(i) && measureOf(x)) count.set(norm(x.name), (count.get(norm(x.name)) || 0) + 1); });
+    const top = [...count.values()].sort((p, q) => q - p)[0]; if (top >= 4) say('repeatRef');
+  });
+  // Power Query: satır kaybettiren adım, kişiye özel yol, deneme sunucusu
+  const quer = [...user.flatMap(t => (t.queries || []).map(q => ({ name: t.name, expr: q.expr }))), ...(R.expressions || [])], once = new Set();
+  quer.forEach(q => {
+    const x = String(q.expr || ''), bare = stripM(x), say = c => { if (!once.has(c + q.name)) { once.add(c + q.name); add(c, q.name); } };
+    if (/\bTable\.FirstN\s*\([^()]*,\s*\d+\s*\)/.test(bare)) say('firstN');
+    if (/\bTable\.RemoveRowsWithErrors\s*\(/.test(bare)) say('dropErrors');
+    if (/"[A-Za-z]:\\Users\\/i.test(x)) say('localPath');
+    if (/\b(?:Sql\.Databases?|PostgreSQL\.Database|MySQL\.Database|Oracle\.Database|Odbc\.DataSource|Web\.Contents|OData\.Feed)\s*\(\s*"(?:[^"]*[/=;@.-])?(?:localhost|127\.0\.0\.1|\.|\(local\)|test|dev|uat|staging)(?:[-./;\\:\d][^"]*)?"/i.test(x)) say('devSource');
+  });
+  (R.reports || []).forEach(r => Object.entries(r.pageVisuals || {}).forEach(([page, n]) => { if (n > PAGE_LIMIT) add('manyVisuals', { page, n }); }));
   if (R.autoDate) got.set('autoDate', { items: [], nodes: [], n: R.autoDate });
 
   // Hiçbir tablonun ve sorgunun başvurmadığı sorgu, parametre ya da işlev. Artımlı yenileme aralığı ve M parametresi motorca kullanılır.
