@@ -1,4 +1,4 @@
-// Model sağlığı: 15 kuralın her biri bulduğunda yazar, doğru modelde susar.
+// Model sağlığı: 40 kuralın her biri bulduğunda yazar, doğru modelde susar.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { extractGroup, buildProjects, analyze } from '../web/js/core.js';
@@ -11,9 +11,10 @@ const enc = s => new TextEncoder().encode(JSON.stringify(s));
 const col = (name, dataType = 'string', o = {}) => ({ name, dataType, sourceColumn: name, summarizeBy: 'none', ...o });
 const m1 = (name, expression, o = {}) => ({ name, expression, description: 'x', ...o });
 const m = src => [{ mode: 'import', source: { type: 'm', expression: src } }];
+const key = (name, type) => col(name, type, { isHidden: true });
 const base = () => ({ model: {
   tables: [
-    { name: 'Satış', columns: [col('Tarih', 'dateTime'), col('Teslim', 'dateTime'), col('ÜrünKodu', 'int64'), col('Tutar', 'decimal', { summarizeBy: 'sum' })], measures: [m1('Ciro', 'SUM(Satış[Tutar])')], partitions: m('let K = Kaynak in K') },
+    { name: 'Satış', columns: [key('Tarih', 'dateTime'), key('Teslim', 'dateTime'), key('ÜrünKodu', 'int64'), col('Tutar', 'decimal', { summarizeBy: 'sum' })], measures: [m1('Ciro', 'SUM(Satış[Tutar])')], partitions: m('let K = Kaynak in K') },
     { name: 'Takvim', columns: [col('Gün', 'dateTime'), col('Yıl', 'int64'), col('Ay', 'string', { sortByColumn: 'AyNo' }), col('AyNo', 'int64')], partitions: m('#table({}, {})') },
     { name: 'Ürün', columns: [col('Kod', 'int64'), col('Ad')], partitions: m('#table({}, {})') }],
   relationships: [{ name: 'a', fromTable: 'Satış', fromColumn: 'Tarih', toTable: 'Takvim', toColumn: 'Gün' }, { name: 'b', fromTable: 'Satış', fromColumn: 'ÜrünKodu', toTable: 'Ürün', toColumn: 'Kod' }],
@@ -44,10 +45,60 @@ const HITS = {
   iferror: measure('Oran', 'IFERROR(DIVIDE([Ciro], 2), 0)'),
   wrapper: measure('Toplam', ' [Ciro] '),
   evalLog: measure('Oran', 'EVALUATEANDLOG([Ciro] * 2)'),
+  switchOrder: measure('Sınıf', 'SWITCH(TRUE(), [Ciro] > 10, "Orta", [Ciro] > 100, "Yüksek", "Düşük")'),
+  sameBranch: measure('Prim', 'IF([Ciro] > 10, [Ciro], [Ciro])'),
+  rankTable: measure('Sıra', "RANKX('Ürün', [Ciro])"),
+  eqBlank: measure('Boş mu', 'IF([Ciro] = BLANK(), 1, 2)'),
+  avgRatio: [md => { T(md, 'Satış').columns.push(col('İade Oranı', 'decimal')); measure('Ort İade', 'AVERAGE(Satış[İade Oranı])')[0](md); }, [sel('Measure', 'Satış', 'Ort İade')]],
+  tiFactDate: measure('YBB', 'TOTALYTD([Ciro], Satış[Tarih])'),
+  hardYear: measure('Bu Yıl', 'CALCULATE([Ciro], Takvim[Yıl] = 2026)'),
+  dateText: measure('Açılıştan', 'CALCULATE([Ciro], Takvim[Gün] >= DATEVALUE("03/04/2026"))'),
+  todayCol: [md => T(md, 'Satış').columns.push({ type: 'calculated', name: 'Kalan', dataType: 'int64', summarizeBy: 'none', expression: 'DATEDIFF(TODAY(), Satış[Teslim], DAY)' }), [sel('Column', 'Satış', 'Kalan')]],
+  m2m: [md => { Object.assign(md.relationships[1], { fromCardinality: 'many', toCardinality: 'many' }); }],
+  bidi: [md => { md.relationships[1].crossFilteringBehavior = 'bothDirections'; }],
+  rlsUser: [md => md.roles.push({ name: 'Bölge', modelPermission: 'read', tablePermissions: [{ name: 'Ürün', filterExpression: 'USERPRINCIPALNAME() = "ali@ornek.com"' }] })],
+  firstN: [md => { T(md, 'Satış').partitions = m('let K = Kaynak, S = Table.FirstN(K, 1000) in S'); }],
+  dropErrors: [md => { T(md, 'Satış').partitions = m('let K = Kaynak, S = Table.RemoveRowsWithErrors(K) in S'); }],
+  localPath: [md => { T(md, 'Ürün').partitions = m('let K = Excel.Workbook(File.Contents("C:\\Users\\ali\\Desktop\\urun.xlsx")) in K'); }],
+  devSource: [md => { T(md, 'Ürün').partitions = m('let K = Sql.Database("localhost", "Depo") in K'); }],
+  searchNoAlt: measure('Kırmızı', 'SUMX(Ürün, IF(SEARCH("kırmızı", Ürün[Ad]) > 0, [Ciro]))'),
+  filterTable: measure('Kırmızı', 'CALCULATE([Ciro], FILTER(Ürün, Ürün[Ad] = "Kırmızı"))'),
+  summarizeExt: measure('Ürün Ort', 'AVERAGEX(SUMMARIZE(Satış, Satış[ÜrünKodu], "t", SUM(Satış[Tutar])), [t])'),
+  repeatRef: measure('Renk', 'SWITCH(TRUE(), [Ciro] > 100, "a", [Ciro] > 50, "b", [Ciro] > 20, "c", [Ciro] > 5, "d")'),
+  formatMeasure: measure('Yazı', 'FORMAT([Ciro], "#,0")'),
+  plusZero: measure('Sıfırlı', '[Ciro] + 0'),
+  calcColMeasure: [md => T(md, 'Ürün').columns.push({ type: 'calculated', name: 'Toplam', dataType: 'decimal', summarizeBy: 'none', expression: '[Ciro]' }), [sel('Column', 'Ürün', 'Toplam')]],
+  visibleKey: [md => { delete C(md, 'Satış', 'ÜrünKodu').isHidden; }],
   noDesc: [md => { T(md, 'Satış').measures[0].description = ''; }]
 };
 for (const [code, [change, extra]] of Object.entries(HITS)) test(`Kural ${code}: bulur, başka kuralı tetiklemez`, async () => { assert.deepEqual((await run(change, extra)).codes, [code]); });
 
+test('Kural manyVisuals: 21 veri görseli yazılır; metin kutusu, düğme ve 20 görsel yazılmaz', async () => {
+  const pg = types => { const l = layout([sel('Measure', 'Satış', 'Ciro'), sel('Column', 'Takvim', 'Yıl'), sel('Column', 'Takvim', 'Ay'), sel('Column', 'Ürün', 'Ad')]);
+    types.forEach((visualType, i) => l.sections[0].visualContainers.push({ x: 0, y: 0, width: 9, height: 9, config: JSON.stringify({ name: 'g' + i, singleVisual: { visualType } }) })); return l; };
+  const h = async types => { const files = { 'model.bim': base(), 'report.json': pg(types) };
+    return modelHealth(analyze(buildProjects([await extractGroup({ label: 'x', kind: 'folder', entries: Object.entries(files).map(([path, v]) => ({ path, read: async () => enc(v) })) })]).projects[0])); };
+  assert.deepEqual(await h([...Array(19).fill('card'), 'textbox', 'actionButton', 'image']), []);
+  const H = await h(Array(20).fill('card')); assert.deepEqual(H.map(f => f.code), ['manyVisuals']);
+  assert.deepEqual(healthItems(makeT('en'), H[0]), ['Özet: 21 visuals']); assert.deepEqual(healthItems(makeT('tr'), H[0]), ['Özet: 21 görsel']);
+});
+test('Yeni kuralların susması gereken yerler', async () => {
+  const quiet = [
+    'SWITCH(TRUE(), [Ciro] > 100, "Yüksek", [Ciro] > 10, "Orta", "Düşük")', 'SWITCH(TRUE(), [Ciro] < 10, 1, [Ciro] > 100, 2, [Ciro] < 50, 3)', 'SWITCH(TRUE(), [Ciro] > 10 && [Ciro] < 20, 1, [Ciro] > 30, 2)',
+    'IF([Ciro] > 10, "a", "A b")', "RANKX(ALL('Ürün'), [Ciro])", "RANKX(ALLSELECTED('Ürün'[Ad]), [Ciro])", "CALCULATE(RANKX('Ürün', [Ciro]), ALLSELECTED('Ürün'))",
+    'IF([Ciro] == BLANK(), 1, 2)', 'IF(ISBLANK([Ciro]), 1, 2)', 'CALCULATE([Ciro], Ürün[Ad] <> BLANK())', 'AVERAGE(Satış[Tutar])', 'TOTALYTD([Ciro], Takvim[Gün])',
+    'CALCULATE([Ciro], Takvim[Yıl] = YEAR(TODAY()))', 'CALCULATE([Ciro], Takvim[Gün] >= DATE(2026, 4, 3))', 'CALCULATE([Ciro], Takvim[Gün] >= DATEVALUE("2026-04-03"))',
+    'SUMX(Ürün, IF(SEARCH("k", Ürün[Ad], 1, 0) > 0, [Ciro]))', 'CALCULATE([Ciro], Ürün[Ad] = "K")', 'CALCULATE([Ciro], FILTER(Ürün, [Ciro] > 5))', 'CALCULATE([Ciro], FILTER(ALL(Ürün), Ürün[Ad] = "K"))',
+    'ADDCOLUMNS(SUMMARIZE(Satış, Satış[ÜrünKodu]), "t", 1)', 'CALCULATE([Ciro], Ürün[Ad] = "a") - CALCULATE([Ciro], Ürün[Ad] = "b") + CALCULATE([Ciro], Ürün[Ad] = "c") * CALCULATE([Ciro], Ürün[Ad] = "d")',
+    '"Toplam " & FORMAT([Ciro], "#,0")', '[Ciro] + 10', '[Ciro] * 2 // + 0'];
+  for (const e of quiet) assert.deepEqual((await run(...measure('X', e))).codes, [], e);
+  assert.deepEqual((await run(...measure('Ciro 2026', 'CALCULATE([Ciro], Takvim[Yıl] = 2026)'))).codes, [], 'yıl adında yazıyorsa bilerek sabittir');
+  for (const q of ['let K = Kaynak /* Table.FirstN(K, 5) */ in K', 'let K = Sql.Database("srv-latest.firma.com", "Depo"), X = Kaynak in K', 'let K = Web.Contents("https://devices.firma.com/a"), X = Kaynak in K', 'let K = File.Contents("\\\\sunucu\\ortak\\a.xlsx"), X = Kaynak in K'])
+    assert.deepEqual((await run(md => { T(md, 'Satış').partitions = m(q); })).codes, [], q);
+  const auto = md => { md.tables.push({ name: 'LocalDateTable_1', columns: [col('Date', 'dateTime')], partitions: [{ source: { type: 'calculated', expression: 'CALENDAR(1,2)' } }] }); md.relationships.push({ name: 'z', fromTable: 'Takvim', fromColumn: 'Gün', toTable: 'LocalDateTable_1', toColumn: 'Date' }); };
+  const [add, extra] = measure('YBB', 'TOTALYTD([Ciro], Takvim[Gün])');
+  assert.deepEqual((await run(md => { auto(md); add(md); }, extra)).codes, ['autoDate'], 'gizli tarih tablosuna bağlı takvim, işlem tablosu değildir');
+});
 test('Kural userelRls: satır güvenliği olan tabloda USERELATIONSHIP; ilişkiyi açan formül varsa inactiveNever susar', async () => {
   const [add, extra] = measure('Teslim Ciro', 'CALCULATE([Ciro], USERELATIONSHIP(Satış[Teslim], Takvim[Gün]))');
   const change = md => { HITS.inactiveNever[0](md); add(md); };
@@ -65,13 +116,13 @@ test('Kural offPage: tamamen dışarıdaki görsel yazılır, kenardan taşan ya
   assert.deepEqual((await run(() => {}, [], { x: -200 })).codes, ['offPage']);
 });
 test('Susması gereken yerler: sayıya bölme, yorum ve metindeki "/", silme adayı ölçü, gizli kimlik, artımlı yenileme', async () => {
-  for (const e of ['[Ciro] / 1000', '[Ciro] * 2 // a / b', 'FORMAT([Ciro], "0/0")']) assert.deepEqual((await run(...measure('X', e))).codes, [], e);
+  for (const e of ['[Ciro] / 1000', '[Ciro] * 2 // a / b', '"Oran: " & FORMAT([Ciro], "0/0")']) assert.deepEqual((await run(...measure('X', e))).codes, [], e);
   assert.deepEqual((await run(measure('Boşta', '[Ciro] / [Ciro]')[0])).codes, [], 'kullanılmayan ölçü önce silinir');
   assert.deepEqual((await run(md => { Object.assign(C(md, 'Takvim', 'Yıl'), { summarizeBy: 'sum', isHidden: true }); })).codes, []);
   assert.deepEqual((await run(md => md.expressions.push({ name: 'RangeStart', kind: 'm', expression: '1' }))).codes, []);
 });
 test('Model okunamadıysa boş; her kuralın iki dilde metni var; ekran adları kaçışlar', async () => {
-  assert.deepEqual(modelHealth({ hasModel: false }), []); assert.equal(HEALTH_RULES.length, 15);
+  assert.deepEqual(modelHealth({ hasModel: false }), []); assert.equal(HEALTH_RULES.length, 40);
   for (const l of ['tr', 'en']) { const t = makeT(l); HEALTH_RULES.forEach(([c, g]) => ['hl.' + c, `hl.${c}.why`, 'hl.g.' + g].forEach(k => assert.notEqual(t(k), k))); }
   assert.ok(HEALTH_RULES.every(([c]) => makeT('tr')('hl.' + c) !== makeT('en')('hl.' + c)));
   const { R, H } = await run(...measure('<img src=x>', '[Ciro] / [Ciro]')), html = healthHtml(makeT('en'), R);

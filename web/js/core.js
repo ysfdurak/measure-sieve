@@ -777,7 +777,9 @@ function pageStateOf(cfg, sec) {
   const v = cfg && cfg.visibility; if (v === 1 || v === 'HiddenInViewMode') return 'hidden';
   return 'normal';
 }
-function newReport(name) { return { name, refs: [], ext: [], pages: 0, visuals: 0, modelRef: null, pageOrder: [], unread: [], offPage: [] }; }
+function newReport(name) { return { name, refs: [], ext: [], pages: 0, visuals: 0, modelRef: null, pageOrder: [], unread: [], offPage: [], pageVisuals: {} }; }
+/** Sayfadaki veri görseli sayısı; metin kutusu, şekil, resim ve düğme veri sorgulamaz. */
+const countVisual = (rep, page, type) => { rep.visuals++; if (!/^(?:textbox|shape|basicShape|image|actionButton|group|bookmarkNavigator|pageNavigator|)$/i.test(type || '')) rep.pageVisuals[page] = (rep.pageVisuals[page] || 0) + 1; };
 /** Sayfa alanının tamamen dışında kalan görsel: okuyucu göremez ama rapor onu yükler. Gruptaki görselin konumu gruba göredir, bakılmaz. */
 function offPage(rep, page, w, h, v, visual) {
   const x = +v.x, y = +v.y, vw = +v.width, vh = +v.height;
@@ -893,7 +895,7 @@ export function readLegacyReport(json, name) {
       const at = `${page} › #${(sec.visualContainers || []).indexOf(v) + 1}`, vc0 = embedded(v.config, rep, at);
       const vc = vc0 || {}, sv = vc.singleVisual || (vc.singleVisualGroup ? { visualType: 'group' } : {}), visual = visualInfo(sv.visualType, sv.vcObjects, vc.name), c = { ...pc, visual };
       if (!vc.singleVisualGroup && !vc.parentGroupName) offPage(rep, page, sec.width, sec.height, v, visual);
-      if (!vc.singleVisualGroup) rep.visuals++; // grup bir görsel değil, içindekileri toplayan çerçevedir
+      if (!vc.singleVisualGroup) countVisual(rep, page, sv.visualType); // grup bir görsel değil, içindekileri toplayan çerçevedir
       if (sv.projections && !sv.prototypeQuery) queryRefs(sv.projections, c, rep);
       walk(vc, c, rep, {}); walk(embedded(v.filters, rep, `${at} › filters`), { ...c, kind: 'filter' }, rep, {}); walk(embedded(v.query, rep, `${at} › query`), c, rep, {}); walk(embedded(v.dataTransforms, rep, `${at} › dataTransforms`), c, rep, {});
     });
@@ -928,9 +930,10 @@ export function readPbirTexts(files, name) {
   const idx = files.find(f => /\/pages\/pages\.json$/.test('/' + lp(f))), order = (idx && (get(idx) || {}).pageOrder) || [], rank = p => { const i = order.indexOf(p.sec); return i < 0 ? order.length : i; };
   rep.pageOrder = Object.values(pages).sort((a, b) => rank(a) - rank(b)).map(p => p.name);
   for (const f of files.filter(f => /\/visuals\/[^/]+\/visual\.json$/.test('/' + lp(f)))) {
-    const j = get(f); if (!j) continue; if (!j.visualGroup) rep.visuals++;
+    const j = get(f); if (!j) continue;
     const pdir = f.path.replace(/visuals\/[^/]+\/visual\.json$/i, '').toLowerCase(), p = pages[pdir] || { name: '?', state: 'normal' }, v = j.visual || {};
-    const visual = visualInfo(v.visualType || (j.visualGroup ? 'group' : ''), v.visualContainerObjects, j.name), ctx = { page: p.name, state: p.state, visual, kind: null, sec: p.sec, links };
+    const visual = visualInfo(v.visualType || (j.visualGroup ? 'group' : ''), v.visualContainerObjects, j.name); if (!j.visualGroup) countVisual(rep, p.name, v.visualType);
+    const ctx = { page: p.name, state: p.state, visual, kind: null, sec: p.sec, links };
     if (!j.visualGroup && !j.parentGroupName && j.position) offPage(rep, p.name, p.w, p.h, j.position, visual);
     walk(j, ctx, rep, {});
     // Telefon düzeni kendi biçimlendirmesini ayrı dosyada tutar (renk, başlık bir ölçüye bağlı olabilir)
@@ -1559,7 +1562,7 @@ export function analyze(project) {
   const roleFindings = roleAudit(model);
   return {
     label: project.label, source: project.source || null, hasModel, hasReport, modelUnread, reportUnread: unread, splitLayout, bareTail, nodes, items, tables, tableItems, duplicates, sameExpr, broken, autoDate,
-    reports: reports.map(r => ({ name: r.name, pages: r.pages, visuals: r.visuals, pageOrder: r.pageOrder || [], offPage: r.offPage || [] })), functions: model ? (model.functions || []) : [],
+    reports: reports.map(r => ({ name: r.name, pages: r.pages, visuals: r.visuals, pageOrder: r.pageOrder || [], offPage: r.offPage || [], pageVisuals: r.pageVisuals || {} })), functions: model ? (model.functions || []) : [],
     missing: [...missing.values()], notes: [...(project.notes || []), ...(unread.length ? [{ code: 'reportPartUnreadable', err: true, args: { name: unread.join(', ') } }] : []), ...(modelUnread.length ? [{ code: 'modelPartUnreadable', err: true, args: { name: modelUnread.join(', '), items: modelUnread, why: modelUnread.map(x => (model.unreadWhy || {})[x] || 'unknown') } }] : []), ...(bareTail && !modelUnread.length ? [{ code: 'bareTail', args: {} }] : []), ...(splitLayout ? [{ code: 'splitLayout', args: { name: project.label } }] : []), ...roleFindings.map(roleNote)], binary: !!project.binary, live: !!project.live, roleFindings,
     relationships: model ? model.relationships : [], roles: model ? model.roles : [], roleDefs: model ? (model.roleDefs || []) : [], expressions: model ? (model.expressions || []) : [], dataSources: model ? (model.dataSources || []).map(d => (d.type ? d : dataSourceOf(d))) : []
   };

@@ -273,6 +273,7 @@ export const mbText = (t, b) => { const v = b / 1048576, s = v >= 10 ? v.toFixed
 export function healthItems(t, f) {
   if (f.code === 'autoDate') return [t('hl.autoDate.one', { n: f.n })];
   return f.items.map(x => (typeof x === 'string' ? x : f.code === 'relType' ? t('hl.relType.item', { rel: x.rel, from: t('ty.' + x.from), to: t('ty.' + x.to) })
+    : f.code !== 'offPage' ? t(`hl.${f.code}.item`, x)
     : t('hl.offPage.item', { page: x.page, name: x.title ? `${x.title} (${visualName(t, x.type)})` : visualName(t, x.type) })));
 }
 export function sizeLine(t, z) {
@@ -289,7 +290,7 @@ export function healthHtml(t, R) {
   const groups = HEALTH_GROUPS.map(g => { const fs = found.filter(f => f.group === g); return fs.length ? `<h3>${esc(t('hl.g.' + g))}</h3>${fs.map(card).join('')}` : ''; }).join('');
   const size = !z ? `<p class="muted">${esc(t('hl.sizeNone'))}</p>` : `<p>${esc(sizeLine(t, z))}</p>
     <div class="tablewrap"><table class="dtable"><thead><tr><th>${esc(t('tab.column'))}</th><th class="num">${esc(t('hl.th.size'))}</th><th>${esc(t('hl.th.state'))}</th></tr></thead><tbody>${z.top.map(i => R.nodes[i]).map(n => `<tr><td>${esc(nodeText(n))}</td><td class="num">${esc(mbText(t, n.size))}</td><td>${esc(t('st.' + n.status))}</td></tr>`).join('')}</tbody></table></div><p class="muted fs13">${esc(t('hl.sizeNote'))}</p>`;
-  return `<p class="muted">${esc(found.length ? t('hl.lead', { n: found.length, r: HEALTH_RULES.length }) : t('hl.clean'))}</p>${groups}<h3>${esc(t('hl.size'))}</h3>${size}`;
+  return `<p class="muted">${esc(found.length ? t('hl.lead', { n: found.length, r: HEALTH_RULES.length }) : t('hl.clean', { r: HEALTH_RULES.length }))}</p>${groups}<h3>${esc(t('hl.size'))}</h3>${size}`;
 }
 
 /* ---------------------------------------------------------------- Measure açıklamaları */

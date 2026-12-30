@@ -243,7 +243,7 @@ Soru: *"Silinen şeyler hiçbir görsele ulaşmıyorsa rakam neden değişsin?"*
 
 ## 12. Bilinen sınırlar
 
-- Sağlık kuralları (`web/js/health.js`) yalnız modelin tanımına bakar, veriyi okumaz: paydanın gerçekten sıfır olup olmadığını ya da farklı türdeki anahtarların eşleşip eşleşmediğini bilmez, bu yüzden "risk" der. Ad ve sayı biçimi gibi zevke bağlı kurallar bilerek yok. Silme adayı öğeler kurallara girmez.
+- Sağlık kuralları (`web/js/health.js`) yalnız modelin tanımına bakar, veriyi okumaz: paydanın gerçekten sıfır olup olmadığını ya da farklı türdeki anahtarların eşleşip eşleşmediğini bilmez, bu yüzden "risk" der. Ad ve sayı biçimi gibi zevke bağlı kurallar bilerek yok. 40 kuralın 25'i 30 Aralık 2026'da eklendi ve 26 PBIP ile 88 PBIX dosyasında denendi; Türkçesi bol gerçek model elde olmadığı için ad kalıpları (oran, yıl) en çok İngilizce modellerde sınandı. Bu dosyalarda örneği çıkmayan kurallar (SWITCH sırası, aynı sonuçlu IF, BLANK karşılaştırması gibi) yalnız kendi yazdığımız örneklerle sınandı. Silme adayı öğeler kurallara girmez.
 - Sütun boyutu PBIX'teki sütun, sözlük ve sıralama dosyalarının toplamıdır (pbixray ile bileşen bileşen aynı); ilişki dizinleri sayılmaz.
 - Yüklenmeyen raporlar, Excel pivotları, sayfalandırılmış raporlar, dışarıdan yazılan DAX sorguları görünmez. Bu yüzden "kullanılmıyor" değil "kullanılmıyor gibi" diyoruz.
 - `SELECTEDMEASURE()` kullanan hesaplama grupları her measure'a uygulanabilir; grubun içindeki açık başvurular izlenir.
