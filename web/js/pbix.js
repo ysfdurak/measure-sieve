@@ -210,6 +210,8 @@ function columnsOf(sql) {
 
 /** TOM DataType kodları → TMSL adları */
 const DATA_TYPE = { 2: 'string', 6: 'int64', 8: 'double', 9: 'dateTime', 10: 'decimal', 11: 'boolean', 17: 'binary' };
+/** TOM AggregateFunction kodları */
+const SUMMARIZE = { 1: 'default', 2: 'none', 3: 'sum', 4: 'min', 5: 'max', 6: 'count', 7: 'average', 8: 'distinctCount' };
 /** PBIX'in DataModel baytlarından çekirdek modelini üretir. */
 export function modelFromPbix(dm) {
   const abf = decompressDataModel(dm);
@@ -218,10 +220,20 @@ export function modelFromPbix(dm) {
   const f = files.find(x => x.name === 'metadata.sqlitedb');
   if (!f) throw new Error('noMetadata');
   const db = openSqlite(abf.slice(f.offset, f.offset + f.size));
-  return modelFromMetadata(db);
+  return modelFromMetadata(db, columnSizes(files));
+}
+/** Sütun kimliği → bayt: sözlük, veri ve sıralama dosyalarının toplamı. İlişki (R$) ve kullanıcı hiyerarşisi (U$) dosyaları tek sütuna ait değildir, sayılmaz. */
+export function columnSizes(files) {
+  const out = new Map();
+  files.forEach(f => {
+    const m = /\((\d+)\)\.(?:(?:POS_TO_ID|ID_TO_POS)\.)?(?:\d+\.)?(?:idf|idfmeta|dictionary|hidx)$/i.exec(f.name);
+    if (!m || /^\d+\.[RU]\$/.test(f.name)) return;
+    out.set(+m[1], (out.get(+m[1]) || 0) + f.size);
+  });
+  return out;
 }
 
-export function modelFromMetadata(db) {
+export function modelFromMetadata(db, sizes = new Map()) {
   const rows = n => db.has(n) ? db.rows(n) : [];
   const byId = list => new Map(list.map(r => [r.ID, r]));
   const T = byId(rows('Table')), C = byId(rows('Column')), H = byId(rows('Hierarchy'));
@@ -256,7 +268,7 @@ export function modelFromMetadata(db) {
     tbl.columns.push({ name: colName(c), hidden: !!c.IsHidden, calculated: ty === 2, expr: ty === 2 ? (c.Expression || '') : '',
       sortBy: c.SortByColumnID ? colName(C.get(c.SortByColumnID)) : null, isKey: !!c.IsKey, variationTables: variationTable.get(c.ID) || [],
       groupBy: groupBy.get(c.ID) || [], paramMeta: paramMeta.has(c.ID), alternateOf: alternate(c.ID),
-      source: ty === 2 ? '' : String(c.SourceColumn || '').replace(/^\[(.*)\]$/, '$1'), description: c.Description || '', dataType: DATA_TYPE[c.ExplicitDataType] || DATA_TYPE[c.InferredDataType] || '' });
+      source: ty === 2 ? '' : String(c.SourceColumn || '').replace(/^\[(.*)\]$/, '$1'), description: c.Description || '', dataType: DATA_TYPE[c.ExplicitDataType] || DATA_TYPE[c.InferredDataType] || '', summarizeBy: SUMMARIZE[c.SummarizeBy] || '', size: sizes.get(c.ID) || 0 });
   });
   rows('Measure').forEach(m => {
     const tbl = tbls.get(m.TableID); if (!tbl) return;

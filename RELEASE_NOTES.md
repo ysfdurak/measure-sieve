@@ -1,5 +1,15 @@
 # Sürüm notları
 
+## 1.6.0 · 30 Aralık 2026
+
+- **Sağlık sekmesi (Belgele).** Modelin tanımına bakan 15 kural: farklı veri türündeki sütunları bağlayan ilişki, hiçbir formülün açmadığı pasif ilişki, satır güvenliğiyle çakışan USERELATIONSHIP, kendiliğinden toplanan yıl ve kod sütunu, alfabetik sıralanan ay adı, otomatik tarih tabloları, RELATED ile kopyalanan sütun, double sütun, kullanılmayan Power Query sorgusu, `/` ile bölme, IFERROR, tekrar eden ölçü, EVALUATEANDLOG, sayfa dışındaki görsel ve açıklamasız ölçü. Her bulguda neden ve ne yapılacağı yazar.
+- **Sütun boyutu (PBIX).** En büyük on sütun ve kullanılmayan sütunların kaç MB tuttuğu.
+- **Copilot'un doğrulanmış yanıtlarında geçen ölçü ve sütun kullanılmış sayılır** (PBIP).
+- **Başka sorguların dayandığı tek sütunlu tablonun sütunu** artık aday olmaz.
+- **Daha az "Kontrol et".** Adı yalnız başka bir ölçüde tırnak içinde geçen ölçü artık aday; DAX'ta metin başvuru değildir.
+
+- **English.** New Health tab with 15 model rules, each with a reason and a fix; column sizes for PBIX and how many MB unused columns take. Measures used only in Copilot verified answers now count as used (PBIP). The only column of a table other queries depend on is no longer a candidate. Fewer "Check" results: a measure name inside quotes is not a reference in DAX.
+
 ## 1.5.0 · 28 Aralık 2026
 
 - **Daha az yanlış "kullanılmıyor".** Artık şuralarda geçen ölçü ve sütunlar da kullanılmış sayılır: tablonun ayrıntı satırları ifadesi, bölümün veri kapsamı, `relationships.tmdl` dışındaki ilişkiler, `ref role` altındaki satır filtresi, iki raporda aynı adlı ama farklı formüllü rapor ölçüsü ve Tabular Editor'ın "nesne başına dosya" düzeni.
