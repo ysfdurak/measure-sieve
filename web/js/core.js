@@ -292,7 +292,7 @@ export function modelFromBim(json) {
       tbl.columns.push({
         name: c.name, hidden: !!c.isHidden, calculated: c.type === 'calculated', expr: c.type === 'calculated' ? joinExpr(c.expression) : '',
         sortBy: c.sortByColumn || null, isKey: !!c.isKey, source: c.type === 'calculated' ? '' : (c.sourceColumn || ''),
-        variationTables: (c.variations || []).map(v => v.defaultHierarchy && v.defaultHierarchy.table).filter(Boolean), description: joinExpr(c.description), dataType: c.dataType || '',
+        variationTables: (c.variations || []).map(v => v.defaultHierarchy && v.defaultHierarchy.table).filter(Boolean), description: joinExpr(c.description), dataType: c.dataType || '', summarizeBy: c.summarizeBy || '',
         groupBy: ((c.relatedColumnDetails && c.relatedColumnDetails.groupByColumns) || []).map(g => (typeof g === 'string' ? g : g && g.groupingColumn)).filter(Boolean),
         paramMeta: (c.extendedProperties || []).some(x => x.name === 'ParameterMetadata'), alternateOf: baseOf(c.alternateOf)
       });
@@ -714,7 +714,7 @@ export function modelFromTmdl(files) {
           name: o.name, hidden: !!p.isHidden && p.isHidden !== 'false', calculated: o.hasExpr && !!o.expr, expr: o.hasExpr ? o.expr : '',
           sortBy: typeof p.sortByColumn === 'string' ? tmdlName(p.sortByColumn).name : null, isKey: !!p.isKey && p.isKey !== 'false', variationTables: vt, groupBy, paramMeta, alternateOf,
           source: typeof p.sourceColumn === 'string' ? p.sourceColumn.trim().replace(/^'((?:[^']|'')*)'$/, (m, v) => v.replace(/''/g, "'")).replace(/^\[(.*)\]$/, '$1') : '',
-          description: tmdlDesc(lines, block[0]), dataType: typeof p.dataType === 'string' ? p.dataType : ''
+          description: tmdlDesc(lines, block[0]), dataType: typeof p.dataType === 'string' ? p.dataType : '', summarizeBy: typeof p.summarizeBy === 'string' ? p.summarizeBy : ''
         });
       } else if (kw === 'partition') {
         const o = tmdlObject(block, 1);
@@ -777,7 +777,13 @@ function pageStateOf(cfg, sec) {
   const v = cfg && cfg.visibility; if (v === 1 || v === 'HiddenInViewMode') return 'hidden';
   return 'normal';
 }
-function newReport(name) { return { name, refs: [], ext: [], pages: 0, visuals: 0, modelRef: null, pageOrder: [], unread: [] }; }
+function newReport(name) { return { name, refs: [], ext: [], pages: 0, visuals: 0, modelRef: null, pageOrder: [], unread: [], offPage: [] }; }
+/** Sayfa alanının tamamen dışında kalan görsel: okuyucu göremez ama rapor onu yükler. Gruptaki görselin konumu gruba göredir, bakılmaz. */
+function offPage(rep, page, w, h, v, visual) {
+  const x = +v.x, y = +v.y, vw = +v.width, vh = +v.height;
+  if (![x, y, vw, vh, w, h].every(Number.isFinite) || !(w > 0) || !(h > 0)) return;
+  if (x >= w || y >= h || x + vw <= 0 || y + vh <= 0) rep.offPage.push({ page, type: visual.type, title: visual.title });
+}
 /** Okunamayan rapor parçası (bozuk JSON, çakışma işareti): içindeki kullanım bilinmez, sonuç "kullanılmıyor" diyemez. */
 const unreadable = (rep, where) => { if (!rep.unread.includes(where)) rep.unread.push(where); };
 /** Eski rapor biçiminde JSON metni olarak saklanan alan (config, filters, query, dataTransforms …). Dolu metin nesne ya da dizi vermiyorsa
@@ -886,6 +892,7 @@ export function readLegacyReport(json, name) {
     (sec.visualContainers || []).forEach(v => {
       const at = `${page} › #${(sec.visualContainers || []).indexOf(v) + 1}`, vc0 = embedded(v.config, rep, at);
       const vc = vc0 || {}, sv = vc.singleVisual || (vc.singleVisualGroup ? { visualType: 'group' } : {}), visual = visualInfo(sv.visualType, sv.vcObjects, vc.name), c = { ...pc, visual };
+      if (!vc.singleVisualGroup && !vc.parentGroupName) offPage(rep, page, sec.width, sec.height, v, visual);
       if (!vc.singleVisualGroup) rep.visuals++; // grup bir görsel değil, içindekileri toplayan çerçevedir
       if (sv.projections && !sv.prototypeQuery) queryRefs(sv.projections, c, rep);
       walk(vc, c, rep, {}); walk(embedded(v.filters, rep, `${at} › filters`), { ...c, kind: 'filter' }, rep, {}); walk(embedded(v.query, rep, `${at} › query`), c, rep, {}); walk(embedded(v.dataTransforms, rep, `${at} › dataTransforms`), c, rep, {});
@@ -913,7 +920,7 @@ export function readPbirTexts(files, name) {
     const j = get(f); if (!j) continue; rep.pages++;
     const dir = f.path.replace(/page\.json$/i, '').toLowerCase(), st = pageStateOf(j, null);
     const sec = j.name || dir.split('/').filter(Boolean).pop();
-    pages[dir] = { name: j.displayName || j.name, state: st, sec }; if (st === 'hidden') hidden.add(sec);
+    pages[dir] = { name: j.displayName || j.name, state: st, sec, w: j.width, h: j.height }; if (st === 'hidden') hidden.add(sec);
     const pc = { page: j.displayName || j.name, state: st, visual: null, kind: null, sec, links };
     walk(j.filterConfig, { ...pc, kind: 'filter', visual: { type: 'pageFilter' } }, rep, {}); walk(j.objects, pc, rep, {}); walk(j.visualInteractions, pc, rep, {}); walk(j.pageBinding, { ...pc, kind: 'filter' }, rep, {});
   }
@@ -924,6 +931,7 @@ export function readPbirTexts(files, name) {
     const j = get(f); if (!j) continue; if (!j.visualGroup) rep.visuals++;
     const pdir = f.path.replace(/visuals\/[^/]+\/visual\.json$/i, '').toLowerCase(), p = pages[pdir] || { name: '?', state: 'normal' }, v = j.visual || {};
     const visual = visualInfo(v.visualType || (j.visualGroup ? 'group' : ''), v.visualContainerObjects, j.name), ctx = { page: p.name, state: p.state, visual, kind: null, sec: p.sec, links };
+    if (!j.visualGroup && !j.parentGroupName && j.position) offPage(rep, p.name, p.w, p.h, j.position, visual);
     walk(j, ctx, rep, {});
     // Telefon düzeni kendi biçimlendirmesini ayrı dosyada tutar (renk, başlık bir ölçüye bağlı olabilir)
     const mob = files.find(x => lp(x) === lp(f).replace(/visual\.json$/, 'mobile.json')), mj = mob && get(mob);
@@ -1210,14 +1218,14 @@ export function analyze(project) {
   const mkNode = (kind, d, table, origin) => {
     const n = {
       id: nodes.length, kind, name: d.name, table: table ? table.name : (d.table || ''), tableId: table ? table.id : null, origin,
-      expr: d.expr == null ? null : d.expr, extras: d.extras || '', format: d.format || '', hidden: !!d.hidden, folder: d.folder || '', calculated: !!d.calculated, source: d.source || '', description: d.description || '', dataType: d.dataType || '', more: d.more || {},
+      expr: d.expr == null ? null : d.expr, extras: d.extras || '', format: d.format || '', hidden: !!d.hidden, folder: d.folder || '', calculated: !!d.calculated, source: d.source || '', description: d.description || '', dataType: d.dataType || '', summarizeBy: d.summarizeBy || '', size: d.size || 0, more: d.more || {},
       usages: [], uses: new Set(), usedBy: new Set(), usesTables: new Set(), structural: [], hierarchies: [], textRefs: [], duplicates: [], sameExpr: [], unresolved: [], status: 'used', reason: null
     };
     nodes.push(n); if (table) table.nodes.push(n.id); return n;
   };
   if (model) {
     model.tables.forEach(t => {
-      const tbl = addTable(t.name, { hidden: t.hidden, system: t.system, calculated: t.calculated, calcGroup: t.calcGroup, expr: t.expr, isParam: t.calculated && /NAMEOF\s*\(/i.test(t.expr), status: 'used', reason: null, queries: t.queries || [], parts: t.parts || [], description: t.description || '' });
+      const tbl = addTable(t.name, { hidden: t.hidden, system: t.system, calculated: t.calculated, calcGroup: t.calcGroup, expr: t.expr, isParam: t.calculated && /NAMEOF\s*\(/i.test(t.expr), status: 'used', reason: null, queries: t.queries || [], parts: t.parts || [], refresh: t.refresh || '', description: t.description || '' });
       const cmap = colIdx.get(tbl.id);
       t.columns.forEach(c => {
         const n = mkNode('column', c, tbl, 'model'); n.sortByName = c.sortBy; n.isKey = c.isKey; n.groupBy = c.groupBy || []; n.paramMeta = !!c.paramMeta; n.alternateOf = c.alternateOf || null; cmap.add(c.name, n);
@@ -1551,7 +1559,7 @@ export function analyze(project) {
   const roleFindings = roleAudit(model);
   return {
     label: project.label, source: project.source || null, hasModel, hasReport, modelUnread, reportUnread: unread, splitLayout, bareTail, nodes, items, tables, tableItems, duplicates, sameExpr, broken, autoDate,
-    reports: reports.map(r => ({ name: r.name, pages: r.pages, visuals: r.visuals, pageOrder: r.pageOrder || [] })),
+    reports: reports.map(r => ({ name: r.name, pages: r.pages, visuals: r.visuals, pageOrder: r.pageOrder || [], offPage: r.offPage || [] })), functions: model ? (model.functions || []) : [],
     missing: [...missing.values()], notes: [...(project.notes || []), ...(unread.length ? [{ code: 'reportPartUnreadable', err: true, args: { name: unread.join(', ') } }] : []), ...(modelUnread.length ? [{ code: 'modelPartUnreadable', err: true, args: { name: modelUnread.join(', '), items: modelUnread, why: modelUnread.map(x => (model.unreadWhy || {})[x] || 'unknown') } }] : []), ...(bareTail && !modelUnread.length ? [{ code: 'bareTail', args: {} }] : []), ...(splitLayout ? [{ code: 'splitLayout', args: { name: project.label } }] : []), ...roleFindings.map(roleNote)], binary: !!project.binary, live: !!project.live, roleFindings,
     relationships: model ? model.relationships : [], roles: model ? model.roles : [], roleDefs: model ? (model.roleDefs || []) : [], expressions: model ? (model.expressions || []) : [], dataSources: model ? (model.dataSources || []).map(d => (d.type ? d : dataSourceOf(d))) : []
   };

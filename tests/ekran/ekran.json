@@ -122,6 +122,26 @@
      "bekle": 300
     }
    ]
+  },
+  {
+   "ad": "sağlık",
+   "adimlar": [
+    {
+     "js": "() => document.querySelector('#mode-doc').click()"
+    },
+    {
+     "bekle": 300
+    },
+    {
+     "js": "() => document.querySelector('#dtab-health').click()"
+    },
+    {
+     "bekle": 300
+    },
+    {
+     "js": "() => document.querySelectorAll('.hrule').forEach(x => { x.open = true; })"
+    }
+   ]
   }
  ],
  "duzen": [

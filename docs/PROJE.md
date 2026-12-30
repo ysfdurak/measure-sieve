@@ -243,6 +243,8 @@ Soru: *"Silinen şeyler hiçbir görsele ulaşmıyorsa rakam neden değişsin?"*
 
 ## 12. Bilinen sınırlar
 
+- Sağlık kuralları (`web/js/health.js`) yalnız modelin tanımına bakar, veriyi okumaz: paydanın gerçekten sıfır olup olmadığını ya da farklı türdeki anahtarların eşleşip eşleşmediğini bilmez, bu yüzden "risk" der. Ad ve sayı biçimi gibi zevke bağlı kurallar bilerek yok. Silme adayı öğeler kurallara girmez.
+- Sütun boyutu PBIX'teki sütun, sözlük ve sıralama dosyalarının toplamıdır (pbixray ile bileşen bileşen aynı); ilişki dizinleri sayılmaz.
 - Yüklenmeyen raporlar, Excel pivotları, sayfalandırılmış raporlar, dışarıdan yazılan DAX sorguları görünmez. Bu yüzden "kullanılmıyor" değil "kullanılmıyor gibi" diyoruz.
 - `SELECTEDMEASURE()` kullanan hesaplama grupları her measure'a uygulanabilir; grubun içindeki açık başvurular izlenir.
 - PBIX'e yazılmaz; temizlenmiş kopya PBIT ve PBIP için.
@@ -268,7 +270,7 @@ Soru: *"Silinen şeyler hiçbir görsele ulaşmıyorsa rakam neden değişsin?"*
 
 ### Bir bakışta
 
-Aynı dosya yüklenir, üstteki seçimle **Temizle** ("neyi silebilirim?") ya da **Belgele** ("bu model ne yapıyor?") açılır. Belgele beş bölümden oluşur: Soyağacı, Kaynaklar, Tablolar ve ilişkiler, Measure açıklamaları, Sayfalar. En altta devir belgesi (Markdown ya da yazdırılabilir HTML) iner. Doğrudan bağlantı: `https://measure-sieve.ysfdurak.com/#belgele`.
+Aynı dosya yüklenir, üstteki seçimle **Temizle** ("neyi silebilirim?") ya da **Belgele** ("bu model ne yapıyor?") açılır. Belgele altı bölümden oluşur: Soyağacı, Kaynaklar, Tablolar ve ilişkiler, Sağlık, Measure açıklamaları, Sayfalar. En altta devir belgesi (Markdown ya da yazdırılabilir HTML) iner. Doğrudan bağlantı: `https://measure-sieve.ysfdurak.com/#belgele`.
 
 ### Kararlar ve nedenleri
 

@@ -7,11 +7,12 @@ import { relationshipLayout, relationshipSvg, tableCounts } from './diagram.js';
 import { visualName, listNames, reasonText, usageText } from './i18n.js';
 import { norm, foldName, tokenizeDax, tsvCell } from './core.js';
 import { redactedView, carriesSecret } from './redact.js';
+import { modelHealth, modelSize, HEALTH_GROUPS, HEALTH_RULES } from './health.js';
 
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const CAP = 24;
 
-export const DOC_TABS = ['lineage', 'sources', 'model', 'measures', 'pages'];
+export const DOC_TABS = ['lineage', 'sources', 'model', 'health', 'measures', 'pages'];
 
 /* ---------------------------------------------------------------- Ortak etiketler */
 
@@ -264,6 +265,33 @@ export function modelHtml(t, R, L) {
     <h3>${esc(t('mdl.tables'))}</h3><div class="tablewrap"><table class="dtable"><thead><tr><th>${esc(t('kind.table'))}</th><th class="num">${esc(t('tab.column'))}</th><th class="num">${esc(t('tab.measure'))}</th><th>${esc(t('ms.byAuthor'))}</th></tr></thead><tbody>${rows}</tbody></table></div>`;
 }
 
+/* ---------------------------------------------------------------- Model sağlığı */
+
+const HEALTH_CAP = 50;
+export const mbText = (t, b) => { const v = b / 1048576, s = v >= 10 ? v.toFixed(0) : v >= 0.1 ? v.toFixed(1) : v.toFixed(2); return (t('doc.tab.health') === 'Sağlık' ? s.replace('.', ',') : s) + ' MB'; };
+/** Bulgunun ekrandaki satırları; ekran, MCP ve test aynı metni kullanır. */
+export function healthItems(t, f) {
+  if (f.code === 'autoDate') return [t('hl.autoDate.one', { n: f.n })];
+  return f.items.map(x => (typeof x === 'string' ? x : f.code === 'relType' ? t('hl.relType.item', { rel: x.rel, from: t('ty.' + x.from), to: t('ty.' + x.to) })
+    : t('hl.offPage.item', { page: x.page, name: x.title ? `${x.title} (${visualName(t, x.type)})` : visualName(t, x.type) })));
+}
+export function sizeLine(t, z) {
+  const p = z.removable / z.total * 100, tr = t('doc.tab.health') === 'Sağlık', n = p > 0 && p < 1 ? '<1' : String(Math.round(p));
+  return t('hl.sizeLead', { total: mbText(t, z.total), n: z.removableN, rem: mbText(t, z.removable), p: tr ? '%' + n : n + '%' }) + (z.auto ? ' ' + t('hl.sizeAuto', { a: mbText(t, z.auto) }) : '');
+}
+export function healthHtml(t, R) {
+  const found = modelHealth(R), z = modelSize(R);
+  const card = f => {
+    const list = healthItems(t, f), shown = list.slice(0, HEALTH_CAP);
+    return `<details class="mcode hrule" data-rule="${esc(f.code)}"><summary><b>${esc(t('hl.' + f.code))}</b> <span class="tag">${esc(f.n)}</span></summary>
+      <p class="fs135">${esc(t('hl.' + f.code + '.why'))}</p><ul class="warnlist">${shown.map(x => `<li>${esc(x)}</li>`).join('')}</ul>${list.length > shown.length ? `<p class="muted fs13">${esc(t('hl.more', { n: list.length - shown.length }))}</p>` : ''}</details>`;
+  };
+  const groups = HEALTH_GROUPS.map(g => { const fs = found.filter(f => f.group === g); return fs.length ? `<h3>${esc(t('hl.g.' + g))}</h3>${fs.map(card).join('')}` : ''; }).join('');
+  const size = !z ? `<p class="muted">${esc(t('hl.sizeNone'))}</p>` : `<p>${esc(sizeLine(t, z))}</p>
+    <div class="tablewrap"><table class="dtable"><thead><tr><th>${esc(t('tab.column'))}</th><th class="num">${esc(t('hl.th.size'))}</th><th>${esc(t('hl.th.state'))}</th></tr></thead><tbody>${z.top.map(i => R.nodes[i]).map(n => `<tr><td>${esc(nodeText(n))}</td><td class="num">${esc(mbText(t, n.size))}</td><td>${esc(t('st.' + n.status))}</td></tr>`).join('')}</tbody></table></div><p class="muted fs13">${esc(t('hl.sizeNote'))}</p>`;
+  return `<p class="muted">${esc(found.length ? t('hl.lead', { n: found.length, r: HEALTH_RULES.length }) : t('hl.clean'))}</p>${groups}<h3>${esc(t('hl.size'))}</h3>${size}`;
+}
+
 /* ---------------------------------------------------------------- Measure açıklamaları */
 
 export function measuresHtml(t, R, L, EX, ds) {
@@ -318,6 +346,7 @@ export function docBodyHtml(t, R, L, EX, ds) {
   switch (ds.tab) {
     case 'sources': return sourcesHtml(t, R, L);
     case 'model': return modelHtml(t, R, L);
+    case 'health': return healthHtml(t, R);
     case 'measures': return measuresHtml(t, R, L, EX, ds);
     case 'pages': return pagesHtml(t, R, L);
     default: return lineageHtml(t, R, L, ds);
