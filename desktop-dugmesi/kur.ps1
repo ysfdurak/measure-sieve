@@ -21,11 +21,14 @@ function Run-Admin([string]$cmd) {
 if ($Kaldir) {
   if (Test-Path -LiteralPath $reg) { Run-Admin "Remove-Item -LiteralPath $(Q $reg) -Force" }
   foreach ($f in 'measure-sieve.ps1', 'measure-sieve.html', 'son-acilis.txt') { $p = Join-Path $Hedef $f; if (Test-Path -LiteralPath $p) { Remove-Item -LiteralPath $p -Force } }
-  $a = Join-Path $Hedef 'acik'; if (Test-Path -LiteralPath $a) { Remove-Item -LiteralPath $a -Recurse -Force }
+  foreach ($d in 'acik', 'pencere', 'webview2') { $a = Join-Path $Hedef $d; if (Test-Path -LiteralPath $a) { Remove-Item -LiteralPath $a -Recurse -Force -ErrorAction SilentlyContinue } }   # yedek klasörü kalır: silinen ölçülerin eski tanımları oradadır
   Write-Host (Say 'Kaldırıldı. Power BI Desktop''ı yeniden başlat.' 'Removed. Restart Power BI Desktop.'); return
 }
 [void](New-Item -ItemType Directory -Force $Hedef)
 foreach ($f in 'measure-sieve.ps1', 'measure-sieve.html') { Copy-Item -LiteralPath (Join-Path $here $f) -Destination $Hedef -Force; Unblock-File -LiteralPath (Join-Path $Hedef $f) }
+# Pencerenin kitaplığı (Microsoft WebView2). Açık bir Measure Sieve penceresi dosyayı tutuyorsa eskisi kalır.
+$wv = Join-Path $here 'webview2'
+if (Test-Path -LiteralPath $wv) { try { Copy-Item -LiteralPath $wv -Destination $Hedef -Recurse -Force; Get-ChildItem -LiteralPath (Join-Path $Hedef 'webview2') -Recurse -File | Unblock-File } catch { Write-Host (Say 'Measure Sieve penceresi açık olduğu için pencere kitaplığı yenilenmedi.' 'The window library was not refreshed because a Measure Sieve window is open.') } }
 $icon = 'PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAzMiAzMiI+PHJlY3Qgd2lkdGg9IjMyIiBoZWlnaHQ9IjMyIiByeD0iNiIgZmlsbD0iIzBCNjQ3OCIvPjxyZWN0IHg9IjYiIHk9IjYiIHdpZHRoPSI4IiBoZWlnaHQ9IjgiIHJ4PSIxLjUiIGZpbGw9IiNmZmYiLz48cmVjdCB4PSIxOCIgeT0iNiIgd2lkdGg9IjgiIGhlaWdodD0iOCIgcng9IjEuNSIgZmlsbD0iI2ZmZiIvPjxyZWN0IHg9IjYiIHk9IjE4IiB3aWR0aD0iOCIgaGVpZ2h0PSI4IiByeD0iMS41IiBmaWxsPSIjZmZmIi8+PHJlY3QgeD0iMTgiIHk9IjE4IiB3aWR0aD0iOCIgaGVpZ2h0PSI4IiByeD0iMS41IiBmaWxsPSIjRjJCMTM0Ii8+PC9zdmc+'
 $tool = [ordered]@{
   version = '1.0.0'; name = 'Measure Sieve'; description = (Say 'Kullanılmayan ölçü ve sütunları, model sağlığını ve soyağacını gösterir' 'Shows unused measures and columns, model health and lineage')

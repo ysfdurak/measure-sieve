@@ -23,6 +23,9 @@ jobs:
           node-version: '26'
       - name: Paketi hazırla
         run: node tools/build-artifact.mjs --desktop
+      - name: Pencere kitaplığını pakete koy (WebView2, imza denetimiyle)
+        shell: powershell
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File desktop-dugmesi\webview2-al.ps1 -Hedef dist\desktop-dugmesi
       - uses: actions/upload-artifact@v7
         with:
           name: measure-sieve-desktop
@@ -43,7 +46,7 @@ jobs:
           Invoke-WebRequest 'https://github.com/microsoft/powerbi-desktop-samples/raw/main/new-power-bi-service-samples/Store%20Sales.pbix' -OutFile 'C:\deneme\Store Sales.pbix' -UseBasicParsing
       - name: Düğmeyi kur, raporu aç, düğmeye basılmış gibi çalıştır
         shell: powershell
-        timeout-minutes: 12
+        timeout-minutes: 16   # neden: düğme, pencere, silme ve geri alma ayrı ayrı deneniyor
         run: powershell -NoProfile -ExecutionPolicy Bypass -File desktop-dugmesi\test\windows-denemesi.ps1 -Rapor 'C:\deneme\Store Sales.pbix' -Cikti C:\deneme\cikti
       - name: Sonuç, dosyadan okunan sonuçla aynı mı
         run: node desktop-dugmesi/test/karsilastir.mjs C:/deneme/cikti/sayfa.html "C:/deneme/Store Sales.pbix"

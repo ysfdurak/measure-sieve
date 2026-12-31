@@ -6,14 +6,14 @@ import { sampleEntries, sampleName } from './sample.js';
 import { cleanupPlan, buildCleanFiles, verifyCopy, packCopy } from './clean.js';
 import { buildLineage } from './lineage.js';
 import { explainAll } from './explain.js';
-import { docHeadHtml, docTabsHtml, docBodyHtml, exportHtml, defaultStart, DOC_TABS, sampleByStatus, cleanResultHtml, listed, sieveHtml, mapStep, docFileName, sameExtraction, missingNames, resultTsv, scriptWarning } from './docview.js';
+import { docHeadHtml, docTabsHtml, docBodyHtml, exportHtml, defaultStart, DOC_TABS, sampleByStatus, cleanResultHtml, listed, sieveHtml, mapStep, docFileName, mbText, sameExtraction, missingNames, resultTsv, scriptWarning } from './docview.js';
 import { handoverMarkdown, handoverHtml } from './docgen.js';
 import { redactedView, redactSecrets } from './redact.js';
 import { yerelGun } from './ortak-zaman.js';
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const PAGE = 150;
+const PAGE = document.documentElement.dataset.paket === 'desktop' ? 400 : 150;
 const store = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* özel pencere */ } } };
 
 /* ---------- Dil ---------- */
@@ -23,10 +23,12 @@ function pickLang() {
   return /^tr\b/i.test(navigator.language || 'tr') ? 'tr' : 'en';
 }
 let lang = pickLang(), t = makeT(lang);
+/* Power BI Desktop düğmesinin penceresi: sayfa ya veriyle birlikte açılır (tarayıcı yedeği) ya da pencere programıyla (WebView2) konuşur. */
+const host = document.documentElement.dataset.paket === 'desktop' && window.chrome && window.chrome.webview ? window.chrome.webview : null;
 const desktopData = (() => { const e = document.getElementById('desktopData'); return e ? JSON.parse(e.textContent) : null; })();
 function applyStatic() {
   document.documentElement.lang = lang;
-  document.title = desktopData ? `Measure Sieve · ${desktopData.name}` : t('doc.title');   // Desktop düğmesi pencereyi bu adla bulup öne alır
+  document.title = state.desk || desktopData ? `Measure Sieve · ${(state.desk || desktopData).name}` : host ? 'Measure Sieve' : t('doc.title');   // Desktop düğmesi pencereyi bu adla bulup öne alır
   const md = document.querySelector('meta[name=description]'); if (md) md.content = t('doc.desc');
   document.querySelectorAll('[data-i18n]').forEach(el => { el.textContent = t(el.dataset.i18n); });
   document.querySelectorAll('[data-i18n-html]').forEach(el => { el.innerHTML = t(el.dataset.i18nHtml); });
@@ -37,6 +39,7 @@ function applyStatic() {
 /* ---------- Durum ---------- */
 const state = { extractions: [], projects: [], pi: 0, res: null, view: null, // res: asıl sonuç (plan, betik, kopya) · view: maskelenmiş hâli (ekrana ve belgeye giden her şey)
   tab: 'measure', filter: 'all', q: '', open: new Set(), selected: new Set(), answered: new Set(), allGroups: new Set(), sample: true, loadNotes: [], busy: false, limit: PAGE,
+  sort: { k: 'status', dir: 1 }, desk: null, live: { busy: '', ask: false, msg: '', err: '', undo: 0 },
   mode: /^#(belgele|document)$/i.test(location.hash) ? 'doc' : 'clean', doc: { tab: 'lineage', start: null, q: '', by: '', to: '', msg: '' }, lin: null, ex: null };
 /** Soyağacı ve açıklamalar yalnız Belgele açılınca hesaplanır (Temizle'yi yavaşlatmasın). */
 function docData() {
@@ -67,9 +70,9 @@ function selectProject(i) {
   if (state.res) {
     if (!askReports()) selectCandidates();
     const counts = k => state.res.items.filter(n => n.kind === k).length;
-    if (!counts(state.tab) && state.tab !== 'table') state.tab = counts('measure') ? 'measure' : 'column';
+    if (pencere) state.tab = 'all'; else if (!counts(state.tab) && state.tab !== 'table') state.tab = counts('measure') ? 'measure' : 'column';
     const first = sorted().find(n => n.status === 'unused' && n.uses && n.uses.size) || sorted()[0];
-    state.open = new Set(first ? [rowKey(first)] : []);
+    state.open = new Set(first && !pencere ? [rowKey(first)] : []);
   }
 }
 
@@ -148,16 +151,22 @@ function setBusy(b) {
 
 /* ---------- Seçiciler ---------- */
 const rowKey = x => x.nodes && Array.isArray(x.nodes) ? key('table', x.id) : key('node', x.id);
-function itemsOfTab() { const R = state.view; if (!R) return []; return state.tab === 'table' ? R.tableItems : R.items.filter(n => n.kind === state.tab); }
+function itemsOfTab() { const R = state.view; if (!R) return []; return state.tab === 'table' ? R.tableItems : state.tab === 'all' ? R.items : R.items.filter(n => n.kind === state.tab); }
+const useCount = x => (x.usages ? x.usages.length : 0) + (x.usedBy ? x.usedBy.size : x.usedByNodes ? x.usedByNodes.size : 0) + (x.structural ? x.structural.length : 0);
+const sizeOf = x => (x.nodes && Array.isArray(x.nodes) ? x.nodes.reduce((s, i) => s + (state.view.nodes[i].size || 0), 0) : x.size || 0);
+const sizeText = b => (b < 102400 ? Math.max(1, Math.round(b / 1024)) + ' KB' : mbText(t, b));
+const kindOf = x => t('kind.' + (x.nodes && Array.isArray(x.nodes) ? 'table' : x.kind));
+const SORT_BY = { name: (a, b) => a.name.localeCompare(b.name, lang), table: (a, b) => (a.table || '').localeCompare(b.table || '', lang), kind: (a, b) => kindOf(a).localeCompare(kindOf(b), lang), uses: (a, b) => useCount(a) - useCount(b), size: (a, b) => sizeOf(a) - sizeOf(b), status: (a, b) => STATUS_ORDER.indexOf(a.status) - STATUS_ORDER.indexOf(b.status) };
 function sorted() {
-  return [...itemsOfTab()].sort((a, b) => STATUS_ORDER.indexOf(a.status) - STATUS_ORDER.indexOf(b.status) || (a.table || '').localeCompare(b.table || '', lang) || a.name.localeCompare(b.name, lang));
+  const by = SORT_BY[state.sort.k];
+  return [...itemsOfTab()].sort((a, b) => state.sort.dir * by(a, b) || STATUS_ORDER.indexOf(a.status) - STATUS_ORDER.indexOf(b.status) || (a.table || '').localeCompare(b.table || '', lang) || a.name.localeCompare(b.name, lang));
 }
 const itemLabel = x => x.nodes && Array.isArray(x.nodes) ? x.name : (x.kind === 'column' ? `${x.table}[${x.name}]` : x.name);
 
 /* ---------- Çizim ---------- */
 function renderTabs() {
-  const R = state.view, c = k => !R ? 0 : (k === 'table' ? R.tableItems.length : R.items.filter(n => n.kind === k).length);
-  $('#tabs').innerHTML = ['measure', 'column', 'table'].map(k => `<button class="tab" role="tab" type="button" id="tab-${esc(k)}" aria-controls="listPane" tabindex="${state.tab === k ? 0 : -1}" data-tab="${esc(k)}" aria-selected="${esc(state.tab === k)}">${esc(t('tab.' + k))}<b>${c(k)}</b></button>`).join('');
+  const R = state.view, c = k => !R ? 0 : (k === 'table' ? R.tableItems.length : k === 'all' ? R.items.length : R.items.filter(n => n.kind === k).length);
+  $('#tabs').innerHTML = [...(pencere ? ['all'] : []), 'measure', 'column', 'table'].map(k => `<button class="tab" role="tab" type="button" id="tab-${esc(k)}" aria-controls="listPane" tabindex="${state.tab === k ? 0 : -1}" data-tab="${esc(k)}" aria-selected="${esc(state.tab === k)}">${esc(t('tab.' + k))}<b>${c(k)}</b></button>`).join('');
   $('#listPane').setAttribute('aria-labelledby', 'tab-' + state.tab);
   const mp = $('#modelpick'); mp.hidden = state.projects.length < 2;
   if (!mp.hidden) $('#modelSelect').innerHTML = state.projects.map((p, i) => `<option value="${esc(i)}" ${i === state.pi ? 'selected' : ''}>${esc(p.label)}${p.model ? '' : ' (PBIX)'}</option>`).join('');
@@ -196,6 +205,8 @@ function renderTop() {
   if (R.broken.length) html += `<div class="notice err"><b>${esc(t('brk.title', { n: R.broken.length }))}</b><span>${esc(t('brk.text', { names: listNames(t, brokenNames(R), 6) }))}</span></div>`;
   if (R.missing.length) html += `<div class="notice err"><b>${esc(t('miss.title', { n: R.missing.length }))}</b><span>${esc(t('miss.text', { names: listNames(t, missingNames(t, R), 6) }))}</span></div>`;
   if (R.autoDate && state.tab !== 'measure') html += `<div class="notice info"><b>${esc(t('auto.title', { n: R.autoDate }))}</b><span>${esc(t('auto.text'))}</span></div>`;
+  // Pencerede uyarılar tek satırda toplanır, dokununca açılır; okunamayan dosya uyarısı hep açıktır
+  if (pencere && html && !stop.length && !notes.some(x => x.err)) { const was = $('#notices details'), n = (html.match(/class="notice/g) || []).length; html = `<details class="toplu" ${was && was.open ? 'open' : ''}><summary>${esc(t('desk.notes', { n }))}</summary>${html}</details>`; }
   $('#notices').innerHTML = html;
   const all = sorted(), list = sampleByStatus(all, MAP_MAX, STATUS_ORDER), sieve = $('#sieve');
   sieve.classList.toggle('dense', list.length > 80);
@@ -215,6 +226,7 @@ function groupsHtml(kind, groups, sep, R) {
 }
 function notesHtml(notes, textOnly = false) {
   const seen = new Set();
+  if (pencere) notes = notes.filter(x => !x.desk);   // kayıt zamanı üst çubukta yazar
   return notes.map(x => noteText(t, x)).filter(x => { const k = x.title + x.text; if (seen.has(k)) return false; seen.add(k); return true; })
     .map(x => `<div class="notice${esc(x.err ? ' err' : '')}">${textOnly ? '' : `<b>${esc(x.title)}</b>`}<span>${esc(x.text)}</span></div>`).join('');
 }
@@ -230,6 +242,76 @@ function formulaHtml(n, R) {
     return esc(tok.v);
   }).join('');
   return `<pre class="dax">${html}</pre>`;
+}
+/* ---------- Pencere (Power BI Desktop düğmesi) ---------- */
+const pencere = !!(desktopData || host); if (pencere) document.documentElement.classList.add('pencere');
+function renderHead() {
+  let h = $('#listCols'); if (!pencere) return;
+  if (!h) { h = document.createElement('div'); h.id = 'listCols'; h.className = 'cols'; $('#list').before(h); }
+  const hasSize = state.view && state.view.nodes.some(n => n.size > 0); document.documentElement.classList.toggle('boyutlu', !!hasSize);
+  h.innerHTML = '<span></span>' + ['name', 'table', 'kind', 'status', 'uses', 'size'].map(k => `<button type="button" data-sort="${k}" class="c-${k}" aria-pressed="${state.sort.k === k}" title="${esc(t('col.' + k + '.t'))}">${esc(t('col.' + k))}<i aria-hidden="true">${state.sort.k === k ? (state.sort.dir > 0 ? '▲' : '▼') : ''}</i></button>`).join('') + `<span class="c-why">${esc(t('col.why'))}</span>`;
+}
+/** Açık modelden silinebilecek ölçüler: seçili, aday ve silinince geride hiçbir şeyi bozmayanlar. Biri bile kuşkuluysa o ölçü çıkarılır. */
+function liveMeasures(R) {
+  let sel = selection().filter(s => s.kind === 'node').map(s => R.nodes[s.id]).filter(n => n.kind === 'measure' && n.origin === 'model' && CANDIDATE(n.status));
+  for (;;) {
+    const bad = new Set(removalPlan(R, sel.map(n => ({ kind: 'node', id: n.id }))).warnings.map(w => w.label)), next = sel.filter(n => !bad.has(nodeLabel(n)));
+    if (next.length === sel.length) return sel; sel = next;
+  }
+}
+function liveHtml(R, plan) {
+  const L = state.live, sz = plan.units.reduce((s, u) => s + [...u.members].reduce((a, i) => a + (R.nodes[i].size || 0), 0), 0), all = R.nodes.reduce((s, n) => s + (n.size || 0), 0);
+  const gain = sz && all ? `<p class="gain" id="gain">${t('live.gain', { mb: esc(sizeText(sz)), p: esc(Math.max(1, Math.round(100 * sz / all))) })}</p>` : '';
+  if (!host || notFullyRead(R)) return gain;
+  const ms = liveMeasures(R), busy = !!L.busy;
+  const undo = L.undo ? `<button class="btn" type="button" id="liveUndo" ${busy ? 'disabled' : ''}>${esc(t('live.undo', { n: L.undo }))}</button>` : '';
+  const msg = L.err ? `<div class="impact warn" role="alert"><b>${esc(L.err)}</b></div>` : L.msg ? `<div class="impact" role="status"><b>${esc(L.msg)}</b></div>` : '';
+  const del = !ms.length ? '' : L.ask ? `<div class="impact part" id="liveAsk"><b>${esc(t('live.askTitle', { n: ms.length }))}</b><span>${esc(t('live.askText'))}</span>
+      <div class="btns two"><button class="btn danger" type="button" id="liveYes">${esc(t('live.yes'))}</button><button class="btn" type="button" id="liveNo">${esc(t('live.no'))}</button></div></div>`
+    : `<button class="btn primary" type="button" id="liveDel" ${busy ? 'disabled' : ''}>${esc(t('live.del', { n: ms.length }))}</button>`;
+  return gain + msg + (del || undo ? `<div class="btns" id="live">${del}${undo}</div>` : '');
+}
+function renderDesk() {
+  if (!pencere) return;
+  let b = $('#desk'); if (!b) { b = document.createElement('div'); b.id = 'desk'; b.className = 'desk'; $('.modebar').before(b); b.after($('.modebar')); }
+  const d = state.desk, at = d && d.savedAt ? new Date(d.savedAt).toLocaleString(lang === 'tr' ? 'tr-TR' : 'en-GB', { dateStyle: 'medium', timeStyle: 'short' }) : '';
+  b.innerHTML = `<b class="dname">${esc(d ? d.name : 'Power BI Desktop')}</b><span class="muted dinfo" title="${esc(at ? noteText(t, { code: 'desktopLive', args: { at } }).text : '')}">${esc(at ? t('desk.saved', { at }) : '')}</span>
+    <span class="dright">${host ? `<button class="btn" type="button" id="deskRefresh" ${state.live.busy ? 'disabled' : ''}>${esc(t(state.live.busy ? 'desk.busy' : 'desk.refresh'))}</button>` : ''}<button class="link" type="button" id="deskLang" lang="${lang === 'tr' ? 'en' : 'tr'}">${esc(t('lang.switch'))}</button></span>`;
+}
+const send = m => host.postMessage(m);
+function liveBusy(what) { state.live.busy = what; state.live.ask = false; state.live.err = ''; renderDesk(); renderPanel(); }
+document.addEventListener('click', e => {
+  if (!pencere) return;
+  const id = (e.target.closest('button') || {}).id;
+  if (id === 'deskLang') { $('#langSwitch').click(); $('#deskLang').focus(); return; }
+  const row = e.target.closest('.rowhead'); if (row && !e.target.closest('.pick, button')) { row.querySelector('[data-toggle]').click(); return; }   // satırın her yeri açar
+  if (!host || state.live.busy) return;
+  if (id === 'deskRefresh') { state.live.msg = ''; liveBusy('refresh'); send({ is: 'yenile' }); }
+  if (id === 'liveDel') { state.live.ask = true; state.live.msg = state.live.err = ''; renderPanel(); $('#liveNo').focus(); }
+  if (id === 'liveNo') { state.live.ask = false; renderPanel(); $('#liveDel').focus(); }
+  if (id === 'liveYes') { const ms = liveMeasures(state.res).map(n => ({ tablo: n.table, ad: n.name })); if (!ms.length) return; liveBusy('delete'); send({ is: 'sil', olculer: ms }); }
+  if (id === 'liveUndo') { liveBusy('undo'); send({ is: 'geri' }); }
+});
+if (host) host.addEventListener('message', e => onHost(e.data).catch(x => { state.live.busy = ''; $('#notices').innerHTML = `<div class="notice err"><b>${esc(t('live.fail', { why: String(x && x.message || x) }))}</b></div>`; renderDesk(); document.documentElement.classList.add('hazir'); }));
+async function onHost(m) {
+  if (!m || typeof m !== 'object') return;
+  const L = state.live;
+  if (m.is === 'veri') { L.busy = ''; L.ask = false; L.undo = m.geri || 0; L.err = ''; L.msg = m.silinen ? t('live.done', { n: m.silinen }) : m.dondu ? t('live.undone', { n: m.dondu }) : ''; await loadDesktop(m.veri); if (m.silinen || m.dondu) $('#panel').focus({ preventScroll: true }); }
+  if (m.is === 'hata') { L.busy = ''; L.ask = false; L.err = m.kod === 'degisti' ? t('live.changed') : m.kod === 'baglanti' ? t('live.gone') : t('live.fail', { why: m.metin || '' }); if (m.veri) await loadDesktop(m.veri); else { render(); if (!state.res) { $('#notices').innerHTML = `<div class="notice err"><b>${esc(L.err)}</b></div>`; document.documentElement.classList.add('hazir'); } } }
+}
+/** Yenileme kullanıcının yerini bozmaz: seçim, süzgeç, sıralama ve açık satırlar adla geri konur. */
+function rememberView() {
+  const R = state.view; if (!R || !state.desk) return null;
+  const lab = k => (k[0] === 't' ? 't|' + R.tables[+k.slice(2)].name : R.nodes[+k.slice(2)].kind + '|' + nodeLabel(R.nodes[+k.slice(2)]));
+  return { tab: state.tab, filter: state.filter, q: state.q, limit: state.limit, answered: state.answered.has(state.pi), dtab: state.doc.tab, open: new Set([...state.open].map(lab)), sel: new Set([...state.selected].map(lab)) };
+}
+function restoreView(v) {
+  const R = state.view; if (!v || !R) return;
+  Object.assign(state, { tab: v.tab, filter: v.filter, q: v.q, limit: v.limit }); $('#search').value = v.q; state.doc.tab = v.dtab; if (v.answered) state.answered.add(state.pi);
+  state.open = new Set(); state.selected = new Set();
+  const put = (k, l) => { if (v.open.has(l)) state.open.add(k); if (v.sel.has(l)) state.selected.add(k); };
+  R.nodes.forEach(n => put('n:' + n.id, n.kind + '|' + nodeLabel(n))); R.tables.forEach(x => put('t:' + x.id, 't|' + x.name));
+  if (v.filter !== 'all' && !itemsOfTab().some(x => x.status === v.filter)) state.filter = 'all';
 }
 const jumpList = (ids, R) => `<div class="links">${[...ids].map(i => `<button class="jump" type="button" data-jump="n:${esc(i)}">${esc(nodeLabel(R.nodes[i]))}</button>`).join('')}</div>`;
 function detailHtml(x, R) {
@@ -267,6 +349,7 @@ function renderList() {
   if (!R) { $('#list').innerHTML = ''; $('#more').innerHTML = ''; return; }
   const rows = listed(sorted(), state.filter, state.q);
   const shown = rows.slice(0, state.limit);
+  renderHead();
   $('#list').innerHTML = shown.length ? shown.map(x => {
     const k = rowKey(x), open = state.open.has(k), isTable = k[0] === 't';
     const tags = [];
@@ -284,7 +367,9 @@ function renderList() {
           <span class="rowname">${esc(x.name)}${tags.join('')}</span>
           <span class="rowwhy">${sub}${esc(reasonText(t, x.reason))}</span>
         </button>
+        ${pencere ? `<span class="c-table" title="${esc(x.table || '')}">${esc(isTable ? '' : x.table)}</span><span class="c-kind">${esc(kindOf(x))}</span>` : ''}
         <span class="pill" data-s="${esc(x.status)}">${esc(t('st.' + x.status))}</span>
+        ${pencere ? `<span class="c-num">${useCount(x)}</span><span class="c-num">${sizeOf(x) ? esc(sizeText(sizeOf(x))) : ''}</span><span class="c-why" title="${esc(reasonText(t, x.reason))}">${esc(reasonText(t, x.reason))}</span>` : ''}
       </div>
       ${open ? detailHtml(x, R) : ''}
     </li>`;
@@ -320,7 +405,7 @@ function renderPanel() {
   const ask = askReports() ? `<div class="impact part" id="askReports"><b>${esc(t('ask.title'))}</b><span>${esc(t(R.reports.length ? 'ask.text' : 'ask.none'))}</span>
       <div class="btns"><button class="btn" type="button" id="askAdd">${esc(t('ask.add'))}</button><button class="btn" type="button" id="askNo">${esc(t('ask.no'))}</button></div></div>` : '';
   $('#panel').innerHTML = `<h2>${esc(t('panel.title'))}</h2>
-    ${ask}
+    ${ask}${pencere ? liveHtml(R, plan) : ''}
     ${plan.units.length ? `
       <p class="muted">${esc(t('panel.count', { n: plan.units.length }))}</p>
       <ol class="order">${plan.labels.map(l => `<li>${esc(l)}</li>`).join('')}</ol>
@@ -328,7 +413,7 @@ function renderPanel() {
         : ask ? '' : `<div class="impact"><b>${esc(t('panel.safe'))}</b><span>${esc(t('panel.safeSub'))}</span></div>`}
       ${secret ? `<div class="impact warn" id="scriptSecret"><b>${esc(secret)}</b></div>` : ''}
       <div class="btns">
-        <button class="btn primary" type="button" data-copy="script">${esc(t('btn.script'))}</button>
+        <button class="btn${host ? '' : ' primary'}" type="button" data-copy="script">${esc(t('btn.script'))}</button>
         ${hasData ? `<button class="btn" type="button" data-copy="pq">${esc(t('btn.pq'))}</button>` : ''}
         <button class="btn" type="button" data-copy="list">${esc(t('btn.list'))}</button>
       </div>
@@ -338,7 +423,7 @@ function renderPanel() {
     <button class="btn" type="button" data-copy="tsv">${esc(t('btn.tsv'))}</button>
     <div class="copied" id="copied" role="status"></div>
     <textarea id="out" readonly hidden aria-label="${esc(t('out.label'))}"></textarea>
-    ${plan.units.length && R.hasModel && R.source ? cleanHtml(R) : ''}`;
+    ${plan.units.length && R.hasModel && R.source && !pencere ? cleanHtml(R) : ''}`;
 }
 
 /* ---------- Temizlenmiş kopya ---------- */
@@ -400,7 +485,7 @@ function renderDoc() {
 function diagramHint() { const w = document.querySelector('.diagramwrap'), h = $('#dgHint'); if (w && h) h.hidden = w.scrollWidth <= w.clientWidth + 1; }
 window.addEventListener('resize', diagramHint);
 function renderDocBody() { const d = docData(); if (d) $('#docBody').innerHTML = docBodyHtml(t, d.R, d.L, d.EX, state.doc); }
-function render() { renderMode(); renderTop(); renderList(); renderPanel(); renderDoc(); }
+function render() { renderDesk(); renderMode(); renderTop(); renderList(); renderPanel(); renderDoc(); }
 function setMode(m, opts = {}) {
   state.mode = m; renderMode(); if (m === 'doc') renderDoc(); else { renderTop(); renderList(); renderPanel(); }
   try { history.replaceState(null, '', m === 'doc' ? '#' + (lang === 'tr' ? 'belgele' : 'document') : location.pathname + location.search); } catch (e) { /* çerçeve izin vermeyebilir */ }
@@ -467,13 +552,14 @@ function jumpTo(k) {
   if (el) { el.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); el.querySelector('.rowmain').focus({ preventScroll: true }); }
 }
 document.addEventListener('click', e => {
-  const el = e.target.closest('[data-jump],[data-toggle],[data-filter],[data-copy],[data-tab],[data-groups],#askAdd,#askNo,#showMore'); if (!el) return;
+  const el = e.target.closest('[data-jump],[data-toggle],[data-filter],[data-copy],[data-tab],[data-sort],[data-groups],#askAdd,#askNo,#showMore'); if (!el) return;
   if (el.id === 'showMore') { state.limit += PAGE; renderList(); return; }
   if (el.dataset.groups) { const k = el.dataset.groups; state.allGroups.has(k) ? state.allGroups.delete(k) : state.allGroups.add(k); renderTop(); document.querySelector(`[data-groups="${k}"]`).focus(); return; }
   if (el.id === 'askAdd') { $('#fileInput').click(); return; }
   if (el.id === 'askNo') { state.answered.add(state.pi); if (!state.selected.size) selectCandidates(); resetClean(); renderList(); renderPanel(); $('#panel').focus({ preventScroll: true }); return; }
   if (el.dataset.jump) { jumpTo(el.dataset.jump); return; }
   if (el.dataset.toggle) { const k = el.dataset.toggle; state.open.has(k) ? state.open.delete(k) : state.open.add(k); renderList(); const b = document.querySelector(`[data-toggle="${esc(k)}"]`); if (b) b.focus(); return; }
+  if (el.dataset.sort) { const k = el.dataset.sort; state.sort = { k, dir: state.sort.k === k ? -state.sort.dir : (k === 'uses' || k === 'size') ? -1 : 1 }; state.limit = PAGE; renderList(); $(`[data-sort="${k}"]`).focus(); return; }
   if (el.dataset.tab) { state.tab = el.dataset.tab; state.filter = 'all'; state.limit = PAGE; renderTop(); renderList(); document.querySelector(`[data-tab="${esc(state.tab)}"]`).focus(); return; }
   if (el.dataset.filter) { state.filter = el.dataset.filter; state.limit = PAGE; renderTop(); renderList(); const b = document.querySelector(`[data-filter="${esc(state.filter)}"]`); if (b) b.focus({ preventScroll: true }); return; }
   if (el.dataset.copy) copyOut(el.dataset.copy);
@@ -584,15 +670,19 @@ async function loadSample() {
 async function loadDesktop(d) {
   const bytes = b => Uint8Array.from(atob(b), c => c.charCodeAt(0));
   const x = await extractGroup({ label: d.name, kind: 'zip', entries: d.entries.map(e => ({ path: e.path, read: async () => bytes(e.b64) })) });
+  const keep = rememberView(); state.desk = { name: d.name, savedAt: d.savedAt };
+  if (d.boyut && x.models[0]) { const by = new Map(d.boyut.map(([a, c, b]) => [a + '\u0001' + c, b])); x.models[0].model.tables.forEach(tb => tb.columns.forEach(c => { c.size = by.get(tb.name + '\u0001' + c.name) || 0; })); }
   x.models.forEach(m => { m.format = 'pbix'; });   // elde dosyanın tamamı yok: temizlenmiş kopya buradan üretilmez, betik üretilir
-  state.sample = false; state.extractions = [x];
+  // Kullanıcının pencerede eklediği başka raporlar yenilemede kalır: yoksa onların kullandığı ölçü silinebilir görünürdü
+  state.extractions = [x, ...(state.deskX ? state.extractions.filter(y => y !== state.deskX) : [])]; state.deskX = x; state.sample = false;
   const at = d.savedAt ? new Date(d.savedAt) : null;
-  state.loadNotes = [!d.why ? { code: 'desktopLive', args: { at: at ? at.toLocaleString(lang === 'tr' ? 'tr-TR' : 'en-GB', { dateStyle: 'medium', timeStyle: 'short' }) : '?' } } : { code: d.why === 'noFile' ? 'desktopNoFile' : 'desktopUnread', err: true, args: { name: d.name } }];
-  setProjects(state.extractions, [x]); render();
+  state.loadNotes = [!d.why ? { code: 'desktopLive', desk: true, args: { at: at ? at.toLocaleString(lang === 'tr' ? 'tr-TR' : 'en-GB', { dateStyle: 'medium', timeStyle: 'short' }) : '?' } } : { code: d.why === 'noFile' ? 'desktopNoFile' : 'desktopUnread', err: true, args: { name: d.name } }];
+  setProjects(state.extractions, [x]); restoreView(keep); applyStatic(); render();
   document.documentElement.classList.add('hazir');
 }
 applyStatic();
-if (desktopData) loadDesktop(desktopData); else loadSample();
+if (host && !desktopData) { state.live.busy = 'open'; state.sample = false; renderDesk(); $('#notices').innerHTML = `<div class="notice info" id="deskOpen"><b>${esc(t('desk.open'))}</b></div>`; send({ is: 'hazir', dil: lang }); }
+else if (desktopData) loadDesktop(desktopData); else loadSample();
 // Testler ve hata ayıklama için
 window.__sieve = { state, ingest };
 

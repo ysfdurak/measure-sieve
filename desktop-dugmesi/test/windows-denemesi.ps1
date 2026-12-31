@@ -77,11 +77,47 @@ try {
   if ($d) { $d.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); $basildi = $true }
 } catch { Write-Host "düğme: $($_.Exception.Message)" }
 Kontrol 'Dış Araçlar sekmesindeki düğmeye basıldı' $basildi 'düğme bulunamadı'
-$pencere = $null; for ($i = 0; $i -lt 20 -and -not $pencere; $i++) { Start-Sleep 3; $pencere = Get-Process msedge -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowTitle -like 'Measure Sieve*' } | Select-Object -First 1 }
-Kontrol 'Düğme ayrı bir pencere açtı' ([bool]$pencere) "msedge önce $once"
-Start-Sleep 5; Pencereler 'Measure Sieve'; Ekran '2-measure-sieve'
+function Pencere-Bul { foreach ($w in [System.Windows.Automation.AutomationElement]::RootElement.FindAll('Children', [System.Windows.Automation.Condition]::TrueCondition)) { if ($w.Current.Name -like 'Measure Sieve*') { $w } } }
+$pencere = $null; for ($i = 0; $i -lt 25 -and -not $pencere; $i++) { Start-Sleep 2; $pencere = @(Pencere-Bul)[0] }
+Kontrol 'Düğme kendi penceresini açtı' ([bool]$pencere) ''
+for ($i = 0; $i -lt 20 -and -not (@(Pencere-Bul)[0].Current.Name -like '*Store Sales*'); $i++) { Start-Sleep 2 }
+$sahip = if ($pencere) { (Get-Process -Id $pencere.Current.ProcessId).ProcessName }; Kontrol 'Pencere tarayıcı değil' ($sahip -eq 'powershell') $sahip
+Kontrol 'Pencerenin adında rapor var' (@(Pencere-Bul)[0].Current.Name -like '*Store Sales*') (@(Pencere-Bul)[0].Current.Name)
+Start-Sleep 2; Ekran '2-measure-sieve'
 $gunluk = "$env:LOCALAPPDATA\MeasureSieve\son-acilis.txt"; $satir = if (Test-Path $gunluk) { [System.IO.File]::ReadAllText($gunluk) } else { '' }; Write-Host $satir
-Kontrol 'Pencere öne geldi, Desktop arkasında kalmadı' ($satir -match 'pencere onde') $satir
+Kontrol 'Pencere öne geldi, rapor pencerede okundu' ($satir -match 'pencere onde' -and $satir -match 'pencerede') $satir
+# Aynı rapor için ikinci basış yeni pencere açmaz
+$ikinci = Start-Process powershell -PassThru -WindowStyle Hidden -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$ps1`"", '-Server', "localhost:$port", '-Database', 'model'
+[void]$ikinci.WaitForExit(20000); Kontrol 'İkinci basış ikinci pencere açmadı' ($ikinci.HasExited -and @(Pencere-Bul).Count -eq 1) "$($ikinci.HasExited) $(@(Pencere-Bul).Count)"
+$sp = $null; $w = @(Pencere-Bul)[0]; if ($w) { $sp = $w.Current.ProcessId; $w.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern).Close() }
+for ($i = 0; $i -lt 10 -and $sp -and (Get-Process -Id $sp -ErrorAction SilentlyContinue); $i++) { Start-Sleep 1 }
+Kontrol 'Pencere kapatılınca süreç de biter' ($sp -and -not (Get-Process -Id $sp -ErrorAction SilentlyContinue)) $sp
+foreach ($w in @(Pencere-Bul)) { Stop-Process -Id $w.Current.ProcessId -Force }; Start-Sleep 2
+# Öldürülen pencerenin tarayıcı süreçleri kalırsa yeni pencere farklı ayarla açılamaz
+Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe'" | Where-Object { $_.CommandLine -match 'MeasureSieve' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }; Start-Sleep 3
+
+# Silme, geri alma ve "model bu arada değişti": pencere uzaktan sürülür, sonuç açık modelden ayrıca okunur
+$NoOpen = $true; $tr = $true; $tom = $null; $wait = $null; $Server = "localhost:$port"; $Database = 'model'; $utf8 = New-Object System.Text.UTF8Encoding($false)
+foreach ($f in $ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] }, $false)) { . ([scriptblock]::Create($f.Extent.Text)) }
+$dp = Get-Process PBIDesktop | Select-Object -First 1
+function Model { Get-Definition (Use-Model $dp { param($db) Get-Bim $db }) }
+$ilk = Model; Write-Host "model tanımı $($ilk.Length) harf"; Kontrol 'İki okuma arasında tanım aynı kalıyor' ((Model) -ceq $ilk) ''
+$env:MEASURE_SIEVE_DENEME_PORT = '9333'
+$surec = Start-Process powershell -PassThru -WindowStyle Hidden -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$ps1`"", '-Server', $Server, '-Database', 'model'
+Start-Sleep 1; $env:MEASURE_SIEVE_DENEME_PORT = $null; $sur = Join-Path $kok 'desktop-dugmesi\test\pencere.mjs'
+& node $sur ac $Cikti; if ($LASTEXITCODE) { Ekran '3-baglanilamadi'; Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe'" | Where-Object { $_.CommandLine -match 'MeasureSieve' -and $_.CommandLine -notmatch '--type=' } | ForEach-Object { Write-Host "    komut: $($_.CommandLine)" }; try { Write-Host (Invoke-WebRequest 'http://127.0.0.1:9333/json' -UseBasicParsing).Content } catch { Write-Host "    9333: $($_.Exception.Message)" }; if (Test-Path $gunluk) { Write-Host ([System.IO.File]::ReadAllText($gunluk)) } }; if ($LASTEXITCODE) { $hata++ }
+& node $sur sil $Cikti; if ($LASTEXITCODE) { $hata++ }
+$ara = Model; $giden = @((Get-Content (Join-Path $Cikti 'silinen.json') -Raw -Encoding UTF8 | ConvertFrom-Json).giden)
+Kontrol 'Ölçüler açık modelden gerçekten silindi' ($ara.Length -lt $ilk.Length -and $giden.Count -gt 0) "$($ara.Length) $($giden.Count)"
+Kontrol 'Silmeden önce yedek alındı' (@(Get-ChildItem "$env:LOCALAPPDATA\MeasureSieve\yedek" -Filter '*.bim').Count -ge 1) ''
+Ekran '3-silindikten-sonra'
+& node $sur geri $Cikti; if ($LASTEXITCODE) { $hata++ }
+function Sirali([string]$t) { $a = [string[]]@($t -split "[\r\n]+" | ForEach-Object { $_.Trim().TrimEnd(',') }); [Array]::Sort($a, [StringComparer]::Ordinal); $a -join "`n" }
+$son = Model; $ayni = (Sirali $son) -ceq (Sirali $ilk); Kontrol 'Geri alınca model tanımı ilk hâliyle aynı' $ayni 'fark var'
+if (-not $ayni) { Compare-Object ((Sirali $ilk) -split "`n") ((Sirali $son) -split "`n") | Select-Object -First 30 | ForEach-Object { Write-Host "    $($_.SideIndicator) $($_.InputObject)" } }
+Use-Model $dp { param($db) $yeni = [Activator]::CreateInstance(($tom.types | Where-Object { $_.Name -eq 'Measure' -and $_.Namespace -like '*Tabular' } | Select-Object -First 1)); $yeni.Name = 'Deneme Olcusu'; $yeni.Expression = '1'; $db.Model.Tables[0].Measures.Add($yeni); [void]$db.Model.SaveChanges() }
+& node $sur degisti $Cikti; if ($LASTEXITCODE) { $hata++ }
+Stop-Process -Id $surec.Id -Force -ErrorAction SilentlyContinue; Start-Sleep 2
 Get-Process msedge, PBIDesktop -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
 & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $paket 'kur.ps1') -Kaldir
 Kontrol 'Kaldırma düğmeyi ve dosyaları sildi' (-not (Test-Path $json) -and -not (Test-Path $ps1)) ''

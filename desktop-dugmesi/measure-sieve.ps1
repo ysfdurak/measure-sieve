@@ -1,6 +1,7 @@
 ﻿# Measure Sieve · Power BI Desktop'taki "External Tools / Dış Araçlar" düğmesi bunu çalıştırır.
 # Ne yapar: açık modelin TANIMINI (tablo, sütun, ölçü, ilişki; veri satırı değil) Desktop'ın kendi motorundan okur, raporun kayıtlı
-# dosyasından sayfaları okur, ikisini tek bir HTML dosyasına koyup ayrı bir pencerede açar. Modele yazmaz, internete çıkmaz.
+# dosyasından sayfaları okur ve sonucu kendi penceresinde gösterir (WebView2; yoksa Edge'in uygulama penceresi). İnternete çıkmaz.
+# Modele yalnız kullanıcı pencerede "sil" ya da "geri al" deyip onaylayınca yazar; yalnız ölçü siler, önce modelin tanımını yedekler.
 # Windows PowerShell 5.1 ile çalışır (Windows'ta hazır gelir).
 param([string]$Server, [string]$Database, [string]$File, [switch]$NoOpen, [string]$OutFile)
 $ErrorActionPreference = 'Stop'
@@ -99,13 +100,14 @@ function Ask-File([string]$title) {
   $d = New-Object System.Windows.Forms.OpenFileDialog
   $d.Title = (Say 'Açık raporun dosyasını seç' 'Pick the file of the open report') + $(if ($title) { ": $title" } else { '' })
   $d.Filter = 'Power BI (*.pbix;*.pbip)|*.pbix;*.pbip'
-  if ($wait) { $f = $wait } else { $f = New-Object System.Windows.Forms.Form -Property @{ TopMost = $true; ShowInTaskbar = $false } }
+  if ($form) { $f = $form } elseif ($wait) { $f = $wait } else { $f = New-Object System.Windows.Forms.Form -Property @{ TopMost = $true; ShowInTaskbar = $false } }
   if ($d.ShowDialog($f) -eq 'OK') { return $d.FileName }
   return $null
 }
 
 # ---------- Açık modelin tanımı ----------
-function Get-LiveModel($proc) {
+function Load-Tom($proc) {
+  if ($script:tom) { return $script:tom }
   $dirs = @(); if ($env:MEASURE_SIEVE_TOM) { $dirs += (Split-Path $env:MEASURE_SIEVE_TOM) }
   if ($proc) { try { if ($proc.Path) { $dirs += (Split-Path $proc.Path) } } catch { } }
   foreach ($p in (Get-Process -Name PBIDesktop -ErrorAction SilentlyContinue)) { try { if ($p.Path) { $dirs += (Split-Path $p.Path) } } catch { } }
@@ -116,17 +118,45 @@ function Get-LiveModel($proc) {
   $types = [System.Reflection.Assembly]::LoadFrom($dll).GetExportedTypes()
   $serverType = $types | Where-Object { $_.Name -eq 'Server' -and $_.Namespace -like '*Tabular' } | Select-Object -First 1
   $jsonType = $types | Where-Object { $_.Name -eq 'JsonSerializer' -and $_.Namespace -like '*Tabular' } | Select-Object -First 1
-  $srv = [Activator]::CreateInstance($serverType)
+  $script:tom = @{ server = $serverType; json = $jsonType; types = $types; dir = (Split-Path $dll) }
+  return $script:tom
+}
+# Açık modele bağlanır ve verilen işi yapar; bağlantı her durumda kapanır
+function Use-Model($proc, [scriptblock]$Do) {
+  $tom = Load-Tom $proc; $srv = [Activator]::CreateInstance($tom.server)
   $srv.Connect("Data Source=$Server")
   try {
     $db = $null
     foreach ($x in $srv.Databases) { if ($x.Name -eq $Database -or $x.ID -eq $Database) { $db = $x } }
     if (-not $db -and $srv.Databases.Count -eq 1) { $db = $srv.Databases[0] }
     if (-not $db) { throw (Say 'Açık raporda okunacak model yok (rapor hâlâ açılıyor, boş ya da canlı bağlantılı olabilir).' 'The open report has no model to read (it may still be opening, be empty or use a live connection).') }
-    $m = $jsonType.GetMethods() | Where-Object { $_.Name -eq 'SerializeDatabase' } | Sort-Object { $_.GetParameters().Count } | Select-Object -First 1
-    $a = New-Object 'object[]' $m.GetParameters().Count; $a[0] = $db.PSObject.BaseObject
-    return [string]$m.Invoke($null, $a)
+    & $Do $db
   } finally { $srv.Disconnect() }
+}
+function Get-Bim($db) {
+  $m = $script:tom.json.GetMethods() | Where-Object { $_.Name -eq 'SerializeDatabase' } | Sort-Object { $_.GetParameters().Count } | Select-Object -First 1
+  $a = New-Object 'object[]' $m.GetParameters().Count; $a[0] = $db.PSObject.BaseObject
+  return [string]$m.Invoke($null, $a)
+}
+# Zaman damgaları okumadan okumaya değişebilir; tanımın kendisi karşılaştırılır
+function Get-Definition([string]$bim) { return [regex]::Replace($bim, '"(modifiedTime|structureModifiedTime|refreshedTime|lastProcessed|lastUpdate|lastSchemaUpdate|createdTimestamp)"\s*:\s*"[^"]*",?', '') -replace ',(?=\s*[}\]])', '' }
+# Sütunların bellekte kapladığı yer (sözlük + veri). Okunamazsa boyut sütunu gösterilmez, başka bir şey etkilenmez.
+function Get-Sizes($proc) {
+  try {
+    $dll = $null; foreach ($n in 'Microsoft.PowerBI.AdomdClient.dll', 'Microsoft.AnalysisServices.AdomdClient.dll') { $c = Join-Path (Load-Tom $proc).dir $n; if (-not $dll -and (Test-Path -LiteralPath $c)) { $dll = $c } }
+    if (-not $dll) { return '' }
+    $ct = [System.Reflection.Assembly]::LoadFrom($dll).GetExportedTypes() | Where-Object { $_.Name -eq 'AdomdConnection' } | Select-Object -First 1
+    $cn = [Activator]::CreateInstance($ct, [object[]]@([string]"Data Source=$Server")); $cn.Open()
+    try {
+      $sum = @{}; $name = @{}
+      $cmd = $cn.CreateCommand(); $cmd.CommandText = 'SELECT DIMENSION_NAME, COLUMN_ID, ATTRIBUTE_NAME, DICTIONARY_SIZE FROM $SYSTEM.DISCOVER_STORAGE_TABLE_COLUMNS WHERE COLUMN_TYPE = ''BASIC_DATA'''
+      $rd = $cmd.ExecuteReader(); while ($rd.Read()) { $k = "$($rd[0])`t$($rd[1])"; $name[$k] = "$($rd[2])"; $sum[$k] = [double]$rd[3] }; $rd.Close()
+      $cmd.CommandText = 'SELECT DIMENSION_NAME, COLUMN_ID, USED_SIZE FROM $SYSTEM.DISCOVER_STORAGE_TABLE_COLUMN_SEGMENTS'
+      $rd = $cmd.ExecuteReader(); while ($rd.Read()) { $k = "$($rd[0])`t$($rd[1])"; if ($name.ContainsKey($k)) { $sum[$k] += [double]$rd[2] } }; $rd.Close()
+      $list = foreach ($k in $name.Keys) { '[' + (Json ($k -split "`t")[0]) + ',' + (Json $name[$k]) + ',' + ([int64]$sum[$k]) + ']' }
+      return '[' + ($list -join ',') + ']'
+    } finally { $cn.Close() }
+  } catch { $script:sizeError = $_.Exception.Message; return '' }
 }
 
 # ---------- Raporun kayıtlı dosyası ----------
@@ -166,28 +196,168 @@ function Read-Pbip($list, [string]$path) {
   return "$model/model.bim"
 }
 
-try {
-  if (-not $Server) { throw (Say 'Bu araç Power BI Desktop''taki Dış Araçlar düğmesinden açılır; açık bir rapor gerekir.' 'Open this tool from the External Tools button in Power BI Desktop with a report open.') }
-  Show-Wait
-  Step 'basladi' (Say 'Açık rapor okunuyor…' 'Reading the open report…')
-  $proc = Get-DesktopProcess
+# ---------- Okuma: model + sayfalar → sayfanın anladığı veri ----------
+function Get-Data {
+  $proc = Get-DesktopProcess; $script:proc = $proc
   Step 'pencere bulundu' ''
-  $bim = Get-LiveModel $proc
+  $script:bim = Use-Model $proc { param($db) Get-Bim $db }
   Step 'model okundu' (Say 'Rapor sayfaları okunuyor…' 'Reading the report pages…')
+  $sizes = Get-Sizes $proc
+  Step $(if ($sizes) { 'boyutlar okundu' } else { "boyut yok: $sizeError" }) ''
   $title = if ($proc) { [string]$proc.MainWindowTitle } else { '' }
-  if (-not $File) { $File = Find-ReportFile $proc }
+  if ($File -and $found -and $title -and -not (Test-Title $File $title)) { $script:File = $null }   # rapor başka adla kaydedildi ya da başka rapor açıldı
+  if (-not $File) { $script:File = Find-ReportFile $proc; $script:found = [bool]$File }
   Step $(if ($File) { 'dosya bulundu' } else { 'dosya bulunamadi, soruluyor' }) ''
-  if (-not $File) { $File = Ask-File $title }
+  if (-not $File) { $script:File = Ask-File $title }
   $list = New-Object System.Collections.ArrayList; $modelPath = 'DataModelSchema'; $why = ''
   if ($File) {
     try { if ($File -match '\.pbip$') { $modelPath = Read-Pbip $list $File } else { Read-Pbix $list $File } }
     catch { $list.Clear(); $modelPath = 'DataModelSchema'; $why = 'unreadable' }   # rapor okunamadıysa "kullanılmıyor" denmez, yalnız model gösterilir
   } else { $why = 'noFile' }
   Add-Entry $list $modelPath ($utf8.GetBytes($bim))
-  $name = if ($File) { Split-Path -Leaf $File } else { 'Power BI Desktop' }
+  $script:name = if ($File) { Split-Path -Leaf $File } else { 'Power BI Desktop' }
   $saved = if ($File -and -not $why) { (Get-Item -LiteralPath $File).LastWriteTime } else { $null }
   if ($saved -and $File -match '\.pbip$') { $d = Split-Path -Parent $File; $saved = (Get-ChildItem -LiteralPath $d -Recurse -File -Filter '*.json' | Sort-Object LastWriteTime -Descending | Select-Object -First 1).LastWriteTime }
-  $data = '{"name":' + (Json $name) + ',"savedAt":' + (Json $(if ($saved) { $saved.ToString('yyyy-MM-ddTHH:mm:ss') } else { '' })) + ',"why":' + (Json $why) + ',"entries":[' + ($list -join ',') + ']}'
+  return '{"name":' + (Json $name) + ',"savedAt":' + (Json $(if ($saved) { $saved.ToString('yyyy-MM-ddTHH:mm:ss') } else { '' })) + ',"why":' + (Json $why) + $(if ($sizes) { ',"boyut":' + $sizes }) + ',"entries":[' + ($list -join ',') + ']}'
+}
+
+# ---------- Açık modelden ölçü silme ve geri alma ----------
+$undo = New-Object System.Collections.ArrayList   # her silme bir kayıt: silinen ölçülerin kopyaları
+function Save-Backup([string]$text) {
+  $dir = Join-Path $here 'yedek'; [void](New-Item -ItemType Directory -Force $dir)
+  $n = [regex]::Replace([System.IO.Path]::GetFileNameWithoutExtension($name), '[^\w\- ]', '_')
+  [System.IO.File]::WriteAllText((Join-Path $dir ((Get-Date).ToString('yyyyMMdd-HHmmss') + " $n.bim")), $text, $utf8)
+  Get-ChildItem $dir -Filter '*.bim' | Sort-Object LastWriteTime -Descending | Select-Object -Skip 20 | Remove-Item -Force -ErrorAction SilentlyContinue
+}
+function Remove-Measures($wanted) {
+  $before = Get-Definition $bim
+  Use-Model $proc { param($db)
+    $now = Get-Bim $db
+    if ((Get-Definition $now) -cne $before) { throw 'DEGISTI' }
+    Save-Backup $now
+    $model = $db.Model; $copies = @()
+    foreach ($w in $wanted) {
+      $tb = $model.Tables.Find([string]$w.tablo); $me = if ($tb) { $tb.Measures.Find([string]$w.ad) }
+      if (-not $me) { throw 'DEGISTI' }
+      # Perspektifte ya da çeviride geçen ölçü geri alınırken o bağı yitirirdi: buradan silinmez
+      foreach ($p in $model.Perspectives) { $pt = $p.PerspectiveTables.Find($tb.Name); if ($pt -and $pt.PerspectiveMeasures.Find($me.Name)) { throw ((Say 'Perspektifte geçen ölçü buradan silinmez: ' 'A measure that is in a perspective is not deleted here: ') + $me.Name) } }
+      foreach ($c in $model.Cultures) { foreach ($o in $c.ObjectTranslations) { if ([object]::ReferenceEquals($o.Object, $me)) { throw ((Say 'Çevirisi olan ölçü buradan silinmez: ' 'A measure that has translations is not deleted here: ') + $me.Name) } } }
+      $copies += [pscustomobject]@{ tablo = $tb.Name; olcu = $me.Clone() }
+    }
+    try { foreach ($c in $copies) { [void]$model.Tables.Find($c.tablo).Measures.Remove($c.olcu.Name) }; [void]$model.SaveChanges() }
+    catch { try { $model.UndoLocalChanges() } catch { }; throw }
+    [void]$undo.Add($copies)
+  }
+}
+function Restore-Measures {
+  $last = $undo[$undo.Count - 1]
+  Use-Model $proc { param($db)
+    $model = $db.Model
+    try { foreach ($c in $last) { $model.Tables.Find($c.tablo).Measures.Add($c.olcu.Clone()) }; [void]$model.SaveChanges() }
+    catch { try { $model.UndoLocalChanges() } catch { }; throw }
+  }
+  $undo.RemoveAt($undo.Count - 1)
+  return @($last).Count
+}
+function Get-Message($err) { $e = $err.Exception; while ($e.InnerException) { $e = $e.InnerException }; return [string]$e.Message }
+# Sayfadan gelen isteği yapar, sayfaya gidecek yanıtı döndürür
+function Invoke-Request([string]$json) {
+  $q = $json | ConvertFrom-Json; $extra = ''
+  try {
+    switch ($q.is) {
+      'sil' { Remove-Measures @($q.olculer); $extra = ',"silinen":' + @($q.olculer).Count }
+      'geri' { if ($undo.Count) { $extra = ',"dondu":' + (Restore-Measures) } }
+    }
+    $data = Get-Data
+    $n = if ($undo.Count) { @($undo[$undo.Count - 1]).Count } else { 0 }
+    return '{"is":"veri","geri":' + $n + $extra + ',"veri":' + $data + '}'
+  } catch {
+    $m = Get-Message $_; $code = ''; $data = ''
+    if ($m -match 'DEGISTI') { $code = 'degisti'; $data = ',"veri":' + (Get-Data) }
+    elseif ($script:tom) { try { Use-Model $proc { param($db) } } catch { $code = 'baglanti' } }
+    return '{"is":"hata","kod":' + (Json $code) + ',"metin":' + (Json $m) + $data + '}'
+  }
+}
+
+# ---------- Kendi penceresi (WebView2) ----------
+# Kitaplık paketle gelir (webview2 klasörü, Microsoft imzalı); yoksa Power BI Desktop'ın yanındaki kullanılır.
+function Find-WebView {
+  $dirs = @((Join-Path $here 'webview2')); foreach ($p in (Get-Process -Name PBIDesktop -ErrorAction SilentlyContinue)) { try { $dirs += (Split-Path $p.Path) } catch { } }
+  foreach ($d in $dirs) {
+    if (-not ((Test-Path -LiteralPath (Join-Path $d 'Microsoft.Web.WebView2.Core.dll')) -and (Test-Path -LiteralPath (Join-Path $d 'Microsoft.Web.WebView2.WinForms.dll')))) { continue }
+    try {
+      $core = [System.Reflection.Assembly]::LoadFrom((Join-Path $d 'Microsoft.Web.WebView2.Core.dll')); [void][System.Reflection.Assembly]::LoadFrom((Join-Path $d 'Microsoft.Web.WebView2.WinForms.dll'))
+      $arch = if ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64') { 'arm64' } elseif ([IntPtr]::Size -eq 8) { 'x64' } else { 'x86' }
+      foreach ($l in (Join-Path $d $arch), (Join-Path $d "runtimes\win-$arch\native"), $d) { if (Test-Path -LiteralPath (Join-Path $l 'WebView2Loader.dll')) { [Microsoft.Web.WebView2.Core.CoreWebView2Environment]::SetLoaderDllFolderPath($l); break } }
+      if ([Microsoft.Web.WebView2.Core.CoreWebView2Environment]::GetAvailableBrowserVersionString()) { return $d }
+    } catch { }
+  }
+  return $null
+}
+function Write-Steps { try { [System.IO.File]::WriteAllLines((Join-Path $here 'son-acilis.txt'), [string[]]$steps) } catch { } }   # yalnız süreler; yavaşlığın nerede olduğunu gösterir
+# Ölçekli ekranda (%125, %150) pencere bulanık çizilmesin: süreç, ilk pencere açılmadan ölçekten haberdar edilir.
+# Görev çubuğunda PowerShell'in altında değil kendi adı ve simgesiyle dursun: sürece kendi kimliği verilir.
+function Set-Identity {
+  try {
+    $m = [AppDomain]::CurrentDomain.DefineDynamicAssembly((New-Object System.Reflection.AssemblyName 'MsDpi'), 'Run').DefineDynamicModule('m').DefineType('Dpi', 'Public')
+    [void]$m.DefinePInvokeMethod('SetProcessDPIAware', 'user32.dll', 'Public, Static, PinvokeImpl', 'Standard', [bool], [Type]::EmptyTypes, 'Winapi', 'Auto').SetImplementationFlags('PreserveSig')
+    [void]$m.DefinePInvokeMethod('SetCurrentProcessExplicitAppUserModelID', 'shell32.dll', 'Public, Static, PinvokeImpl', 'Standard', [int], [Type[]]@([string]), 'Winapi', 'Unicode').SetImplementationFlags('PreserveSig')
+    [void]$m.DefinePInvokeMethod('AllowSetForegroundWindow', 'user32.dll', 'Public, Static, PinvokeImpl', 'Standard', [bool], [Type[]]@([int]), 'Winapi', 'Auto').SetImplementationFlags('PreserveSig')
+    $t = $m.CreateType(); $script:api = $t; [void]$t::SetProcessDPIAware(); [void]$t::SetCurrentProcessExplicitAppUserModelID('ysfdurak.MeasureSieve')
+  } catch { }
+}
+function New-AppIcon {
+  $b = New-Object System.Drawing.Bitmap 64, 64; $g = [System.Drawing.Graphics]::FromImage($b)
+  $g.Clear([System.Drawing.ColorTranslator]::FromHtml('#0B6478'))
+  foreach ($q in @(12, 12, '#FFFFFF'), @(36, 12, '#FFFFFF'), @(12, 36, '#FFFFFF'), @(36, 36, '#F2B134')) { $f = New-Object System.Drawing.SolidBrush ([System.Drawing.ColorTranslator]::FromHtml($q[2])); $g.FillRectangle($f, $q[0], $q[1], 16, 16); $f.Dispose() }
+  $g.Dispose(); return [System.Drawing.Icon]::FromHandle($b.GetHicon())
+}
+function Show-Window {
+  [System.Windows.Forms.Application]::EnableVisualStyles()
+  $script:form = New-Object System.Windows.Forms.Form -Property @{ Text = 'Measure Sieve'; StartPosition = 'CenterScreen'; ClientSize = (New-Object System.Drawing.Size(1280, 820)); MinimumSize = (New-Object System.Drawing.Size(560, 420)); BackColor = [System.Drawing.Color]::White }
+  try { $form.Icon = New-AppIcon } catch { }
+  $scale = $form.DeviceDpi / 96; $area = [System.Windows.Forms.Screen]::FromPoint([System.Windows.Forms.Cursor]::Position).WorkingArea
+  $form.ClientSize = New-Object System.Drawing.Size ([int][Math]::Min(1280 * $scale, $area.Width * 0.92)), ([int][Math]::Min(820 * $scale, $area.Height * 0.88))
+  $script:web = New-Object Microsoft.Web.WebView2.WinForms.WebView2; $web.Dock = 'Fill'
+  $web.CreationProperties = New-Object Microsoft.Web.WebView2.WinForms.CoreWebView2CreationProperties -Property @{ UserDataFolder = (Join-Path $here 'pencere'); Language = $(if ($tr) { 'tr-TR' } else { 'en-US' }) }
+  if ($env:MEASURE_SIEVE_DENEME_PORT -match '^\d+$') { $web.CreationProperties.AdditionalBrowserArguments = "--remote-debugging-port=$env:MEASURE_SIEVE_DENEME_PORT" }   # yalnız sınamada: test pencereyi uzaktan sürer
+  $form.Controls.Add($web)
+  $web.add_CoreWebView2InitializationCompleted({ param($o, $e)
+    if (-not $e.IsSuccess) { $script:fail = [string]$e.InitializationException.Message; $form.Close(); return }
+    $c = $web.CoreWebView2; $c.Settings.AreDevToolsEnabled = $false; $c.Settings.IsStatusBarEnabled = $false; $c.Settings.IsGeneralAutofillEnabled = $false; $c.Settings.IsPasswordAutosaveEnabled = $false
+    $c.SetVirtualHostNameToFolderMapping('measure-sieve.example', $here, 'Deny')
+    $c.add_NavigationStarting({ param($o2, $n) if ($n.Uri -notlike 'https://measure-sieve.example/*') { $n.Cancel = $true } })
+    $c.add_NewWindowRequested({ param($o2, $n) $n.Handled = $true; if ($n.Uri -match '^https://(github\.com/ysfdurak/|([a-z0-9-]+\.)?ysfdurak\.com(/|$))') { Start-Process $n.Uri } })
+    $c.add_DocumentTitleChanged({ $form.Text = $web.CoreWebView2.DocumentTitle })
+    $c.add_WebMessageReceived({ param($o2, $m)
+      $script:pending = $m.WebMessageAsJson; $later.Start() })   # iş, olayın dışında yapılır: sayfa bu sırada "Okunuyor" yazısını çizer
+    $c.Navigate('https://measure-sieve.example/measure-sieve.html') })
+  $script:later = New-Object System.Windows.Forms.Timer -Property @{ Interval = 30 }
+  $later.add_Tick({ $later.Stop(); $j = $script:pending; $script:pending = $null; if (-not $j) { return }
+    $web.CoreWebView2.PostWebMessageAsJson((Invoke-Request $j)); Step 'pencerede' ''; Write-Steps })
+  # Düğmeye yeniden basılırsa ikinci pencere açılmaz: bu pencere öne gelir ve yenilenir
+  $watch = New-Object System.Windows.Forms.Timer -Property @{ Interval = 250 }
+  $watch.add_Tick({ if ($script:signal.WaitOne(0)) { if ($form.WindowState -eq 'Minimized') { $form.WindowState = 'Normal' }; $form.TopMost = $true; $form.Activate(); $form.TopMost = $false; if ($web.CoreWebView2) { [void]$web.CoreWebView2.ExecuteScriptAsync("document.getElementById('deskRefresh') && document.getElementById('deskRefresh').click()") } } })
+  $watch.Start()
+  $form.add_Shown({ $form.TopMost = $true; $form.Activate(); $form.TopMost = $false; Step 'pencere onde' ''; [void]$web.EnsureCoreWebView2Async($null) })
+  [System.Windows.Forms.Application]::Run($form)
+  $watch.Stop(); $web.Dispose()
+}
+
+$signal = $null; $form = $null; $web = $null; $later = $null; $pending = $null; $fail = ''; $tom = $null; $bim = ''; $name = ''; $proc = $null; $sizeError = ''; $found = $false; $api = $null
+try {
+  if (-not $Server) { throw (Say 'Bu araç Power BI Desktop''taki Dış Araçlar düğmesinden açılır; açık bir rapor gerekir.' 'Open this tool from the External Tools button in Power BI Desktop with a report open.') }
+  if (-not $NoOpen) {
+    Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+    Set-Identity
+    $new = $false; $signal = New-Object System.Threading.EventWaitHandle($false, 'AutoReset', ('Local\MeasureSieve-' + ($Server -replace '\W', '_')), [ref]$new)
+    if (-not $new) { if ($api) { [void]$api::AllowSetForegroundWindow(-1) }; [void]$signal.Set(); Start-Sleep -Milliseconds 700; return }   # öne gelme hakkı düğmeye basılan süreçtedir; açık pencereye devredilir
+    Step 'basladi' ''
+    if (Find-WebView) { Show-Window; if (-not $fail) { return } }   # pencere açılamadıysa aşağıdaki yedek yol kullanılır
+    Show-Wait
+  }
+  Step 'basladi' (Say 'Açık rapor okunuyor…' 'Reading the open report…')
+  $data = Get-Data
   $page = [System.IO.File]::ReadAllText((Join-Path $here 'measure-sieve.html'), $utf8)
   $mark = '<!--DESKTOP-DATA-->'; $at = $page.IndexOf($mark); if ($at -lt 0) { throw 'measure-sieve.html' }
   if (-not $OutFile) {
@@ -207,6 +377,6 @@ try {
   $sh = New-Object -ComObject WScript.Shell; $front = $false; if ($wait) { $wait.Activate() }
   for ($i = 0; $i -lt 40 -and -not $front; $i++) { Start-Sleep -Milliseconds 250; [System.Windows.Forms.Application]::DoEvents(); $front = $sh.AppActivate("Measure Sieve · $name") }
   Step $(if ($front) { 'pencere onde' } else { 'pencere one alinamadi' }) ''
-  [System.IO.File]::WriteAllLines((Join-Path $here 'son-acilis.txt'), [string[]]$steps)   # yalnız süreler; yavaşlığın nerede olduğunu gösterir
+  Write-Steps
 } catch { if ($wait) { $wait.Hide() }; $e = $_.Exception; while ($e.InnerException) { $e = $e.InnerException }; Show-Error ((Say 'Rapor açılamadı: ' 'Could not open the report: ') + $e.Message); if ($NoOpen) { exit 1 } }
-finally { if ($wait) { $wait.Close() } }
+finally { if ($wait) { $wait.Close() }; if ($signal) { $signal.Dispose() } }
