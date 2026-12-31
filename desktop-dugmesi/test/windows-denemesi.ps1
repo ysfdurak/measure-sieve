@@ -99,10 +99,10 @@ foreach ($f in $ast.FindAll({ param($n) $n -is [System.Management.Automation.Lan
 $dp = Get-Process PBIDesktop | Select-Object -First 1
 function Model { Get-Definition (Use-Model $dp { param($db) Get-Bim $db }) }
 $ilk = Model; Write-Host "model tanımı $($ilk.Length) harf"; Kontrol 'İki okuma arasında tanım aynı kalıyor' ((Model) -ceq $ilk) ''
-$env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=9333'
+$env:MEASURE_SIEVE_DENEME_PORT = '9333'
 $surec = Start-Process powershell -PassThru -WindowStyle Hidden -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$ps1`"", '-Server', $Server, '-Database', 'model'
-$env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = $null; $sur = Join-Path $kok 'desktop-dugmesi\test\pencere.mjs'
-& node $sur ac $Cikti; if ($LASTEXITCODE) { Ekran '3-baglanilamadi'; Pencereler 'bağlanma'; if (Test-Path $gunluk) { Write-Host ([System.IO.File]::ReadAllText($gunluk)) } }; if ($LASTEXITCODE) { $hata++ }
+Start-Sleep 1; $env:MEASURE_SIEVE_DENEME_PORT = $null; $sur = Join-Path $kok 'desktop-dugmesi\test\pencere.mjs'
+& node $sur ac $Cikti; if ($LASTEXITCODE) { Ekran '3-baglanilamadi'; Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe'" | Where-Object { $_.CommandLine -match 'MeasureSieve' -and $_.CommandLine -notmatch '--type=' } | ForEach-Object { Write-Host "    komut: $($_.CommandLine)" }; try { Write-Host (Invoke-WebRequest 'http://127.0.0.1:9333/json' -UseBasicParsing).Content } catch { Write-Host "    9333: $($_.Exception.Message)" }; if (Test-Path $gunluk) { Write-Host ([System.IO.File]::ReadAllText($gunluk)) } }; if ($LASTEXITCODE) { $hata++ }
 & node $sur sil $Cikti; if ($LASTEXITCODE) { $hata++ }
 $ara = Model; $giden = @((Get-Content (Join-Path $Cikti 'silinen.json') -Raw -Encoding UTF8 | ConvertFrom-Json).giden)
 Kontrol 'Ölçüler açık modelden gerçekten silindi' ($ara.Length -lt $ilk.Length -and $giden.Count -gt 0) "$($ara.Length) $($giden.Count)"

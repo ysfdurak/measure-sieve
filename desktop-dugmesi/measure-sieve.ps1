@@ -302,6 +302,7 @@ function Show-Window {
   $form.ClientSize = New-Object System.Drawing.Size ([int][Math]::Min(1280 * $scale, $area.Width * 0.92)), ([int][Math]::Min(820 * $scale, $area.Height * 0.88))
   $script:web = New-Object Microsoft.Web.WebView2.WinForms.WebView2; $web.Dock = 'Fill'
   $web.CreationProperties = New-Object Microsoft.Web.WebView2.WinForms.CoreWebView2CreationProperties -Property @{ UserDataFolder = (Join-Path $here 'pencere'); Language = $(if ($tr) { 'tr-TR' } else { 'en-US' }) }
+  if ($env:MEASURE_SIEVE_DENEME_PORT -match '^\d+$') { $web.CreationProperties.AdditionalBrowserArguments = "--remote-debugging-port=$env:MEASURE_SIEVE_DENEME_PORT" }   # yalnız sınamada: test pencereyi uzaktan sürer
   $form.Controls.Add($web)
   $web.add_CoreWebView2InitializationCompleted({ param($o, $e)
     if (-not $e.IsSuccess) { $script:fail = [string]$e.InitializationException.Message; $form.Close(); return }
