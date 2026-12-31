@@ -49,7 +49,7 @@ Power BI modelini iki açıdan ele alır:
 - **Temizlenmiş kopya:** PBIT ve PBIP için seçilen measure, hesaplanmış sütun ve hesaplanmış tabloları çıkarılmış yeni bir dosya üretir. Aslına dokunmaz.
 - **Yapısal doğrulama:** Kopyayı yeniden tarar ve aslıyla karşılaştırır. Rapor alanları yerinde mi, formüllerde yeni kırık başvuru var mı, güvenlik ve çeviri kayıtları boşa düştü mü, kullanılan bir şey kayboldu mu?
 - **Sayısal doğrulama (MCP, Windows):** Açık Power BI Desktop'ta görsellerin değerlerini temizlikten önce ve sonra hesaplatıp karşılaştırır.
-- **Power BI Desktop düğmesi (Windows):** Dış Araçlar sekmesindeki düğme, açık raporu dosya seçtirmeden ayrı bir pencerede açar. Kaydedilmemiş model değişiklikleri de görünür; modele yazmaz, internete çıkmaz. Kurulum: [desktop-dugmesi/README.md](desktop-dugmesi/README.md)
+- **Power BI Desktop düğmesi (Windows):** Dış Araçlar sekmesindeki düğme, açık raporu dosya seçtirmeden kendi penceresinde açar (tarayıcı değil). Kaydedilmemiş model değişiklikleri de görünür. Kullanılmayan ölçüyü onayınla açık modelden siler ve geri alır; önce modelin tanımını yedekler. İnternete çıkmaz. Kurulum: [desktop-dugmesi/README.md](desktop-dugmesi/README.md)
 - Tabular Editor C# betiği ve Power Query `Table.RemoveColumns` adımı üretir.
 - Aynı çekirdek bir MCP sunucusu olarak da çalışır; Claude'a "bu raporda kullanılmayan measure'lar hangileri?" ya da "Ciro kartındaki sayı nereden geliyor?" diye sorabilirsin.
 
@@ -180,7 +180,7 @@ Measure Sieve looks at a Power BI model in two ways. **Clean up** finds which me
 - **Several reports at once:** all reports loaded with a model are checked together.
 - **Structural verification:** scans the copy again and compares it with the original (report fields, broken formula references, lost items).
 - **Numeric verification (MCP, Windows):** computes visual values in an open Power BI Desktop before and after cleanup and compares them.
-- **Power BI Desktop button (Windows):** a button on the External Tools tab opens the current report in its own window without picking a file. Unsaved model changes are included; it does not write to the model or go online. Setup: [desktop-dugmesi/README.md](desktop-dugmesi/README.md)
+- **Power BI Desktop button (Windows):** a button on the External Tools tab opens the current report in its own window without picking a file. Unsaved model changes are included; it never goes online. Unused measures can be deleted from the open model after you confirm, with undo and a backup. Setup: [desktop-dugmesi/README.md](desktop-dugmesi/README.md)
 - PBIX files are never written; save as PBIP (File › Save as › Power BI project) or run the generated script in Tabular Editor.
 - The same core runs as an MCP server for Claude.
 
