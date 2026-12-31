@@ -4,7 +4,8 @@ Power BI Desktop'ın **Dış Araçlar (External Tools)** sekmesine bir düğme e
 
 ## Kur
 1. Paketi (ZIP) indirip bir klasöre çıkar.
-2. O klasörde PowerShell aç ve çalıştır. Windows bir kez yönetici onayı ister: Desktop, düğmeleri yalnız Program Files altındaki bir klasörden okur.
+2. `Kur.cmd` dosyasına çift tıkla. Windows bir kez yönetici onayı ister: Desktop, düğmeleri yalnız Program Files altındaki bir klasörden okur.
+   PowerShell'den kurmak istersen:
    ```powershell
    powershell -ExecutionPolicy Bypass -File kur.ps1
    ```
@@ -20,7 +21,7 @@ Kaldırmak için: `powershell -ExecutionPolicy Bypass -File kur.ps1 -Kaldir`
 - Kurumunuz PowerShell'i kısıtlı kipte çalıştırıyorsa düğme çalışmaz; siteyi kullan.
 
 ## English
-Adds a **Measure Sieve** button to the External Tools tab. Unzip, run `powershell -ExecutionPolicy Bypass -File kur.ps1`, restart Power BI Desktop. The model comes from the open Desktop (including unsaved changes), report pages from the last saved file, so save before pressing the button. Remove with `-Kaldir`.
+Adds a **Measure Sieve** button to the External Tools tab. Unzip, double-click `Kur.cmd`, restart Power BI Desktop. The model comes from the open Desktop (including unsaved changes), report pages from the last saved file, so save before pressing the button. Remove with `-Kaldir`.
 
 ## Nasıl sınanıyor
 `.github/workflows/desktop-dugmesi.yml` her değişiklikte temiz bir Windows'a Power BI Desktop kurar, Microsoft'un Store Sales raporunu açar, düğmeye gerçekten basar ve sonucu dosyadan okunan sonuçla karşılaştırır.

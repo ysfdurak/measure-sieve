@@ -60,7 +60,7 @@ if (DESKTOP) {
   const dir = path.join(root, 'dist', 'desktop-dugmesi'); await mkdir(dir, { recursive: true });
   const csp = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; font-src data:; img-src data: blob:; base-uri 'none'; form-action 'none'";
   await writeFile(path.join(dir, 'measure-sieve.html'), `<!doctype html>\n<html lang="tr">\n<head>\n<meta charset="utf-8">\n<meta http-equiv="Content-Security-Policy" content="${csp}">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n</head>\n<body>\n<!--DESKTOP-DATA-->\n${out}</body>\n</html>\n`);
-  for (const f of ['measure-sieve.ps1', 'kur.ps1']) await copyFile(path.join(root, 'desktop-dugmesi', f), path.join(dir, f));
+  for (const f of ['measure-sieve.ps1', 'kur.ps1', 'Kur.cmd']) await copyFile(path.join(root, 'desktop-dugmesi', f), path.join(dir, f));
   console.log('dist/desktop-dugmesi/', (out.length / 1024).toFixed(0) + ' KB'); process.exit(0);
 }
 await mkdir(path.join(root, 'dist'), { recursive: true });
