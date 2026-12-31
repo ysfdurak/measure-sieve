@@ -2,7 +2,7 @@
 // Power BI dosyaları ve analiz sonuçları önbelleğe girmez; onlar yalnız sayfanın belleğinde durur.
 // Strateji: önce ağ (her zaman en yeni sürüm), ağ yoksa önbellek. Yollar görelidir: uygulama bir alt klasöre kurulsa da çalışır.
 // Yeni sürümde CACHE adını değiştir; eski önbellek "activate" adımında silinir. Liste: node tools/sw-liste.mjs --yaz
-const CACHE = 'measure-sieve-2026-12-31-gercek';
+const CACHE = 'measure-sieve-2026-12-31-desktop';
 const FILES = ['./', 'app.css', 'fonts/LICENSE-bricolage-grotesque.txt', 'fonts/LICENSE-ibm-plex-mono.txt', 'fonts/LICENSE-ibm-plex-sans.txt', 'fonts/bricolage-grotesque-latin-500-normal.woff2', 'fonts/bricolage-grotesque-latin-700-normal.woff2', 'fonts/bricolage-grotesque-latin-ext-500-normal.woff2', 'fonts/bricolage-grotesque-latin-ext-700-normal.woff2', 'fonts/fonts.css', 'fonts/ibm-plex-mono-latin-400-normal.woff2', 'fonts/ibm-plex-mono-latin-500-normal.woff2', 'fonts/ibm-plex-mono-latin-ext-400-normal.woff2', 'fonts/ibm-plex-mono-latin-ext-500-normal.woff2', 'fonts/ibm-plex-sans-latin-400-normal.woff2', 'fonts/ibm-plex-sans-latin-500-normal.woff2', 'fonts/ibm-plex-sans-latin-600-normal.woff2', 'fonts/ibm-plex-sans-latin-ext-400-normal.woff2', 'fonts/ibm-plex-sans-latin-ext-500-normal.woff2', 'fonts/ibm-plex-sans-latin-ext-600-normal.woff2', 'geri-bildirim.js', 'ikon/192.png', 'ikon/512-maskable.png', 'ikon/512.png', 'index.html', 'js/app.js', 'js/clean.js', 'js/core.js', 'js/diagram.js', 'js/docgen.js', 'js/docview.js', 'js/explain.js', 'js/health.js', 'js/i18n.js', 'js/lineage.js', 'js/ortak-zaman.js', 'js/pbix.js', 'js/redact.js', 'js/sample.js', 'js/xpress9.js', 'manifest.webmanifest', 'vendor/jszip.min.js'];
 
 self.addEventListener('install', (e) => {

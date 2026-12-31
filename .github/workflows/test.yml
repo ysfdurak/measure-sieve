@@ -32,6 +32,8 @@ jobs:
           node tools/sw-kontrol.mjs "${{ github.event.pull_request.base.sha || github.event.before }}"
       - name: Tek dosyalık sürüm derlenir
         run: node tools/build-artifact.mjs
+      - name: Power BI Desktop düğmesinin sayfası gerçek tarayıcıda
+        run: node tools/build-artifact.mjs --desktop && pip install 'playwright==1.*' && python3 -m playwright install chromium && python3 tests/ekran/desktop_dugmesi_testi.py
       - name: Öğrenme soru bankası kaynakları yerinde
         run: node tools/ogrenme-kontrol.mjs
       # Ekran testleri (ysfdurak.com/sablonlar/ekran-testleri): aynı sayı, TR/EN, rastgele gezinti, telefon düzeni

@@ -579,8 +579,20 @@ async function loadSample() {
   setProjects(state.extractions); render();
   document.documentElement.classList.add('hazir');
 }
+/** Power BI Desktop'taki düğmeyle açıldı (desktop-dugmesi/measure-sieve.ps1): model açık Desktop'tan, sayfalar raporun kayıtlı dosyasından gelir. */
+async function loadDesktop(d) {
+  const bytes = b => Uint8Array.from(atob(b), c => c.charCodeAt(0));
+  const x = await extractGroup({ label: d.name, kind: 'zip', entries: d.entries.map(e => ({ path: e.path, read: async () => bytes(e.b64) })) });
+  x.models.forEach(m => { m.format = 'pbix'; });   // elde dosyanın tamamı yok: temizlenmiş kopya buradan üretilmez, betik üretilir
+  state.sample = false; state.extractions = [x];
+  const at = d.savedAt ? new Date(d.savedAt) : null;
+  state.loadNotes = [!d.why ? { code: 'desktopLive', args: { at: at ? at.toLocaleString(lang === 'tr' ? 'tr-TR' : 'en-GB', { dateStyle: 'medium', timeStyle: 'short' }) : '?' } } : { code: d.why === 'noFile' ? 'desktopNoFile' : 'desktopUnread', err: true, args: { name: d.name } }];
+  setProjects(state.extractions, [x]); render();
+  document.documentElement.classList.add('hazir');
+}
 applyStatic();
-loadSample();
+const desktopData = document.getElementById('desktopData');
+if (desktopData) loadDesktop(JSON.parse(desktopData.textContent)); else loadSample();
 // Testler ve hata ayıklama için
 window.__sieve = { state, ingest };
 
