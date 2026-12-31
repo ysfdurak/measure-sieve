@@ -121,6 +121,14 @@ $duz = Model; $fark = @(Compare-Object ((Sirali $ilk) -split "`n") ((Sirali $duz
 & node $sur duzeltgeri $Cikti; if ($LASTEXITCODE) { $hata++ }
 $son2 = Model; $ayni2 = (Sirali $son2) -ceq (Sirali $ilk); Kontrol 'Düzeltme geri alınınca model tanımı ilk hâliyle aynı' $ayni2 'fark var'
 if (-not $ayni2) { Compare-Object ((Sirali $ilk) -split "`n") ((Sirali $son2) -split "`n") | Select-Object -First 30 | ForEach-Object { Write-Host "    $($_.SideIndicator) $($_.InputObject)" } }
+# Düzenle sekmesi: ad, toplu özellik ve (varsa) birleştirme. Açık modelde hiçbir ölçü bozulmamalı, geri alınca tanım ilk hâline dönmeli
+function Bozuk { @(Use-Model $dp { param($db) (Get-Broken $db.Model).Keys }).Count }
+$bozuk0 = Bozuk
+& node $sur duzenle $Cikti; if ($LASTEXITCODE) { $hata++ }
+$duz = Model; $fark = @(Compare-Object ((Sirali $ilk) -split "`n") ((Sirali $duz) -split "`n")); Kontrol 'Düzenleme açık modelde göründü, yeni bozulan ölçü yok' ($fark.Count -gt 0 -and (Bozuk) -eq $bozuk0) "$($fark.Count) $(Bozuk)/$bozuk0"; $fark | Select-Object -First 24 | ForEach-Object { Write-Host "    $($_.SideIndicator) $($_.InputObject)" }
+& node $sur duzeltgeri $Cikti; if ($LASTEXITCODE) { $hata++ }
+$son3 = Model; $ayni3 = (Sirali $son3) -ceq (Sirali $ilk); Kontrol 'Düzenleme geri alınınca model tanımı ilk hâliyle aynı' $ayni3 'fark var'
+if (-not $ayni3) { Compare-Object ((Sirali $ilk) -split "`n") ((Sirali $son3) -split "`n") | Select-Object -First 30 | ForEach-Object { Write-Host "    $($_.SideIndicator) $($_.InputObject)" } }
 # Store Sales'te düzeltilecek formül ve biçim yok: iki tür doğrudan işlevle, açık modelde denenir. Motorun kabul etmediği formül modelde kalmamalı
 $proc = $dp; $here = "$env:LOCALAPPDATA\MeasureSieve"; $name = 'deneme'; $undo = New-Object System.Collections.ArrayList; $bim = Use-Model $dp { param($db) Get-Bim $db }
 $olcu = Use-Model $dp { param($db) foreach ($t in $db.Model.Tables) { foreach ($m in $t.Measures) { if (-not $m.ErrorMessage) { return [pscustomobject]@{ tablo = $t.Name; ad = $m.Name; ifade = [string]$m.Expression } } } } }; $olcu = @($olcu)[0]
@@ -130,6 +138,19 @@ Update-Model @($is); $v = Use-Model $dp { param($db) [string]$db.Model.Tables.Fi
 $bim = Use-Model $dp { param($db) Get-Bim $db }; $is.yeni = 'DIVIDE([Boyle Bir Olcu Yok], 2)'; $neden = ''; try { Update-Model @($is) } catch { $neden = Get-Message $_ }
 Kontrol 'Power BI''ın kabul etmediği formül uygulanmadı, nedeni yazdı' ($neden -match [regex]::Escape($olcu.ad) -and (Sirali (Model)) -ceq (Sirali $ilk)) $neden
 $bim = Use-Model $dp { param($db) Get-Bim $db }; $is.eski = 'baska bir formul'; $neden = ''; try { Update-Model @($is) } catch { $neden = Get-Message $_ }; Kontrol 'Formül bu arada değişmişse dokunulmadı' ($neden -match 'DEGISTI') $neden
+# Birleştirme ve ad değiştirme: üç deneme ölçüsü eklenir, iş bitince silinir
+$tip = $null; $ekle = { param($db) $script:tip = $tom.types | Where-Object { $_.Name -eq 'Measure' -and $_.Namespace -like '*Tabular' } | Select-Object -First 1; foreach ($c in @(@('Kopya A', '1 + 1'), @('Kopya B', '1 + 1'), @('Kullanan', '[Kopya B] * 2'))) { $y = [Activator]::CreateInstance($tip); $y.Name = $c[0]; $y.Expression = $c[1]; $db.Model.Tables[0].Measures.Add($y) }; [void]$db.Model.SaveChanges(); $db.Model.Tables[0].Name }
+$tn = @(Use-Model $dp $ekle)[-1]; $ucolcu = Model
+function Is([string]$tur, [string]$ad, [string]$eski, [string]$yeni) { [pscustomobject]@{ tur = $tur; tablo = $tn; ad = $ad; eski = $eski; yeni = $yeni } }
+$bim = Use-Model $dp { param($db) Get-Bim $db }; $neden = ''; try { Update-Model @((Is 'formul' 'Kullanan' '[Kopya B] * 2' '[Kopya A] * 2'), (Is 'sil' 'Kopya B' 'Kopya B' 'Kopya A')) } catch { $neden = Get-Message $_ }
+$d = Use-Model $dp { param($db) $o = $db.Model.Tables.Find($tn).Measures; "$([string]$o.Find('Kullanan').Expression)|$([bool]$o.Find('Kopya B'))|$($o.Find('Kullanan').ErrorMessage)" }; Kontrol 'Birleştirme: kopya silindi, kullanan ölçü kalana bağlandı' ($d -eq '[Kopya A] * 2|False|') "$d $neden"
+[void](Restore-Measures); Kontrol 'Birleştirme geri alındı' ((Sirali (Model)) -ceq (Sirali $ucolcu)) 'fark var'
+$bim = Use-Model $dp { param($db) Get-Bim $db }; $neden = ''; try { Update-Model @((Is 'sil' 'Kopya B' 'Kopya B' '')) } catch { $neden = Get-Message $_ }
+Kontrol 'Başka ölçüyü bozan silme uygulanmadı, bozulan yazdı' ($neden -match 'Kullanan' -and (Sirali (Model)) -ceq (Sirali $ucolcu)) $neden
+$bim = Use-Model $dp { param($db) Get-Bim $db }; $neden = ''; try { Update-Model @((Is 'formul' 'Kullanan' '[Kopya B] * 2' '[Yeni ]]Ad] * 2'), (Is 'ad' 'Kopya B' 'Kopya B' 'Yeni ]Ad')) } catch { $neden = Get-Message $_ }
+$d = Use-Model $dp { param($db) $o = $db.Model.Tables.Find($tn).Measures; "$([string]$o.Find('Kullanan').Expression)|$([bool]$o.Find('Yeni ]Ad'))|$($o.Find('Kullanan').ErrorMessage)" }; Kontrol 'Ad değişti, kullanan formül çalışıyor' ($d -eq '[Yeni ]]Ad] * 2|True|') "$d $neden"
+[void](Restore-Measures); Kontrol 'Ad değişikliği geri alındı' ((Sirali (Model)) -ceq (Sirali $ucolcu)) 'fark var'
+Use-Model $dp { param($db) foreach ($a in 'Kopya A', 'Kopya B', 'Kullanan') { [void]$db.Model.Tables.Find($tn).Measures.Remove($a) }; [void]$db.Model.SaveChanges() }
 Use-Model $dp { param($db) $yeni = [Activator]::CreateInstance(($tom.types | Where-Object { $_.Name -eq 'Measure' -and $_.Namespace -like '*Tabular' } | Select-Object -First 1)); $yeni.Name = 'Deneme Olcusu'; $yeni.Expression = '1'; $db.Model.Tables[0].Measures.Add($yeni); [void]$db.Model.SaveChanges() }
 & node $sur degisti $Cikti; if ($LASTEXITCODE) { $hata++ }
 Stop-Process -Id $surec.Id -Force -ErrorAction SilentlyContinue; Start-Sleep 2

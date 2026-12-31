@@ -251,6 +251,11 @@ function Save-Backup([string]$text) {
   [System.IO.File]::WriteAllText((Join-Path $dir ((Get-Date).ToString('yyyyMMdd-HHmmss') + " $n.bim")), $text, $utf8)
   Get-ChildItem $dir -Filter '*.bim' | Sort-Object LastWriteTime -Descending | Select-Object -Skip 20 | Remove-Item -Force -ErrorAction SilentlyContinue
 }
+# Perspektifte ya da çeviride geçen ölçü geri alınırken o bağı yitirirdi: buradan silinmez
+function Assert-Removable($model, $tb, $me) {
+  foreach ($p in $model.Perspectives) { $pt = $p.PerspectiveTables.Find($tb.Name); if ($pt -and $pt.PerspectiveMeasures.Find($me.Name)) { throw ((Say 'Perspektifte geçen ölçü buradan silinmez: ' 'A measure that is in a perspective is not deleted here: ') + $me.Name) } }
+  foreach ($c in $model.Cultures) { foreach ($o in $c.ObjectTranslations) { if ([object]::ReferenceEquals($o.Object, $me)) { throw ((Say 'Çevirisi olan ölçü buradan silinmez: ' 'A measure that has translations is not deleted here: ') + $me.Name) } } }
+}
 function Remove-Measures($wanted) {
   $before = Get-Definition $bim
   Use-Model $proc { param($db)
@@ -261,9 +266,7 @@ function Remove-Measures($wanted) {
     foreach ($w in $wanted) {
       $tb = $model.Tables.Find([string]$w.tablo); $me = if ($tb) { $tb.Measures.Find([string]$w.ad) }
       if (-not $me) { throw 'DEGISTI' }
-      # Perspektifte ya da çeviride geçen ölçü geri alınırken o bağı yitirirdi: buradan silinmez
-      foreach ($p in $model.Perspectives) { $pt = $p.PerspectiveTables.Find($tb.Name); if ($pt -and $pt.PerspectiveMeasures.Find($me.Name)) { throw ((Say 'Perspektifte geçen ölçü buradan silinmez: ' 'A measure that is in a perspective is not deleted here: ') + $me.Name) } }
-      foreach ($c in $model.Cultures) { foreach ($o in $c.ObjectTranslations) { if ([object]::ReferenceEquals($o.Object, $me)) { throw ((Say 'Çevirisi olan ölçü buradan silinmez: ' 'A measure that has translations is not deleted here: ') + $me.Name) } } }
+      Assert-Removable $model $tb $me
       $copies += [pscustomobject]@{ tablo = $tb.Name; olcu = $me.Clone() }
     }
     try { foreach ($c in $copies) { [void]$model.Tables.Find($c.tablo).Measures.Remove($c.olcu.Name) }; [void]$model.SaveChanges() }
@@ -271,7 +274,8 @@ function Remove-Measures($wanted) {
     [void]$undo.Add($copies)
   }
 }
-# Sağlık bulgusunu düzeltme: yalnız dört özellik değişir (gizle, toplama, biçim, formül). Eski değerler geri almak için saklanır.
+function Get-Broken($model) { $b = @{}; foreach ($t in $model.Tables) { foreach ($m in $t.Measures) { if ($m.ErrorMessage) { $b[$m.Name] = $true } } }; return $b }
+# Açık modelde değişiklik: yalnız aşağıdaki türler. Eski değerler geri almak için saklanır. Hepsi tek kayıtta yapılır: biri olmazsa hiçbiri olmaz.
 function Update-Model($wanted) {
   $before = Get-Definition $bim
   Use-Model $proc { param($db)
@@ -281,13 +285,14 @@ function Update-Model($wanted) {
     $model = $db.Model; $old = @(); $clean = { param($x) ([string]$x).Replace("`r`n", "`n").Trim() }
     foreach ($w in $wanted) {
       $tb = $model.Tables.Find([string]$w.tablo); if (-not $tb) { throw 'DEGISTI' }
-      $o = if ($w.tur -in 'gizle', 'toplama') { $tb.Columns.Find([string]$w.ad) } elseif ($w.tur -in 'bicim', 'formul') { $tb.Measures.Find([string]$w.ad) } else { throw 'tur' }
+      $o = if ($w.tur -in 'gizle', 'toplama') { $tb.Columns.Find([string]$w.ad) } elseif ($w.tur -in 'bicim', 'formul', 'ad', 'sil', 'klasor', 'aciklama', 'gizleolcu') { $tb.Measures.Find([string]$w.ad) } else { throw 'tur' }
       if (-not $o) { throw 'DEGISTI' }
-      $was = switch ($w.tur) { 'gizle' { $o.IsHidden } 'toplama' { $o.SummarizeBy } 'bicim' { [string]$o.FormatString } 'formul' { [string]$o.Expression } }
+      $was = switch ($w.tur) { 'gizle' { $o.IsHidden } 'toplama' { $o.SummarizeBy } 'bicim' { [string]$o.FormatString } 'formul' { [string]$o.Expression } 'ad' { $o.Name } 'sil' { $o.Name } 'klasor' { [string]$o.DisplayFolder } 'aciklama' { [string]$o.Description } 'gizleolcu' { $o.IsHidden } }
       if ($w.tur -eq 'formul' -and (& $clean $was) -cne (& $clean $w.eski)) { throw 'DEGISTI' }
-      if ($w.tur -eq 'bicim' -and $was) { throw 'DEGISTI' }
-      $old += [pscustomobject]@{ tur = [string]$w.tur; tablo = $tb.Name; ad = $o.Name; onceki = $was; yeni = [string]$w.yeni }
+      if ($w.tur -eq 'sil') { Assert-Removable $model $tb $o }
+      $old += [pscustomobject]@{ tur = [string]$w.tur; tablo = $tb.Name; ad = $o.Name; onceki = $was; yeni = [string]$w.yeni; kopya = $(if ($w.tur -eq 'sil') { $o.Clone() }) }
     }
+    $broken = Get-Broken $model
     try {
       foreach ($x in $old) {
         $tb = $model.Tables.Find($x.tablo)
@@ -296,11 +301,18 @@ function Update-Model($wanted) {
           'toplama' { $c = $tb.Columns.Find($x.ad); $c.SummarizeBy = [Enum]::Parse($c.SummarizeBy.GetType(), 'None') }
           'bicim' { $tb.Measures.Find($x.ad).FormatString = $x.yeni }
           'formul' { $tb.Measures.Find($x.ad).Expression = $x.yeni }
+          'klasor' { $tb.Measures.Find($x.ad).DisplayFolder = $x.yeni }
+          'aciklama' { $tb.Measures.Find($x.ad).Description = $x.yeni }
+          'gizleolcu' { $tb.Measures.Find($x.ad).IsHidden = ($x.yeni -eq 'true') }
+          'ad' { $tb.Measures.Find($x.ad).Name = $x.yeni }
+          'sil' { [void]$tb.Measures.Remove($x.ad) }
         }
       }
       [void]$model.SaveChanges()
       # Yazılan formülü motor kabul etmediyse geri dönülür: bozuk ölçü bırakılmaz
-      $bad = @(); foreach ($x in $old) { if ($x.tur -eq 'formul') { $m = $model.Tables.Find($x.tablo).Measures.Find($x.ad); if ($m.ErrorMessage) { $bad += $m.Name } } }
+      # Ad değişince ya da ölçü silinince başka bir ölçü bozulduysa o da sayılır
+      $bad = @(); $written = @($old | Where-Object { $_.tur -eq 'formul' } | ForEach-Object { $_.ad })
+      foreach ($k in (Get-Broken $model).Keys) { if (-not $broken[$k] -or $written -contains $k) { $bad += $k } }
       if ($bad.Count) { Set-Old $model $old; [void]$model.SaveChanges(); throw ((Say 'Power BI yeni formülü kabul etmedi: ' 'Power BI did not accept the new formula: ') + ($bad -join ', ')) }
     }
     catch { try { $model.UndoLocalChanges() } catch { }; throw }
@@ -308,13 +320,19 @@ function Update-Model($wanted) {
   }
 }
 function Set-Old($model, $old) {
-  foreach ($x in $old) {
+  $all = @($old); $back = @($all[($all.Count - 1)..0])   # son yapılan önce geri alınır: silinen döner, ad eskisi olur, sonra formüller
+  foreach ($x in $back) {
     $tb = $model.Tables.Find($x.tablo)
     switch ($x.tur) {
       'gizle' { $tb.Columns.Find($x.ad).IsHidden = $x.onceki }
       'toplama' { $tb.Columns.Find($x.ad).SummarizeBy = $x.onceki }
       'bicim' { $tb.Measures.Find($x.ad).FormatString = $x.onceki }
       'formul' { $tb.Measures.Find($x.ad).Expression = $x.onceki }
+      'klasor' { $tb.Measures.Find($x.ad).DisplayFolder = $x.onceki }
+      'aciklama' { $tb.Measures.Find($x.ad).Description = $x.onceki }
+      'gizleolcu' { $tb.Measures.Find($x.ad).IsHidden = $x.onceki }
+      'ad' { $tb.Measures.Find($x.yeni).Name = $x.onceki }
+      'sil' { [void]$tb.Measures.Add($x.kopya.Clone()) }
     }
   }
 }

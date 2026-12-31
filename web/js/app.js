@@ -6,8 +6,9 @@ import { sampleEntries, sampleName } from './sample.js';
 import { cleanupPlan, buildCleanFiles, verifyCopy, packCopy } from './clean.js';
 import { buildLineage } from './lineage.js';
 import { explainAll } from './explain.js';
-import { docHeadHtml, docTabsHtml, docBodyHtml, exportHtml, defaultStart, DOC_TABS, sampleByStatus, cleanResultHtml, listed, sieveHtml, mapStep, docFileName, mbText, sameExtraction, missingNames, resultTsv, scriptWarning } from './docview.js';
+import { docHeadHtml, docTabsHtml, docBodyHtml, exportHtml, defaultStart, DOC_TABS, sampleByStatus, cleanResultHtml, listed, sieveHtml, mapStep, docFileName, mbText, sameExtraction, missingNames, resultTsv, scriptWarning, pendingEdits } from './docview.js';
 import { proposeFixes } from './fixes.js';
+import { editable } from './edit.js';
 import { handoverMarkdown, handoverHtml } from './docgen.js';
 import { redactedView, redactSecrets } from './redact.js';
 import { yerelGun } from './ortak-zaman.js';
@@ -39,7 +40,7 @@ function applyStatic() {
 
 /* ---------- Durum ---------- */
 const state = { extractions: [], projects: [], pi: 0, res: null, view: null, // res: asıl sonuç (plan, betik, kopya) · view: maskelenmiş hâli (ekrana ve belgeye giden her şey)
-  tab: 'measure', filter: 'all', q: '', open: new Set(), selected: new Set(), answered: new Set(), allGroups: new Set(), sample: true, loadNotes: [], busy: false, limit: PAGE,
+  tab: 'measure', filter: 'all', q: '', open: new Set(), selected: new Set(), answered: new Set(), allGroups: new Set(), sample: true, loadNotes: [], busy: false, limit: PAGE, edit: null,
   sort: { k: 'status', dir: 1 }, desk: null, live: { busy: '', ask: false, msg: '', err: '', undo: 0 },
   mode: /^#(belgele|document)$/i.test(location.hash) ? 'doc' : 'clean', doc: { tab: 'lineage', start: null, q: '', by: '', to: '', msg: '' }, lin: null, ex: null };
 /** Soyağacı ve açıklamalar yalnız Belgele açılınca hesaplanır (Temizle'yi yavaşlatmasın). */
@@ -295,6 +296,14 @@ document.addEventListener('click', e => {
   const fix = e.target.closest('[data-fix]'); if (fix) { state.live.fix = fix.dataset.fix; state.live.msg = state.live.err = ''; renderDocBody(); $('#fixNo').focus(); return; }
   if (id === 'fixNo') { const c = state.live.fix; state.live.fix = ''; renderDocBody(); const r = document.querySelector(`[data-rule="${c}"]`); if (r) { r.open = true; r.querySelector('[data-fix]').focus(); } }
   if (id === 'fixYes') { const c = e.target.closest('button').dataset.code, d = proposeFixes(state.res).filter(x => x.code === c).map(({ tur, tablo, ad, eski, yeni }) => ({ tur, tablo, ad, eski, yeni })); if (!d.length) return; liveBusy('fix'); send({ is: 'duzelt', duzeltmeler: d }); }
+  // Düzenle sekmesi: önce plan gösterilir, onayla gönderilen gösterilenin aynısıdır (pendingEdits)
+  const ed = state.edit, goster = k => { ed.ask = k; state.live.msg = state.live.err = ''; renderDocBody(); const b = $('#edNo'); if (b) b.focus(); }, birles = e.target.closest('[data-edmerge]');
+  if (birles) { goster('m' + birles.dataset.edmerge); return; }
+  if (id === 'edRen') goster('ren');
+  if (id === 'edProp') goster('prop');
+  if (id === 'edNo') { ed.ask = ''; renderDocBody(); const b = $('#edRen'); if (b) b.focus(); }
+  if (id === 'edAll' || id === 'edClear') { const q = foldName(ed.q); if (id === 'edClear') ed.sel.clear(); else editable(state.res).filter(n => !q || [n.name, n.table, n.folder].some(x => foldName(x).includes(q))).forEach(n => ed.sel.add(n.id)); ed.ask = ''; renderDocBody(); $('#' + id).focus(); }
+  if (id === 'edYes') { const d = pendingEdits(state.res, ed).edits.map(({ tur, tablo, ad, eski, yeni }) => ({ tur, tablo, ad, eski, yeni })); if (!d.length) return; liveBusy('fix'); send({ is: 'duzelt', duzeltmeler: d }); }
   if (id === 'fixUndo') { liveBusy('undo'); send({ is: 'geri' }); }
   if (id === 'liveUndo') { liveBusy('undo'); send({ is: 'geri' }); }
 });
@@ -302,7 +311,7 @@ if (host) host.addEventListener('message', e => onHost(e.data).catch(x => { stat
 async function onHost(m) {
   if (!m || typeof m !== 'object') return;
   const L = state.live;
-  if (m.is === 'veri') { L.busy = ''; L.ask = false; L.fix = ''; L.undo = m.geri || 0; L.undoKind = m.geriTur || 'sil'; L.err = ''; L.msg = m.silinen ? t('live.done', { n: m.silinen }) : m.duzelen ? t('fix.done', { n: m.duzelen }) : m.dondu ? t(m.donen === 'duzelt' ? 'fix.undone' : 'live.undone', { n: m.dondu }) : ''; await loadDesktop(m.veri); if (m.silinen || m.dondu) $('#panel').focus({ preventScroll: true }); }
+  if (m.is === 'veri') { L.busy = ''; L.ask = false; L.fix = ''; L.undo = m.geri || 0; L.undoKind = m.geriTur || 'sil'; L.err = ''; state.edit = { ...yeniEdit(), q: state.edit.q }; L.msg = m.silinen ? t('live.done', { n: m.silinen }) : m.duzelen ? t('fix.done', { n: m.duzelen }) : m.dondu ? t(m.donen === 'duzelt' ? 'fix.undone' : 'live.undone', { n: m.dondu }) : ''; await loadDesktop(m.veri); if (m.silinen || m.dondu) $('#panel').focus({ preventScroll: true }); }
   if (m.is === 'hata') { L.busy = ''; L.ask = false; L.fix = ''; L.err = m.kod === 'degisti' ? t('live.changed') : m.kod === 'baglanti' ? t('live.gone') : t('live.fail', { why: m.metin || '' }); if (m.veri) await loadDesktop(m.veri); else { render(); if (!state.res) { $('#notices').innerHTML = `<div class="notice err"><b>${esc(L.err)}</b></div>`; document.documentElement.classList.add('hazir'); } } }
 }
 /** Yenileme kullanıcının yerini bozmaz: seçim, süzgeç, sıralama ve açık satırlar adla geri konur. */
@@ -484,13 +493,23 @@ function renderDoc() {
   $('#docHead').innerHTML = docHeadHtml(t, d.R, d.L);
   $('#docNotices').innerHTML = notesHtml(state.loadNotes);
   $('#exportBox').innerHTML = d.R.hasModel ? exportHtml(t, state.doc) : '';
-  $('#dtabs').innerHTML = d.R.hasModel ? docTabsHtml(t, state.doc) : '';
-  docLive(); $('#docBody').innerHTML = docBodyHtml(t, d.R, d.L, d.EX, state.doc); diagramHint();
+  docLive(); $('#dtabs').innerHTML = d.R.hasModel ? docTabsHtml(t, state.doc) : '';
+  $('#docBody').innerHTML = docBodyHtml(t, d.R, d.L, d.EX, state.doc); diagramHint();
 }
 /** Diyagram kutusuna sığmıyorsa yana kaydırılabildiği yazılır (gizli kaydırma çubuğunda başka işaret yok). */
 function diagramHint() { const w = document.querySelector('.diagramwrap'), h = $('#dgHint'); if (w && h) h.hidden = w.scrollWidth <= w.clientWidth + 1; }
 window.addEventListener('resize', diagramHint);
-function docLive() { state.doc.live = host ? { ...state.live, ask: state.live.fix || '' } : null; }
+const yeniEdit = () => ({ ask: '', id: null, name: '', sel: new Set(), q: '', folder: '', format: '', description: '', hidden: '' });
+state.edit = yeniEdit();
+function docLive() { state.doc.live = host ? { ...state.live, ask: state.live.fix || '' } : null; state.doc.edit = state.edit; state.doc.liveRes = host ? state.res : null; if (!host && state.doc.tab === 'edit') state.doc.tab = 'lineage'; }
+// Yazılan değer çizimler arasında durur; alan değişince eski plan ekrandan kalkar (gösterilenden başkası uygulanmasın)
+document.addEventListener('input', e => {
+  const el = e.target, ed = state.edit, alan = { edId: 'id', edName: 'name', edFolder: 'folder', edFormat: 'format', edDesc: 'description', edHidden: 'hidden' }[el.id];
+  if (alan) { ed[alan] = alan === 'id' ? (el.value === '' ? null : +el.value) : el.value; if (alan === 'id' && ed.id != null) { ed.name = state.res.nodes[ed.id].name; $('#edName').value = ed.name; } }
+  else if (el.dataset && el.dataset.edsel) { if (el.checked) ed.sel.add(+el.dataset.edsel); else ed.sel.delete(+el.dataset.edsel); $('#edProp').textContent = t('ed.previewN', { n: ed.sel.size }); }
+  else if (el.id === 'edSearch') { ed.q = el.value; const at = el.selectionStart; renderDocBody(); const y = $('#edSearch'); y.focus(); y.setSelectionRange(at, at); return; } else return;
+  if (ed.ask) { ed.ask = ''; const b = $('#edAsk') || document.querySelector('#docBody [role=alert]'); if (b) b.remove(); }
+});
 function renderDocBody() { docLive(); const d = docData(); if (d) $('#docBody').innerHTML = docBodyHtml(t, d.R, d.L, d.EX, state.doc); }
 function render() { renderDesk(); renderMode(); renderTop(); renderList(); renderPanel(); renderDoc(); }
 function setMode(m, opts = {}) {

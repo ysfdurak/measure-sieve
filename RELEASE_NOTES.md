@@ -1,5 +1,18 @@
 # Sürüm notları
 
+## 1.8.0 · 1 Ocak 2027
+
+**Düzenle sekmesi: açık modelde ad değiştirme, tekrarları birleştirme, toplu özellik.** Power BI Desktop düğmesinin penceresinde, Belgele modunda. Her değişiklik önce satır satır yazar, onaydan sonra yapılır, Geri al ile döner.
+
+- **Ad değiştir.** Adı kullanan bütün formüller birlikte değişir; yorumdaki ve metin içindeki ad durur. Görselde, satır güvenliğinde ya da hesaplanmış tabloda kullanılan ölçünün adı buradan değişmez ve nedeni yazar: Power BI, dışarıdan değişen adı görsellere taşımaz.
+- **Tekrarlanan ölçüleri birleştir.** Birebir aynı ölçülerden biri kalır, ötekiler silinir, kullanan formüller kalana bağlanır.
+- **Toplu özellik.** Seçilen ölçülere klasör, biçim, açıklama ve görünürlük verilir. Boş bırakılan alan değişmez.
+- **Bozulan ölçü bırakılmaz.** Değişiklikten sonra Power BI herhangi bir ölçüde yeni bir hata bildirirse hepsi geri alınır ve bozulan ölçünün adı yazar.
+
+Paket: `measure-sieve-1.8.0-desktop.zip` → çıkar, `Kur.cmd`.
+
+- **English.** New Edit tab in the Power BI Desktop window: rename a measure together with every formula that uses it, merge measures that are exactly the same, and set folder, format, description and visibility for many measures at once. Every change is listed first, applied after you confirm, and can be undone. Measures used in visuals, row-level security or calculated tables are not renamed here, and the reason is shown, because Power BI does not carry an outside rename into visuals. If Power BI reports a new error in any measure, everything is rolled back. Package: `measure-sieve-1.8.0-desktop.zip`, unzip and run `Kur.cmd`.
+
 ## 1.7.0 · 31 Aralık 2026
 
 **Power BI Desktop düğmesi kendi penceresinde açılır.** Her basışta yeni tarayıcı sekmesi yok: pencere Desktop'ın yanında durur, ikinci basış aynı pencereyi yeniler. İlk ekranda sıralanabilir liste vardır.

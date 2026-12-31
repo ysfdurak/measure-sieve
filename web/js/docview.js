@@ -9,6 +9,7 @@ import { norm, foldName, tokenizeDax, tsvCell, notFullyRead } from './core.js';
 import { redactedView, carriesSecret } from './redact.js';
 import { modelHealth, modelSize, HEALTH_GROUPS, HEALTH_RULES } from './health.js';
 import { proposeFixes, fixText, FIXABLE } from './fixes.js';
+import { editable, renamePlan, mergePlans, propPlan, editText, blockText } from './edit.js';
 
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const CAP = 24;
@@ -115,8 +116,10 @@ export function docHeadHtml(t, R, L) {
   return esc(head);
 }
 
+/** Düzenle sekmesi yalnız Power BI Desktop penceresinde: tarayıcıda açık model yoktur. */
+export const docTabs = ds => (ds.live ? [...DOC_TABS, 'edit'] : DOC_TABS);
 export function docTabsHtml(t, ds) {
-  return DOC_TABS.map(k => `<button class="tab" role="tab" type="button" id="dtab-${esc(k)}" aria-controls="docBody" tabindex="${ds.tab === k ? 0 : -1}" data-dtab="${esc(k)}" aria-selected="${esc(ds.tab === k)}">${esc(t('doc.tab.' + k))}</button>`).join('');
+  return docTabs(ds).map(k => `<button class="tab" role="tab" type="button" id="dtab-${esc(k)}" aria-controls="docBody" tabindex="${ds.tab === k ? 0 : -1}" data-dtab="${esc(k)}" aria-selected="${esc(ds.tab === k)}">${esc(t('doc.tab.' + k))}</button>`).join('');
 }
 
 export function exportHtml(t, ds) {
@@ -305,6 +308,39 @@ export function healthHtml(t, R, live = null) {
   return `${msg}${undo}<p class="muted">${esc(found.length ? t('hl.lead', { n: found.length, r: HEALTH_RULES.length }) : t('hl.clean', { r: HEALTH_RULES.length }))}</p>${groups}<h3>${esc(t('hl.size'))}</h3>${size}`;
 }
 
+/* ---------------------------------------------------------------- Düzenle (yalnız Desktop penceresi) */
+
+const liveMsg = (t, live) => (live.err ? `<div class="impact warn" role="alert"><b>${esc(live.err)}</b></div>` : live.msg ? `<div class="impact" role="status"><b>${esc(live.msg)}</b></div>` : '')
+  + (live.undo && live.undoKind === 'duzelt' ? `<div class="btns"><button class="btn" type="button" id="fixUndo" ${live.busy ? 'disabled' : ''}>${esc(t('ed.undo', { n: live.undo }))}</button></div>` : '');
+/** Yapılacakların tamamı ve onay düğmeleri. Odak "Vazgeç"te başlar. */
+const planBox = (t, live, kind, edits) => `<div class="impact part" id="edAsk"><b>${esc(t('fix.askTitle', { n: edits.length }))}</b><span>${esc(t('fix.askText'))}</span><ul class="warnlist fixlist">${edits.slice(0, 200).map(x => `<li>${esc(editText(t, x))}</li>`).join('')}</ul>${edits.length > 200 ? `<p class="muted fs13">${esc(t('hl.more', { n: edits.length - 200 }))}</p>` : ''}
+  <div class="btns two"><button class="btn primary" type="button" id="edYes" data-kind="${esc(kind)}" ${live.busy ? 'disabled' : ''}>${esc(t('fix.yes'))}</button><button class="btn" type="button" id="edNo">${esc(t('live.no'))}</button></div></div>`;
+/** Bekleyen işin değişiklikleri; düğme de ekran da aynı işlevi çağırır, gösterilenden başkası gönderilmez. */
+export function pendingEdits(R, ed) {
+  if (!ed || !ed.ask) return { edits: [], blocked: null };
+  if (ed.ask === 'ren') return renamePlan(R, ed.id, ed.name);
+  if (ed.ask === 'prop') return { edits: propPlan(R, [...ed.sel], ed), blocked: null };
+  const p = mergePlans(R)[+ed.ask.slice(1)]; return { edits: p ? p.edits : [], blocked: null };
+}
+export function editHtml(t, R, live, ed) {
+  const all = editable(R), stop = notFullyRead(R); if (stop) return liveMsg(t, live) + `<p class="muted">${esc(t('ed.unread'))}</p>`;
+  if (!all.length) return `<p class="muted">${esc(t('ed.empty'))}</p>`;
+  const p = pendingEdits(R, ed), dis = live.busy ? 'disabled' : '', no = b => `<div class="impact warn" role="alert"><b>${esc(t('ed.cannot'))}</b><span>${esc(blockText(t, b))}</span></div>`;
+  const boxOf = k => (ed.ask !== k ? '' : p.blocked ? no(p.blocked) : p.edits.length ? planBox(t, live, k, p.edits) : `<p class="muted" role="status">${esc(t('ed.nothing'))}</p>`);
+  const ren = `<h3>${esc(t('ed.ren'))}</h3><p class="muted fs13">${esc(t('ed.renText'))}</p>
+    <div class="edform"><label>${esc(t('ed.measure'))}<select id="edId" ${dis}><option value="">${esc(t('ed.pick'))}</option>${all.map(n => `<option value="${esc(n.id)}" ${ed.id === n.id ? 'selected' : ''}>${esc(n.name)} · ${esc(n.table)}</option>`).join('')}</select></label>
+    <label>${esc(t('ed.newName'))}<input id="edName" type="text" maxlength="100" autocomplete="off" value="${esc(ed.name)}" ${dis}></label><button class="btn" type="button" id="edRen" ${dis}>${esc(t('ed.preview'))}</button></div>${boxOf('ren')}`;
+  const q = foldName(ed.q), list = all.filter(n => !q || [n.name, n.table, n.folder].some(x => foldName(x).includes(q))), shown = list.slice(0, 300);
+  const prop = `<h3>${esc(t('ed.prop'))}</h3><p class="muted fs13">${esc(t('ed.propText'))}</p>
+    <div class="edform"><label>${esc(t('ed.folder'))}<input id="edFolder" type="text" value="${esc(ed.folder)}" ${dis}></label><label>${esc(t('ed.format'))}<input id="edFormat" type="text" list="edFormats" value="${esc(ed.format)}" ${dis}></label><datalist id="edFormats"><option value="#,0"><option value="#,0.00"><option value="0.0%"><option value="0.00%"></datalist>
+    <label>${esc(t('ed.desc'))}<input id="edDesc" type="text" value="${esc(ed.description)}" ${dis}></label><label>${esc(t('ed.vis'))}<select id="edHidden" ${dis}>${[['', 'ed.keep'], ['true', 'ed.hide'], ['false', 'ed.show']].map(([v, k]) => `<option value="${v}" ${ed.hidden === v ? 'selected' : ''}>${esc(t(k))}</option>`).join('')}</select></label></div>
+    <div class="listhead"><input class="search" id="edSearch" type="search" value="${esc(ed.q)}" placeholder="${esc(t('ed.search'))}" aria-label="${esc(t('ed.search'))}"><button class="btn" type="button" id="edAll" ${dis}>${esc(t('ed.all', { n: list.length }))}</button><button class="btn" type="button" id="edClear" ${dis}>${esc(t('ed.clear'))}</button></div>
+    <ul class="edlist">${shown.map(n => `<li><label><input type="checkbox" data-edsel="${esc(n.id)}" ${ed.sel.has(n.id) ? 'checked' : ''} ${dis}> <b>${esc(n.name)}</b> <span class="muted fs13">${esc([n.table, n.folder, n.format, n.hidden ? t('ed.isHidden') : ''].filter(Boolean).join(' · '))}</span></label></li>`).join('')}</ul>${list.length > shown.length ? `<p class="muted fs13">${esc(t('hl.more', { n: list.length - shown.length }))}</p>` : ''}
+    <div class="btns"><button class="btn" type="button" id="edProp" ${dis}>${esc(t('ed.previewN', { n: ed.sel.size }))}</button></div>${boxOf('prop')}`;
+  const M = mergePlans(R), dup = `<h3>${esc(t('ed.dup'))}</h3><p class="muted fs13">${esc(t(M.length ? 'ed.dupText' : 'ed.dupNone'))}</p>${M.map((g, i) => `<div class="edgroup"><p class="m0"><b>${esc(g.keep.name)}</b> = ${esc([...g.drop, ...g.skip.map(s => s.node)].map(n => n.name).join(', '))}</p>${g.skip.map(s => `<p class="muted fs13 m0">${esc(t('ed.skip', { ad: s.node.name }))} ${esc(blockText(t, s.why))}</p>`).join('')}${g.edits.length && ed.ask !== 'm' + i ? `<div class="btns"><button class="btn" type="button" data-edmerge="${i}" ${dis}>${esc(t('ed.merge', { ad: g.keep.name }))}</button></div>` : ''}${boxOf('m' + i)}</div>`).join('')}`;
+  return `${liveMsg(t, live)}${dup}${ren}${prop}`;
+}
+
 /* ---------------------------------------------------------------- Measure açıklamaları */
 
 export function measuresHtml(t, R, L, EX, ds) {
@@ -362,6 +398,7 @@ export function docBodyHtml(t, R, L, EX, ds) {
     case 'health': return healthHtml(t, R, ds.live || null);
     case 'measures': return measuresHtml(t, R, L, EX, ds);
     case 'pages': return pagesHtml(t, R, L);
+    case 'edit': return ds.live ? editHtml(t, ds.liveRes || R, ds.live, ds.edit) : lineageHtml(t, R, L, ds);
     default: return lineageHtml(t, R, L, ds);
   }
 }
