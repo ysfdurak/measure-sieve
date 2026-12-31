@@ -295,17 +295,26 @@ function Find-WebView {
   return $null
 }
 function Write-Steps { try { [System.IO.File]::WriteAllLines((Join-Path $here 'son-acilis.txt'), [string[]]$steps) } catch { } }   # yalnız süreler; yavaşlığın nerede olduğunu gösterir
-# Ölçekli ekranda (%125, %150) pencere bulanık çizilmesin: süreç, ilk pencere açılmadan ölçekten haberdar edilir
-function Set-Dpi {
+# Ölçekli ekranda (%125, %150) pencere bulanık çizilmesin: süreç, ilk pencere açılmadan ölçekten haberdar edilir.
+# Görev çubuğunda PowerShell'in altında değil kendi adı ve simgesiyle dursun: sürece kendi kimliği verilir.
+function Set-Identity {
   try {
     $m = [AppDomain]::CurrentDomain.DefineDynamicAssembly((New-Object System.Reflection.AssemblyName 'MsDpi'), 'Run').DefineDynamicModule('m').DefineType('Dpi', 'Public')
     [void]$m.DefinePInvokeMethod('SetProcessDPIAware', 'user32.dll', 'Public, Static, PinvokeImpl', 'Standard', [bool], [Type]::EmptyTypes, 'Winapi', 'Auto').SetImplementationFlags('PreserveSig')
-    [void]$m.CreateType()::SetProcessDPIAware()
+    [void]$m.DefinePInvokeMethod('SetCurrentProcessExplicitAppUserModelID', 'shell32.dll', 'Public, Static, PinvokeImpl', 'Standard', [int], [Type[]]@([string]), 'Winapi', 'Unicode').SetImplementationFlags('PreserveSig')
+    $t = $m.CreateType(); [void]$t::SetProcessDPIAware(); [void]$t::SetCurrentProcessExplicitAppUserModelID('ysfdurak.MeasureSieve')
   } catch { }
+}
+function New-AppIcon {
+  $b = New-Object System.Drawing.Bitmap 64, 64; $g = [System.Drawing.Graphics]::FromImage($b)
+  $g.Clear([System.Drawing.ColorTranslator]::FromHtml('#0B6478'))
+  foreach ($q in @(12, 12, '#FFFFFF'), @(36, 12, '#FFFFFF'), @(12, 36, '#FFFFFF'), @(36, 36, '#F2B134')) { $f = New-Object System.Drawing.SolidBrush ([System.Drawing.ColorTranslator]::FromHtml($q[2])); $g.FillRectangle($f, $q[0], $q[1], 16, 16); $f.Dispose() }
+  $g.Dispose(); return [System.Drawing.Icon]::FromHandle($b.GetHicon())
 }
 function Show-Window {
   [System.Windows.Forms.Application]::EnableVisualStyles()
   $script:form = New-Object System.Windows.Forms.Form -Property @{ Text = 'Measure Sieve'; StartPosition = 'CenterScreen'; ClientSize = (New-Object System.Drawing.Size(1280, 820)); MinimumSize = (New-Object System.Drawing.Size(560, 420)); BackColor = [System.Drawing.Color]::White }
+  try { $form.Icon = New-AppIcon } catch { }
   $scale = $form.DeviceDpi / 96; $area = [System.Windows.Forms.Screen]::FromPoint([System.Windows.Forms.Cursor]::Position).WorkingArea
   $form.ClientSize = New-Object System.Drawing.Size ([int][Math]::Min(1280 * $scale, $area.Width * 0.92)), ([int][Math]::Min(820 * $scale, $area.Height * 0.88))
   $script:web = New-Object Microsoft.Web.WebView2.WinForms.WebView2; $web.Dock = 'Fill'
@@ -339,7 +348,7 @@ try {
   if (-not $Server) { throw (Say 'Bu araç Power BI Desktop''taki Dış Araçlar düğmesinden açılır; açık bir rapor gerekir.' 'Open this tool from the External Tools button in Power BI Desktop with a report open.') }
   if (-not $NoOpen) {
     Add-Type -AssemblyName System.Windows.Forms, System.Drawing
-    Set-Dpi
+    Set-Identity
     $new = $false; $signal = New-Object System.Threading.EventWaitHandle($false, 'AutoReset', ('Local\MeasureSieve-' + ($Server -replace '\W', '_')), [ref]$new)
     if (-not $new) { [void]$signal.Set(); return }
     Step 'basladi' ''
