@@ -89,6 +89,9 @@ Kontrol 'Pencere öne geldi, rapor pencerede okundu' ($satir -match 'pencere ond
 # Aynı rapor için ikinci basış yeni pencere açmaz
 $ikinci = Start-Process powershell -PassThru -WindowStyle Hidden -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$ps1`"", '-Server', "localhost:$port", '-Database', 'model'
 [void]$ikinci.WaitForExit(20000); Kontrol 'İkinci basış ikinci pencere açmadı' ($ikinci.HasExited -and @(Pencere-Bul).Count -eq 1) "$($ikinci.HasExited) $(@(Pencere-Bul).Count)"
+$sp = $null; $w = @(Pencere-Bul)[0]; if ($w) { $sp = $w.Current.ProcessId; $w.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern).Close() }
+for ($i = 0; $i -lt 10 -and $sp -and (Get-Process -Id $sp -ErrorAction SilentlyContinue); $i++) { Start-Sleep 1 }
+Kontrol 'Pencere kapatılınca süreç de biter' ($sp -and -not (Get-Process -Id $sp -ErrorAction SilentlyContinue)) $sp
 foreach ($w in @(Pencere-Bul)) { Stop-Process -Id $w.Current.ProcessId -Force }; Start-Sleep 2
 # Öldürülen pencerenin tarayıcı süreçleri kalırsa yeni pencere farklı ayarla açılamaz
 Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe'" | Where-Object { $_.CommandLine -match 'MeasureSieve' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }; Start-Sleep 3

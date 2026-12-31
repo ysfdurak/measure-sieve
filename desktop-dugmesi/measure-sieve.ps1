@@ -302,7 +302,8 @@ function Set-Identity {
     $m = [AppDomain]::CurrentDomain.DefineDynamicAssembly((New-Object System.Reflection.AssemblyName 'MsDpi'), 'Run').DefineDynamicModule('m').DefineType('Dpi', 'Public')
     [void]$m.DefinePInvokeMethod('SetProcessDPIAware', 'user32.dll', 'Public, Static, PinvokeImpl', 'Standard', [bool], [Type]::EmptyTypes, 'Winapi', 'Auto').SetImplementationFlags('PreserveSig')
     [void]$m.DefinePInvokeMethod('SetCurrentProcessExplicitAppUserModelID', 'shell32.dll', 'Public, Static, PinvokeImpl', 'Standard', [int], [Type[]]@([string]), 'Winapi', 'Unicode').SetImplementationFlags('PreserveSig')
-    $t = $m.CreateType(); [void]$t::SetProcessDPIAware(); [void]$t::SetCurrentProcessExplicitAppUserModelID('ysfdurak.MeasureSieve')
+    [void]$m.DefinePInvokeMethod('AllowSetForegroundWindow', 'user32.dll', 'Public, Static, PinvokeImpl', 'Standard', [bool], [Type[]]@([int]), 'Winapi', 'Auto').SetImplementationFlags('PreserveSig')
+    $t = $m.CreateType(); $script:api = $t; [void]$t::SetProcessDPIAware(); [void]$t::SetCurrentProcessExplicitAppUserModelID('ysfdurak.MeasureSieve')
   } catch { }
 }
 function New-AppIcon {
@@ -343,14 +344,14 @@ function Show-Window {
   $watch.Stop(); $web.Dispose()
 }
 
-$signal = $null; $form = $null; $web = $null; $later = $null; $pending = $null; $fail = ''; $tom = $null; $bim = ''; $name = ''; $proc = $null; $sizeError = ''; $found = $false
+$signal = $null; $form = $null; $web = $null; $later = $null; $pending = $null; $fail = ''; $tom = $null; $bim = ''; $name = ''; $proc = $null; $sizeError = ''; $found = $false; $api = $null
 try {
   if (-not $Server) { throw (Say 'Bu araç Power BI Desktop''taki Dış Araçlar düğmesinden açılır; açık bir rapor gerekir.' 'Open this tool from the External Tools button in Power BI Desktop with a report open.') }
   if (-not $NoOpen) {
     Add-Type -AssemblyName System.Windows.Forms, System.Drawing
     Set-Identity
     $new = $false; $signal = New-Object System.Threading.EventWaitHandle($false, 'AutoReset', ('Local\MeasureSieve-' + ($Server -replace '\W', '_')), [ref]$new)
-    if (-not $new) { [void]$signal.Set(); return }
+    if (-not $new) { if ($api) { [void]$api::AllowSetForegroundWindow(-1) }; [void]$signal.Set(); Start-Sleep -Milliseconds 700; return }   # öne gelme hakkı düğmeye basılan süreçtedir; açık pencereye devredilir
     Step 'basladi' ''
     if (Find-WebView) { Show-Window; if (-not $fail) { return } }   # pencere açılamadıysa aşağıdaki yedek yol kullanılır
     Show-Wait
