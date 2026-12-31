@@ -298,12 +298,12 @@ async function onHost(m) {
 }
 /** Yenileme kullanıcının yerini bozmaz: seçim, süzgeç, sıralama ve açık satırlar adla geri konur. */
 function rememberView() {
-  const R = state.res; if (!R || !state.desk) return null;
+  const R = state.view; if (!R || !state.desk) return null;
   const lab = k => (k[0] === 't' ? 't|' + R.tables[+k.slice(2)].name : R.nodes[+k.slice(2)].kind + '|' + nodeLabel(R.nodes[+k.slice(2)]));
   return { tab: state.tab, filter: state.filter, q: state.q, limit: state.limit, answered: state.answered.has(state.pi), dtab: state.doc.tab, open: new Set([...state.open].map(lab)), sel: new Set([...state.selected].map(lab)) };
 }
 function restoreView(v) {
-  const R = state.res; if (!v || !R) return;
+  const R = state.view; if (!v || !R) return;
   Object.assign(state, { tab: v.tab, filter: v.filter, q: v.q, limit: v.limit }); $('#search').value = v.q; state.doc.tab = v.dtab; if (v.answered) state.answered.add(state.pi);
   state.open = new Set(); state.selected = new Set();
   const put = (k, l) => { if (v.open.has(l)) state.open.add(k); if (v.sel.has(l)) state.selected.add(k); };

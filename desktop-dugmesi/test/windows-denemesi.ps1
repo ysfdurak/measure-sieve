@@ -90,6 +90,8 @@ Kontrol 'Pencere öne geldi, rapor pencerede okundu' ($satir -match 'pencere ond
 $ikinci = Start-Process powershell -PassThru -WindowStyle Hidden -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$ps1`"", '-Server', "localhost:$port", '-Database', 'model'
 [void]$ikinci.WaitForExit(20000); Kontrol 'İkinci basış ikinci pencere açmadı' ($ikinci.HasExited -and @(Pencere-Bul).Count -eq 1) "$($ikinci.HasExited) $(@(Pencere-Bul).Count)"
 foreach ($w in @(Pencere-Bul)) { Stop-Process -Id $w.Current.ProcessId -Force }; Start-Sleep 2
+# Öldürülen pencerenin tarayıcı süreçleri kalırsa yeni pencere farklı ayarla açılamaz
+Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe'" | Where-Object { $_.CommandLine -match 'MeasureSieve' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }; Start-Sleep 3
 
 # Silme, geri alma ve "model bu arada değişti": pencere uzaktan sürülür, sonuç açık modelden ayrıca okunur
 $NoOpen = $true; $tr = $true; $tom = $null; $wait = $null; $Server = "localhost:$port"; $Database = 'model'; $utf8 = New-Object System.Text.UTF8Encoding($false)
@@ -100,7 +102,7 @@ $ilk = Model; Write-Host "model tanımı $($ilk.Length) harf"; Kontrol 'İki oku
 $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=9333'
 $surec = Start-Process powershell -PassThru -WindowStyle Hidden -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$ps1`"", '-Server', $Server, '-Database', 'model'
 $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = $null; $sur = Join-Path $kok 'desktop-dugmesi\test\pencere.mjs'
-& node $sur ac $Cikti; if ($LASTEXITCODE) { $hata++ }
+& node $sur ac $Cikti; if ($LASTEXITCODE) { Ekran '3-baglanilamadi'; Pencereler 'bağlanma'; if (Test-Path $gunluk) { Write-Host ([System.IO.File]::ReadAllText($gunluk)) } }; if ($LASTEXITCODE) { $hata++ }
 & node $sur sil $Cikti; if ($LASTEXITCODE) { $hata++ }
 $ara = Model; $giden = @((Get-Content (Join-Path $Cikti 'silinen.json') -Raw -Encoding UTF8 | ConvertFrom-Json).giden)
 Kontrol 'Ölçüler açık modelden gerçekten silindi' ($ara.Length -lt $ilk.Length -and $giden.Count -gt 0) "$($ara.Length) $($giden.Count)"
