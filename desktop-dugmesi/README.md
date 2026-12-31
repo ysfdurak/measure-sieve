@@ -3,7 +3,7 @@
 Power BI Desktop'ın **Dış Araçlar (External Tools)** sekmesine bir düğme ekler. Rapor açıkken basınca Measure Sieve kendi penceresinde açılır (tarayıcı değil); dosya seçmen gerekmez. Pencere Desktop'ın yanında açık kalır, **Yenile** ile güncellenir.
 
 ## Kur
-1. Paketi (ZIP) indirip bir klasöre çıkar.
+1. [Son sürümden](https://github.com/ysfdurak/measure-sieve/releases/latest) `measure-sieve-<sürüm>-desktop.zip` dosyasını indirip bir klasöre çıkar.
 2. `Kur.cmd` dosyasına çift tıkla. Windows bir kez yönetici onayı ister: Desktop, düğmeleri yalnız Program Files altındaki bir klasörden okur.
    PowerShell'den kurmak istersen:
    ```powershell
