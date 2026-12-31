@@ -60,7 +60,7 @@ Power BI modelini iki açıdan ele alır:
 | Soyağacı | Kaynak → Power Query sorgusu → tablo → measure/sütun → görsel. Görselden kaynağa ("bu sayı nereden geliyor?") ve kaynaktan görsele ("bu dosya değişirse ne etkilenir?") |
 | Kaynaklar | Excel, CSV, SQL, SharePoint, web vb. konumlar, parametreler, kaynağı doğrudan görünmeyen sorgular ve M kodu |
 | Tablolar ve ilişkiler | İlişki diyagramı (filtre yönü, kardinalite), çift yönlü / çoka çok / pasif ilişki ve ilişkisiz tablo uyarıları; ilişkiler liste olarak da açılır |
-| Sağlık | 40 kural, beş başlıkta: yanlış sayı riski, veri kaynağı, formüller, boyut, rapor. Örnek: SWITCH'te hiç çalışmayan koşul, ALL olmadan RANKX, oran sütununun düz ortalaması, bir kişinin bilgisayarındaki dosya, hatalı satırları atan sorgu… Her bulguda neden ve ne yapılacağı. PBIX'te sütunların boyutu ve kullanılmayanların kaç MB tuttuğu |
+| Sağlık | 53 kural, altı başlıkta: yanlış sayı riski, veri kaynağı, formüller, boyut, rapor, düzen. Önceliği düşük düzen önerileri en sonda. Örnek: SWITCH'te hiç çalışmayan koşul, ALL olmadan RANKX, oran sütununun düz ortalaması, bir kişinin bilgisayarındaki dosya, hatalı satırları atan sorgu… Her bulguda neden ve ne yapılacağı. PBIX'te sütunların boyutu ve kullanılmayanların kaç MB tuttuğu |
 | Measure açıklamaları | Modeldeki açıklama varsa o; yoksa formülden **kural tabanlı** Türkçe/İngilizce açıklama. Emin olunmayan formül açıklanmaz |
 | Sayfalar | Sayfa sayfa görseller ve kullandıkları alanlar |
 | Devir belgesi | Kaynaklar, ilişkiler, ölçüler, sayfalar, bütün sütunlar ve hesaplama formülleri. Markdown ya da yazdırılabilir HTML (tarayıcıdan PDF). Betik içermez, açıldığında hiçbir yere bağlanmaz |
@@ -176,7 +176,7 @@ Measure Sieve looks at a Power BI model in two ways. **Clean up** finds which me
 - Your file never leaves your computer. The analysis runs in the browser; no data rows are read, only the model definition.
 - Reads **PBIX, PBIT, PBIP** (TMSL and TMDL, legacy and PBIR reports) and model.bim. The compressed PBIX model is opened in the browser.
 - **Cleaned copy** for PBIT and PBIP: removes the selected measures, calculated columns and calculated tables into a new file; the original is untouched.
-- **Health check:** 40 rules, each with the reason and what to do, in five groups: risk of wrong numbers, data source, formulas, size and report. Examples: a SWITCH condition that never runs, RANKX without ALL, a plain average of a ratio column, a source file on one person's computer, a query that drops rows with errors. For PBIX, column sizes and how many MB the unused columns take.
+- **Health check:** 53 rules, each with the reason and what to do, in six groups: risk of wrong numbers, data source, formulas, size, report and tidiness (low priority, kept last). Examples: a SWITCH condition that never runs, RANKX without ALL, a plain average of a ratio column, a source file on one person's computer, a query that drops rows with errors. For PBIX, column sizes and how many MB the unused columns take.
 - **Several reports at once:** all reports loaded with a model are checked together.
 - **Structural verification:** scans the copy again and compares it with the original (report fields, broken formula references, lost items).
 - **Numeric verification (MCP, Windows):** computes visual values in an open Power BI Desktop before and after cleanup and compares them.

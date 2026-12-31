@@ -1,4 +1,4 @@
-// Model sağlığı: 40 kuralın her biri bulduğunda yazar, doğru modelde susar.
+// Model sağlığı: 53 kuralın her biri bulduğunda yazar, doğru modelde susar.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { extractGroup, buildProjects, analyze } from '../web/js/core.js';
@@ -9,7 +9,7 @@ import { makeT } from '../web/js/i18n.js';
 
 const enc = s => new TextEncoder().encode(JSON.stringify(s));
 const col = (name, dataType = 'string', o = {}) => ({ name, dataType, sourceColumn: name, summarizeBy: 'none', ...o });
-const m1 = (name, expression, o = {}) => ({ name, expression, description: 'x', ...o });
+const m1 = (name, expression, o = {}) => ({ name, expression, description: 'x', formatString: '0.0', ...o });
 const m = src => [{ mode: 'import', source: { type: 'm', expression: src } }];
 const key = (name, type) => col(name, type, { isHidden: true });
 const base = () => ({ model: {
@@ -69,7 +69,15 @@ const HITS = {
   plusZero: measure('Sıfırlı', '[Ciro] + 0'),
   calcColMeasure: [md => T(md, 'Ürün').columns.push({ type: 'calculated', name: 'Toplam', dataType: 'decimal', summarizeBy: 'none', expression: '[Ciro]' }), [sel('Column', 'Ürün', 'Toplam')]],
   visibleKey: [md => { delete C(md, 'Satış', 'ÜrünKodu').isHidden; }],
-  noDesc: [md => { T(md, 'Satış').measures[0].description = ''; }]
+  noDesc: [md => { T(md, 'Satış').measures[0].description = ''; }],
+  oneMinus: measure('Kayıp', '1 - DIVIDE([Ciro], CALCULATE([Ciro], ALL(Ürün)))'),
+  dateMark: [md => { C(md, 'Takvim', 'AyNo').isHidden = true; md.relationships[0].toColumn = 'AyNo'; C(md, 'Satış', 'Tarih').dataType = 'int64'; measure('Geçen Yıl', 'CALCULATE([Ciro], SAMEPERIODLASTYEAR(Takvim[Gün]))')[0](md); }, [sel('Measure', 'Satış', 'Geçen Yıl')]],
+  pivotMonths: [md => T(md, 'Satış').columns.push(...['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran'].map(x => col(x, 'decimal')))],
+  filterMeasure: measure('Büyük', 'CALCULATE([Ciro], FILTER(Satış, [Ciro] > 100))'),
+  intersectRel: measure('Ortak', 'CALCULATE([Ciro], INTERSECT(VALUES(Ürün[Ad]), VALUES(Takvim[Ay])))'),
+  sameColumn: [md => { T(md, 'Satış').columns.push(col('Marka')); T(md, 'Ürün').columns.push(col('Marka')); }, [sel('Column', 'Satış', 'Marka'), sel('Column', 'Ürün', 'Marka')]],
+  noFormat: [md => T(md, 'Satış').measures.push(m1('Pay', 'DIVIDE([Ciro], 3)', { formatString: '' })), [sel('Measure', 'Satış', 'Pay')]],
+  hiddenSpace: measure('Net ', '[Ciro] * 2')
 };
 for (const [code, [change, extra]] of Object.entries(HITS)) test(`Kural ${code}: bulur, başka kuralı tetiklemez`, async () => { assert.deepEqual((await run(change, extra)).codes, [code]); });
 
@@ -130,7 +138,7 @@ test('Susması gereken yerler: sayıya bölme, yorum ve metindeki "/", silme ada
   assert.deepEqual((await run(md => md.expressions.push({ name: 'RangeStart', kind: 'm', expression: '1' }))).codes, []);
 });
 test('Model okunamadıysa boş; her kuralın iki dilde metni var; ekran adları kaçışlar', async () => {
-  assert.deepEqual(modelHealth({ hasModel: false }), []); assert.equal(HEALTH_RULES.length, 40);
+  assert.deepEqual(modelHealth({ hasModel: false }), []); assert.equal(HEALTH_RULES.length, 53);
   for (const l of ['tr', 'en']) { const t = makeT(l); HEALTH_RULES.forEach(([c, g]) => ['hl.' + c, `hl.${c}.why`, 'hl.g.' + g].forEach(k => assert.notEqual(t(k), k))); }
   assert.ok(HEALTH_RULES.every(([c]) => makeT('tr')('hl.' + c) !== makeT('en')('hl.' + c)));
   const { R, H } = await run(...measure('<img src=x>', '[Ciro] / [Ciro]')), html = healthHtml(makeT('en'), R);
@@ -144,4 +152,54 @@ test('Boyut: PBIX dosya adlarından sütun toplamı; ilişki ve hiyerarşi dosya
   R.nodes.forEach(n => { if (n.kind === 'column') n.size = 1048576; });
   const s = modelSize(R), dead = R.items.filter(n => n.kind === 'column' && (n.status === 'unused' || n.status === 'chain')).length;
   assert.deepEqual([s.total, s.removableN], [10 * 1048576, dead]); assert.match(sizeLine(makeT('tr'), s), /10 MB/);
+});
+
+// Üçüncü grup: her kuralın yanında susması gereken en yakın komşusu
+test('Üçüncü grup susar: boşluk sınanmış, işaretli takvim, tarih ilişkisi, küçük tablo, tek tarafta kullanılan sütun, biçimli ya da görselde olmayan oran', async () => {
+  const bos = async (c, e) => assert.deepEqual((await run(c, e)).codes, []);
+  await bos(...measure('Kayıp', 'IF(ISBLANK([Ciro]), BLANK(), 1 - DIVIDE([Ciro], 5))')); await bos(...measure('Kayıp', '10 - DIVIDE([Ciro], 5)'));
+  const [ek, alan] = HITS.dateMark; await bos(md => { ek(md); T(md, 'Takvim').dataCategory = 'Time'; }, alan); await bos(...measure('Geçen Yıl', 'CALCULATE([Ciro], SAMEPERIODLASTYEAR(Takvim[Gün]))'));
+  await bos(md => { ek(md); T(md, 'Satış').measures.pop(); measure('Geçen Yıl', 'CALCULATE([Ciro], SAMEPERIODLASTYEAR(Takvim[Gün]), ALL(Takvim))')[0](md); }, alan);
+  await bos(...measure('Büyük', 'CALCULATE([Ciro], FILTER(VALUES(Satış[ÜrünKodu]), [Ciro] > 100))')); await bos(...measure('Büyük', 'CALCULATE([Ciro], FILTER(Ürün, [Ciro] > 100))'));
+  await bos(md => { T(md, 'Satış').columns.push(col('Marka')); T(md, 'Ürün').columns.push(col('Marka')); }, [sel('Column', 'Ürün', 'Marka')]);
+  await bos(md => T(md, 'Satış').measures.push(m1('Pay', 'DIVIDE([Ciro], 3)', { formatString: '0%' })), [sel('Measure', 'Satış', 'Pay')]); await bos(md => T(md, 'Satış').measures.push(m1('Adet', 'SUM(Satış[Tutar]) * 2', { formatString: '' })), [sel('Measure', 'Satış', 'Adet')]);
+  await bos(md => T(md, 'Satış').columns.push(col('Ocak', 'decimal'), col('Mart', 'decimal')));
+});
+const raporla = async (degis, gorseller, kok = {}, sayfa = {}) => {
+  const b = base(); degis(b.model); const l = layout([sel('Measure', 'Satış', 'Ciro'), sel('Column', 'Takvim', 'Yıl'), sel('Column', 'Takvim', 'Ay'), sel('Column', 'Ürün', 'Ad')]);
+  gorseller.forEach((g, i) => l.sections[0].visualContainers.push({ x: 0, y: 0, width: 9, height: 9, config: JSON.stringify({ name: 'y' + i, singleVisual: { visualType: g.tur, ...(g.ek || {}), prototypeQuery: { Select: g.alan || [] } } }) }));
+  Object.assign(l, kok); Object.assign(l.sections[0], sayfa);
+  return modelHealth(analyze(buildProjects([await extractGroup({ label: 'x', kind: 'folder', entries: Object.entries({ 'model.bim': b, 'report.json': l }).map(([path, v]) => ({ path, read: async () => enc(v) })) })]).projects[0]));
+};
+const kod = H => H.map(f => f.code);
+test('Kural deadSlicer: bağsız ve okunmayan tablonun dilimleyicisi; ölçü okuyorsa ya da kendi görseli varsa susar', async () => {
+  const bagsiz = md => md.tables.push({ name: 'Senaryo', columns: [col('Seçim')], partitions: m('#table({}, {})') }), dilim = { tur: 'slicer', alan: [sel('Column', 'Senaryo', 'Seçim')] };
+  assert.deepEqual(kod(await raporla(bagsiz, [dilim])), ['deadSlicer']);
+  assert.deepEqual(kod(await raporla(md => { bagsiz(md); measure('S', 'IF(SELECTEDVALUE(Senaryo[Seçim]) = "a", [Ciro], 0)')[0](md); }, [dilim, { tur: 'card', alan: [sel('Measure', 'Satış', 'S')] }])), []);
+  assert.deepEqual(kod(await raporla(bagsiz, [dilim, { tur: 'tableEx', alan: [sel('Column', 'Senaryo', 'Seçim')] }])), []);
+});
+test('Kural mapCategory: haritadaki şehir; türü yazılmışsa ya da haritada değilse susar', async () => {
+  const s = o => md => T(md, 'Ürün').columns.push(col('Şehir', 'string', o)), h = tur => [{ tur, alan: [sel('Column', 'Ürün', 'Şehir')] }];
+  assert.deepEqual(kod(await raporla(s({}), h('map'))), ['mapCategory']); assert.deepEqual(kod(await raporla(s({ dataCategory: 'City' }), h('map'))), []); assert.deepEqual(kod(await raporla(s({}), h('tableEx'))), []);
+});
+test('Kural unusedVisual, noData, popupPage: eski rapor biçimi', async () => {
+  const ozel = 'ChicletSlicer1448559807354', bos = () => {};
+  assert.deepEqual(kod(await raporla(bos, [], { publicCustomVisuals: [ozel] })), ['unusedVisual']); assert.deepEqual(kod(await raporla(bos, [{ tur: ozel }], { publicCustomVisuals: [ozel] })), []);
+  assert.deepEqual(kod(await raporla(bos, [{ tur: 'tableEx', ek: { showAllRoles: ['Values'] } }])), ['noData']);
+  assert.deepEqual(kod(await raporla(bos, [], {}, { config: JSON.stringify({ type: 1, pageBinding: { type: 'Tooltip' } }) })), ['popupPage']); assert.deepEqual(kod(await raporla(bos, [], {}, { config: JSON.stringify({ visibility: 1, pageBinding: { type: 'Tooltip' } }) })), []);
+});
+test('Aynı üç kural yeni rapor biçiminde (PBIR); özel görsel definition/report.json’dan okunur', async () => {
+  const oku = async (gor, sayfa, ana) => { const f = { 'M.SemanticModel/model.bim': base(), 'M.Report/definition.pbir': { version: '4.0', datasetReference: { byPath: { path: '../M.SemanticModel' } } }, 'M.Report/definition/report.json': ana, 'M.Report/definition/pages/pages.json': { pageOrder: ['p'] }, 'M.Report/definition/pages/p/page.json': { name: 'p', displayName: 'Özet', width: 1280, height: 720, ...sayfa }, 'M.Report/definition/pages/p/visuals/v/visual.json': { name: 'v', position: { x: 0, y: 0, width: 9, height: 9 }, visual: gor } };
+    return kod(modelHealth(analyze(buildProjects([await extractGroup({ label: 'x', kind: 'folder', entries: Object.entries(f).map(([path, v]) => ({ path, read: async () => enc(v) })) })]).projects[0]))).filter(c => ['unusedVisual', 'noData', 'popupPage'].includes(c)); };
+  assert.deepEqual(await oku({ visualType: 'tableEx', query: { queryState: { Values: { projections: [], showAll: true } } } }, { pageBinding: { type: 'Drillthrough', name: 'b' } }, { publicCustomVisuals: ['Ozel123'] }), ['popupPage', 'noData', 'unusedVisual']);
+  assert.deepEqual(await oku({ visualType: 'Ozel123', query: { queryState: { Values: { projections: [] } } } }, { visibility: 'HiddenInViewMode', pageBinding: { type: 'Drillthrough', name: 'b' } }, { publicCustomVisuals: ['Ozel123'] }), []);
+});
+test('Düzen önerileri en sonda: önceliği düşük kurallar asıl bulguların önüne geçmez', () => {
+  const g = HEALTH_RULES.map(r => r[1]), ilk = g.indexOf('tidy'); assert.ok(ilk > 0 && g.slice(ilk).every(x => x === 'tidy'));
+  assert.deepEqual(HEALTH_RULES.slice(ilk).map(r => r[0]), ['doubleCol', 'wrapper', 'plusZero', 'visibleKey', 'hiddenSpace', 'noDesc']);
+});
+test('Tarih tablosu olarak işaretli tablo okunur: başka tabloya bağlı takvimde tiFactDate susar (31 Aralık 2026)', async () => {
+  const kur = isaret => md => { md.tables.push({ name: 'Dönem', columns: [key('Gün', 'dateTime')], partitions: m('#table({}, {})') }); md.relationships.push({ name: 'd', fromTable: 'Takvim', fromColumn: 'Gün', toTable: 'Dönem', toColumn: 'Gün' }); C(md, 'Takvim', 'Gün').isHidden = true; if (isaret) T(md, 'Takvim').dataCategory = 'Time'; measure('YBB', 'TOTALYTD([Ciro], Takvim[Gün])')[0](md); };
+  const alan = [sel('Measure', 'Satış', 'YBB')];
+  assert.deepEqual((await run(kur(false), alan)).codes, ['tiFactDate']); assert.deepEqual((await run(kur(true), alan)).codes, []);
 });

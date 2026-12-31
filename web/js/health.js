@@ -1,16 +1,19 @@
-// Measure Sieve · Model sağlığı: modelin tanımından kesin anlaşılan ve ne yapılacağı belli olan 40 kural.
+// Measure Sieve · Model sağlığı: modelin tanımından kesin anlaşılan ve ne yapılacağı belli olan 53 kural.
 // Kural eklerken: yargı isteyen (ad biçimi, sayı biçimi) kural girmez; bulgu "şu öğede şunu yap" diye bitmelidir.
 // Veri satırı okunmaz. Metinler i18n.js'de: hl.<kod> (ne), hl.<kod>.why (neden, ne yapmalı).
 import { norm, tokenizeDax, scanM, stripM } from './core.js';
 
-export const HEALTH_GROUPS = ['number', 'source', 'dax', 'size', 'report'];
+export const HEALTH_GROUPS = ['number', 'source', 'dax', 'size', 'report', 'tidy'];
 export const HEALTH_RULES = [
   ['relType', 'number'], ['inactiveNever', 'number'], ['userelRls', 'number'], ['sumId', 'number'], ['monthSort', 'number'],
   ['switchOrder', 'number'], ['sameBranch', 'number'], ['rankTable', 'number'], ['eqBlank', 'number'], ['avgRatio', 'number'], ['tiFactDate', 'number'], ['hardYear', 'number'], ['dateText', 'number'], ['todayCol', 'number'], ['m2m', 'number'], ['bidi', 'number'], ['rlsUser', 'number'],
-  ['firstN', 'source'], ['dropErrors', 'source'], ['localPath', 'source'], ['devSource', 'source'], ['unusedQuery', 'source'],
-  ['divide', 'dax'], ['iferror', 'dax'], ['searchNoAlt', 'dax'], ['filterTable', 'dax'], ['summarizeExt', 'dax'], ['repeatRef', 'dax'], ['formatMeasure', 'dax'], ['plusZero', 'dax'], ['wrapper', 'dax'], ['evalLog', 'dax'],
-  ['autoDate', 'size'], ['relatedCol', 'size'], ['calcColMeasure', 'size'], ['doubleCol', 'size'],
-  ['manyVisuals', 'report'], ['offPage', 'report'], ['visibleKey', 'report'], ['noDesc', 'report']
+  ['oneMinus', 'number'], ['dateMark', 'number'], ['deadSlicer', 'number'], ['mapCategory', 'number'],
+  ['firstN', 'source'], ['dropErrors', 'source'], ['localPath', 'source'], ['devSource', 'source'], ['unusedQuery', 'source'], ['pivotMonths', 'source'],
+  ['divide', 'dax'], ['iferror', 'dax'], ['searchNoAlt', 'dax'], ['filterTable', 'dax'], ['filterMeasure', 'dax'], ['intersectRel', 'dax'], ['summarizeExt', 'dax'], ['repeatRef', 'dax'], ['formatMeasure', 'dax'], ['evalLog', 'dax'],
+  ['autoDate', 'size'], ['relatedCol', 'size'], ['calcColMeasure', 'size'], ['sameColumn', 'size'],
+  ['manyVisuals', 'report'], ['offPage', 'report'], ['popupPage', 'report'], ['noData', 'report'], ['unusedVisual', 'report'], ['noFormat', 'report'],
+  // Düzen: önceliği düşük, en sona yazılır (1.217 gerçek modelde bulguların çoğu buradaydı ve asıl riski gizliyordu)
+  ['doubleCol', 'tidy'], ['wrapper', 'tidy'], ['plusZero', 'tidy'], ['visibleKey', 'tidy'], ['hiddenSpace', 'tidy'], ['noDesc', 'tidy']
 ];
 const NUMERIC = new Set(['int64', 'double', 'decimal']);
 // Son sözcüğü bunlardan biri olan sayı bir kimlik ya da dönemdir: toplamı anlamsızdır
@@ -42,6 +45,12 @@ const DATE_FORMAT = /(?:^|[^a-z])(?:d{1,4}|m{3,4}|yy(?:yy)?|hh?|nn|ss)(?:[^a-z]|
 // Satır satır gezen işlevler: içlerindeki ölçü her satır için ayrı hesaplanır, dıştaki VAR onun yerine geçmez
 const PER_ROW = /^(?:CALCULATE|CALCULATETABLE|FILTER|ADDCOLUMNS|SELECTCOLUMNS|SUMMARIZE|SUMMARIZECOLUMNS|TOPN|GENERATE|GENERATEALL|GROUPBY|RANKX|CONCATENATEX|SUMX|AVERAGEX|MINX|MAXX|COUNTX|COUNTAX|PRODUCTX|MEDIANX|STDEVX\.[SP]|PERCENTILEX\.(?:INC|EXC))$/;
 export const PAGE_LIMIT = 20;
+// ---- Üçüncü grup (31 Aralık 2026): yaygın iki denetim listesinde (82 kural) olup bizde eksik olanlardan sonucu ya da okuyucuyu etkileyenler
+const SLICER = /slicer/i, MAP = /^(?:map|filledMap|shapeMap|azureMap)$/i;
+const PLACE = /^(?:country|country region|region country|city|state|province|state province|continent|county|ülke|şehir|sehir|il|ilçe|ilce|kıta)(?:\s+(?:name|ad[ıi]))?$/i;
+const MONTH_COL = /^(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?|ocak|şubat|mart|nisan|mayıs|haziran|temmuz|ağustos|eylül|ekim|kasım|aralık)(?:[\s_-]*(?:20)?\d\d)?$/i;
+const COMMON_NAME = /^(?:id|name|ad|adı|description|açıklama|type|tür|status|durum|category|code|kod|date|tarih|year|month|day|index|key|comment|notes?|value|active|created|updated|source|.{1,2})$/i;
+const HIDDEN_CHAR = /^\s|\s$|[\u0000-\u001f\u00a0\u200b-\u200f\ufeff]/;
 /** Formülü sözcük, sayı, işleç, metin ve başvurulara ayırır. Yorum atılır. */
 function atoms(expr) {
   const out = [];
@@ -149,6 +158,27 @@ export function modelHealth(R) {
     if (c.calculated && atoms(c.expr).some(x => x.k === 'ref' && !col(x.table || c.table, x.name) && nodes.some(n => n.kind === 'measure' && norm(n.name) === norm(x.name)))) add('calcColMeasure', label(c), c.id);
     if (c.calculated && atoms(c.expr).some((x, i, a) => x.k === 'word' && /^(?:TODAY|NOW|UTCNOW|UTCTODAY)$/.test(x.u) && isOp(a[i + 1], '('))) add('todayCol', label(c), c.id);
   });
+  const rels = (R.relationships || []).filter(r => !sys.has(norm(r.fromTable)) && !sys.has(norm(r.toTable))), linked = new Set(rels.flatMap(r => [norm(r.fromTable), norm(r.toTable)]));
+  const relCol = new Set(rels.flatMap(r => [norm(r.fromTable) + '\u0001' + norm(r.fromColumn), norm(r.toTable) + '\u0001' + norm(r.toColumn)]));
+  // Dilimleyicideki tablo hiçbir tabloya bağlı değil, hiçbir formül ve rol onu okumuyor, başka görselde de yok: seçim hiçbir şeyi değiştirmez
+  user.forEach(t => {
+    if (linked.has(norm(t.name)) || t.calcGroup || (R.modelUnread || []).length || (R.reportUnread || []).length) return;
+    const cs = columns.filter(c => c.tableId === t.id), inSlicer = c => c.usages.length && c.usages.every(u => u.kind === 'field' && u.visual && SLICER.test(u.visual.type || ''));
+    const shown = cs.filter(c => c.usages.length); if (!shown.length || !shown.every(inSlicer) || cs.some(c => c.paramMeta || c.textRefs.length || [...c.usedBy].some(i => R.nodes[i].kind === 'measure' || R.nodes[i].tableId !== t.id))) return;
+    if (R.nodes.some(n => n.usesTables.has(t.id) && n.tableId !== t.id) || R.nodes.some(n => n.kind === 'measure' && n.usesTables.has(t.id)) || secured.has(norm(t.name)) || user.some(u => (u.calcItems || []).concat(u.selectionExprs || []).some(k => norm(k.expr).includes(norm(t.name))))) return;
+    if (user.length > 1) shown.forEach(c => add('deadSlicer', label(c), c.id));
+  });
+  columns.forEach(c => {
+    if (!keep(c)) return;
+    if (c.dataType === 'string' && !c.dataCategory && PLACE.test(words(c.name).join(' ')) && c.usages.some(u => u.kind === 'field' && u.visual && MAP.test(u.visual.type || ''))) add('mapCategory', label(c), c.id);
+  });
+  user.forEach(t => { const ms = columns.filter(c => c.tableId === t.id && NUMERIC.has(c.dataType) && MONTH_COL.test(c.name.trim())); if (ms.length >= 6 && !t.calculated) add('pivotMonths', { t: t.name, n: ms.length }); });
+  // Bağlı iki tabloda aynı adlı metin sütunu: "bir" tarafındaki yeter. Büyük tabloda yer kaplar, hangisinin süzüldüğü karışır
+  rels.forEach(r => {
+    if (!r.active || r.fromCard !== 'many' || r.toCard !== 'one') return;
+    columns.filter(c => norm(c.table) === norm(r.fromTable) && c.dataType === 'string' && !c.hidden && c.usages.length && !COMMON_NAME.test(c.name.trim()) && !relCol.has(norm(c.table) + '\u0001' + norm(c.name))).forEach(c => { const o = col(r.toTable, c.name); if (o && o.dataType === 'string' && o.usages.length) add('sameColumn', { a: label(c), b: label(o) }, c.id); });
+  });
+  const spaced = new Set(); [...user.map(t => ({ name: t.name, hidden: t.hidden, text: t.name })), ...measures.map(n => ({ name: n.name, hidden: n.hidden, text: n.name, id: n.id })), ...columns.filter(keep).map(n => ({ name: n.name, hidden: n.hidden, text: `${n.table}[${n.name}]`, id: n.id }))].forEach(x => { if (!x.hidden && x.name.replace(/[\s\u200b-\u200f\ufeff]/g, '') && HIDDEN_CHAR.test(x.name) && !spaced.has(x.text)) { spaced.add(x.text); add('hiddenSpace', '"' + x.text + '"', x.id); } });
   const formulas = [...measures, ...columns.filter(c => c.calculated && keep(c))];
   formulas.forEach(n => {
     const a = atoms(n.expr); if (!a.length) return;
@@ -168,6 +198,16 @@ export function modelHealth(R) {
           const q = argsOf(y, 0), t = q && q.args.length === 2 && q.end === y.length - 1 ? tableOnly(q.args[0], tables) : null; if (!t) return;
           const refs = q.args[1].filter(z => z.k === 'ref'); if (refs.length && refs.every(z => z.table && norm(z.table) === norm(t.name) && !nodes.some(o => o.kind === 'measure' && norm(o.name) === norm(z.name))) && !q.args[1].some(z => z.k === 'word' && /^(?:CALCULATE|MAX|MIN|SUM|EARLIER|RELATED|COUNTROWS)$/.test(z.u))) say('filterTable');
         });
+        if (isM && TI.test(f)) { // Takvim tablosu işaretlenmemiş ve ilişki tarih sütunundan değil: tarih işlevi öteki takvim süzgeçlerini kaldırmaz
+          const c = ((/^TOTAL/.test(f) ? g[1] : g[0]) || [])[0], t = c && c.k === 'ref' && c.table ? tables.get(norm(c.table)) : null, k = t && col(t.name, c.name), into = t ? rels.filter(r => norm(r.toTable) === norm(t.name) && r.fromCard === 'many' && r.toCard === 'one') : [];
+          if (k && k.dataType === 'dateTime' && into.length && !/time/i.test(t.dataCategory || '') && !into.some(r => (col(t.name, r.toColumn) || {}).dataType === 'dateTime') && !a.some(z => z.k === 'word' && /^(?:ALL|ALLEXCEPT|REMOVEFILTERS)$/.test(z.u))) say('dateMark', { m: label(n), c: `${t.name}[${k.name}]` });
+        }
+        if (/^CALCULATE(?:TABLE)?$/.test(f)) g.slice(1).forEach(y => {
+          if (y[0] && y[0].k === 'word' && y[0].u === 'INTERSECT') { const q = argsOf(y, 0); if (q && q.end === y.length - 1) say('intersectRel'); }
+          if (!(y[0] && y[0].k === 'word' && y[0].u === 'FILTER')) return;
+          const q = argsOf(y, 0), t = q && q.args.length === 2 ? tableOnly(q.args[0], tables) : null;
+          if (t && many.size && [...many].some(z => z.startsWith(norm(t.name) + '\u0001')) && q.args[1].some(z => z.k === 'ref' && measureOf(z))) say('filterMeasure', { m: label(n), t: t.name });
+        });
         if (f === 'SUMMARIZE' && g.some((y, j) => j > 1 && y.length === 1 && y[0].k === 'string')) say('summarizeExt');
       }
       // [ölçü] = BLANK(): sıfır da boşa eşit sayılır. == ayırt eder
@@ -176,6 +216,10 @@ export function modelHealth(R) {
     });
     if (!isM) return;
     const f0 = a[0].k === 'word' && a[0].u === 'FORMAT' ? argsOf(a, 0) : null; if (f0 && f0.end === a.length - 1 && !LABEL.test(n.name) && !DATE_FORMAT.test(((f0.args[1] || [])[0] || {}).val || '')) say('formatMeasure');
+    // 1 - DIVIDE(a, b): a ve b boşken sonuç 1, yani %100
+    if (!a.some(x => x.k === 'word' && /^(?:IF|SWITCH|ISBLANK|COALESCE|HASONEVALUE|ISINSCOPE)$/.test(x.u))) a.forEach((x, i) => { if (x.k === 'num' && +x.v === 1 && isOp(a[i + 1], '-') && a[i + 2] && a[i + 2].k === 'word' && a[i + 2].u === 'DIVIDE' && (i === 0 || (a[i - 1].k === 'word' && a[i - 1].u === 'RETURN') || isOp(a[i - 1], '('))) { const p = argsOf(a, i + 2); if (p && p.args.length === 2) say('oneMinus'); } });
+    // Oran ya da ortalama, biçimi yazılmamış ve görselde: 0,1834527 diye çıkar
+    if (n.origin === 'model' && !n.format && !(n.more && n.more.format) && n.usages.some(u => u.kind === 'field') && !textual(n) && !a.some(x => x.k === 'word' && /^(?:FORMAT|ROUND|ROUNDUP|ROUNDDOWN|INT|MROUND|CONCATENATEX|SELECTEDVALUE|LASTDATE|FIRSTDATE)$/.test(x.u)) && (a.some(x => isOp(x, '/')) || a.some(x => x.k === 'word' && /^(?:DIVIDE|AVERAGE|AVERAGEX)$/.test(x.u)))) say('noFormat');
     if (a.length > 2 && a[a.length - 1].k === 'num' && +a[a.length - 1].v === 0 && isOp(a[a.length - 2], '+')) say('plusZero');
     const count = new Map(), other = new Set(); // CALCULATE ve satır gezen işlevlerin içi başka bağlamda hesaplanır, tekrar değildir
     a.forEach((x, i) => { if (x.k === 'word' && PER_ROW.test(x.u)) { const p = argsOf(a, i); if (p) for (let j = i; j < p.end; j++) other.add(j); } });
@@ -210,6 +254,11 @@ export function modelHealth(R) {
     if (calls(t, /\bEVALUATEANDLOG\s*\(/i)) add('evalLog', label(m), m.id);
     const solid = t.filter(k => k.t !== 'text' || k.v.trim());
     if (solid.length === 1 && solid[0].t === 'ref' && [...m.uses].some(i => R.nodes[i].kind === 'measure')) add('wrapper', `${label(m)} = [${solid[0].name}]`, m.id);
+  });
+  (R.reports || []).forEach(r => {
+    (r.popups || []).forEach(o => add('popupPage', { page: o.page }));
+    (r.noData || []).forEach(o => add('noData', { page: o.page, type: o.type, title: o.title }));
+    const used = new Set((r.types || []).map(norm)); (r.custom || []).forEach(v => { if (!used.has(norm(v))) add('unusedVisual', v.replace(/[0-9A-F]{16,}$/i, '').replace(/_CV_[0-9A-F_]+$/i, '') || v); });
   });
   (R.reports || []).forEach(r => (r.offPage || []).forEach(o => add('offPage', { page: o.page, type: o.type, title: o.title })));
   measures.filter(m => m.origin === 'model' && !m.hidden && !String(m.description || '').trim()).forEach(m => add('noDesc', label(m), m.id));

@@ -268,7 +268,7 @@ export function modelFromMetadata(db, sizes = new Map()) {
     tbl.columns.push({ name: colName(c), hidden: !!c.IsHidden, calculated: ty === 2, expr: ty === 2 ? (c.Expression || '') : '',
       sortBy: c.SortByColumnID ? colName(C.get(c.SortByColumnID)) : null, isKey: !!c.IsKey, variationTables: variationTable.get(c.ID) || [],
       groupBy: groupBy.get(c.ID) || [], paramMeta: paramMeta.has(c.ID), alternateOf: alternate(c.ID),
-      source: ty === 2 ? '' : String(c.SourceColumn || '').replace(/^\[(.*)\]$/, '$1'), description: c.Description || '', dataType: DATA_TYPE[c.ExplicitDataType] || DATA_TYPE[c.InferredDataType] || '', summarizeBy: SUMMARIZE[c.SummarizeBy] || '', size: sizes.get(c.ID) || 0 });
+      source: ty === 2 ? '' : String(c.SourceColumn || '').replace(/^\[(.*)\]$/, '$1'), description: c.Description || '', dataType: DATA_TYPE[c.ExplicitDataType] || DATA_TYPE[c.InferredDataType] || '', summarizeBy: SUMMARIZE[c.SummarizeBy] || '', dataCategory: c.DataCategory || '', size: sizes.get(c.ID) || 0 });
   });
   rows('Measure').forEach(m => {
     const tbl = tbls.get(m.TableID); if (!tbl) return;
