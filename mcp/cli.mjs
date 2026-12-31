@@ -94,7 +94,7 @@ if (opt.sarif) {
     results: findings.map(f => ({ ruleId: f.rule, level: { high: 'error', medium: 'warning', info: 'note' }[f.severity], message: { text: `${f.title}: ${f.item}. ${f.why}` }, partialFingerprints: { measureSieve: f.key }, locations: [{ physicalLocation: { artifactLocation: { uri: encodeURI(f.file) }, region: { startLine: f.line } } }] })) }] }, null, 1));
 }
 if (opt.md) {
-  const h = s => String(s).replace(/\|/g, '\\|').replace(/\s+/g, ' ').replace(/</g, '&lt;'), sat = [`# Measure Sieve`, '', ...modeller.map(m => `- **${h(m.name)}**: ${m.measures} ${L('ölçü', 'measures')}, ${m.columns} ${L('sütun', 'columns')}, ${m.unused} ${L('kullanılmayan', 'unused')}`), '', L(`${say('high')} yüksek, ${say('medium')} orta, ${say('info')} bilgi.`, `${say('high')} high, ${say('medium')} medium, ${say('info')} info.`), ''];
+  const h = s => String(s).replace(/\\/g, '\\\\').replace(/\|/g, '\\|').replace(/\s+/g, ' ').replace(/</g, '&lt;'), sat = [`# Measure Sieve`, '', ...modeller.map(m => `- **${h(m.name)}**: ${m.measures} ${L('ölçü', 'measures')}, ${m.columns} ${L('sütun', 'columns')}, ${m.unused} ${L('kullanılmayan', 'unused')}`), '', L(`${say('high')} yüksek, ${say('medium')} orta, ${say('info')} bilgi.`, `${say('high')} high, ${say('medium')} medium, ${say('info')} info.`), ''];
   if (yeni.length) sat.push(`| ${L('Önem', 'Severity')} | ${L('Bulgu', 'Finding')} | ${L('Öğe', 'Item')} | ${L('Düzeltme', 'Fix')} |`, '|---|---|---|---|', ...yeni.slice(0, 200).map(f => `| ${AD[SIRA[f.severity]]} | ${h(f.title)} | ${h(f.item)} | ${f.fix ? h(f.fix.text) : ''} |`), ...(yeni.length > 200 ? ['', L(`… ve ${yeni.length - 200} bulgu daha`, `… and ${yeni.length - 200} more`)] : []));
   await fs.writeFile(opt.md, sat.join('\n') + '\n');
 }
