@@ -2,6 +2,7 @@
 //   ac     liste doldu mu, boyutlar geldi mi, tanıtım bölümü gizli mi
 //   sil    adayları seçer, açık modelden siler; silinenleri yazar
 //   geri   son silmeyi geri alır
+//   duzelt sağlık bulgularını açık modelde düzeltir (gizle, toplama, biçim, formül); duzeltgeri hepsini geri alır
 //   degisti model dışarıdan değişmişken silmeyi dener: hiçbir şey silinmemeli
 import { writeFile, readFile } from 'node:fs/promises';
 const [adim, klasor, port = '9333'] = process.argv.slice(2), bekle = ms => new Promise(r => setTimeout(r, ms));
@@ -38,5 +39,20 @@ if (adim === 'sil' || adim === 'degisti') {
 if (adim === 'geri') {
   await js("document.querySelector('#liveUndo').click()"); K('İşlem bitti', await ol(bos));
   const s = JSON.parse(await readFile(kayit, 'utf8')); K('Ölçülerin hepsi geri geldi', JSON.stringify(await olculer()) === JSON.stringify(s.once), await js("window.__sieve.state.live.err")); await resim('pencere-4-geri');
+}
+if (adim === 'duzelt') {
+  await js("(() => { const b = document.querySelector('#askNo'); if (b) b.click(); document.querySelector('#mode-doc').click(); document.querySelector('[data-dtab=health]').click(); })()");
+  const kodlar = await js("[...document.querySelectorAll('[data-fix]')].map(b => b.dataset.fix)"); K('Düzeltilebilecek bulgu var', kodlar.length > 0, kodlar.join()); let toplam = 0;
+  for (const k of kodlar) {
+    if (!await js(`(() => { const b = document.querySelector('[data-fix=${k}]'); if (!b) return false; b.closest('details').open = true; b.click(); return true; })()`)) continue;
+    const n = await js("document.querySelectorAll('.fixlist li').length"); console.log(await js("document.querySelector('#fixAsk').innerText")); if (!toplam) await resim('pencere-6-duzelt-onay');
+    await js("document.querySelector('#fixYes').click()"); const bitti = await ol(bos), h = await js("window.__sieve.state.live.err"); K(`${k}: ${n} değişiklik yapıldı`, bitti && !h && await js("window.__sieve.state.live.undoKind") === 'duzelt', h); toplam += n;
+  }
+  await writeFile(`${klasor}/duzelen.json`, JSON.stringify({ kodlar, toplam })); await resim('pencere-7-duzeltildi');
+}
+if (adim === 'duzeltgeri') {
+  const { kodlar } = JSON.parse(await readFile(`${klasor}/duzelen.json`, 'utf8'));
+  for (let i = 0; i < kodlar.length; i++) { const v = await js("(() => { const b = document.querySelector('#fixUndo'); if (!b) return false; b.click(); return true; })()"); K(`Geri alma ${i + 1}`, v && await ol(bos) && !await js("window.__sieve.state.live.err"), await js("window.__sieve.state.live.err")); }
+  K('Geri alınacak bir şey kalmadı', !await js("!!document.querySelector('#fixUndo')"), ''); await js("document.querySelector('#mode-clean').click()");
 }
 ws.close(); process.exit(hata ? 1 : 0);

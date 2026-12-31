@@ -8,6 +8,7 @@ DD-05  İngilizcede Türkçe harf kalmaz.
 DD-06  Pencere adı "Measure Sieve · <dosya>" olur (betik pencereyi bu adla öne alır).
 DD-07  Pencere (WebView2 taklidiyle): liste ilk ekranda ve panelle çakışmaz; sıralama çalışır; silme onaysız gitmez; yanıt gelince geri alma düğmesi çıkar;
        "model değişmiş" yanıtında neden yazar; yenileme aramayı ve sekmeyi bozmaz.
+DD-08  Sağlık bulgusunu düzeltme: önce ne yapılacağı yazılır, onaysız gitmez, vazgeçilir; doğru değer gider; yanıtta geri alma çıkar; tarayıcı sürümünde düğme yoktur.
 Kullanım: node tools/build-artifact.mjs --desktop && python3 tests/ekran/desktop_dugmesi_testi.py
 """
 import base64
@@ -70,6 +71,8 @@ with tempfile.TemporaryDirectory() as k, sync_playwright() as pw:
             kontrol('DD-05: İngilizcede Türkçe harf yok', not kalan, kalan[:5])
         s.click('#mode-doc')
         s.wait_for_selector('#docBody *')
+        s.click('[data-dtab=health]')
+        kontrol(f'DD-08 {dil}: penceresiz sürümde düzelt düğmesi yok', s.locator('[data-fix]').count() == 0)
         s.goto(yaz(k, 'Power BI Desktop', 'noFile', False))
         s.wait_for_selector('html.hazir', timeout=15000)
         d = s.evaluate("() => window.__sieve.state.res.items.filter(n => ['unused','chain'].includes(n.status)).length")
@@ -107,12 +110,53 @@ with tempfile.TemporaryDirectory() as k, sync_playwright() as pw:
         kontrol(f'DD-07 {en}: onayla silinecek ölçü gider', s.evaluate('giden[1]') == {'is': 'sil', 'olculer': [{'tablo': 'Sales', 'ad': 'Old Ratio'}]}, s.evaluate('giden'))
         s.evaluate("v => gelen({is: 'hata', kod: 'degisti', metin: '', veri: v})", veri)
         s.wait_for_selector('#panel [role=alert]')
-        kontrol(f'DD-07 {en}: model değişmişse nedeni yazar', 'Hiçbir şey silinmedi' in s.inner_text('#panel'), s.inner_text('#panel'))
+        kontrol(f'DD-07 {en}: model değişmişse nedeni yazar', 'hiçbir şeye dokunulmadı' in s.inner_text('#panel'), s.inner_text('#panel'))
         kontrol(f'DD-07 {en}: yenileme aramayı bozmaz', s.input_value('#search') == 'o')
         s.evaluate("v => gelen({is: 'veri', veri: v, geri: 1, silinen: 1})", veri)
         s.wait_for_selector('#liveUndo')
         kontrol(f'DD-07 {en}: silindi yazısı ve geri alma', '1 ölçü silindi' in s.inner_text('#panel'), s.inner_text('#panel'))
         s.close()
+    s = b.new_page(locale='tr-TR', viewport={'width': 1280, 'height': 820})
+    s.add_init_script(TAKLIT)
+    s.goto(Path(KOK / 'dist/desktop-dugmesi/measure-sieve.html').as_uri())
+    model = json.loads(json.dumps(MODEL))
+    model['model']['tables'][0]['columns'].append({'name': 'Order ID', 'dataType': 'int64', 'sourceColumn': 'Order ID', 'summarizeBy': 'sum'})
+    model['model']['tables'][0]['measures'] = [{'name': 'Revenue', 'expression': 'SUM(Sales[Amount]) / SUM(Sales[Order ID])', 'formatString': '0.0'}, {'name': 'Zor', 'expression': '[Revenue] / [Revenue] + 1', 'formatString': '0.0'}]
+    duzen = json.loads(json.dumps(DUZEN))
+    c = json.loads(duzen['sections'][0]['visualContainers'][0]['config'])
+    for q in ({'Measure': {'Expression': {'SourceRef': {'Source': 's'}}, 'Property': 'Zor'}, 'Name': 'Sales.Zor'}, {'Column': {'Expression': {'SourceRef': {'Source': 's'}}, 'Property': 'Order ID'}, 'Name': 'Sales.Order ID'}):
+        c['singleVisual']['prototypeQuery']['Select'].append(q)
+    duzen['sections'][0]['visualContainers'][0]['config'] = json.dumps(c)
+    veri = {'name': 'Sales.pbix', 'savedAt': '2026-12-31T14:20:00', 'why': '', 'entries': [{'path': 'Report/Layout', 'b64': b64(json.dumps(duzen).encode('utf-16-le'))}, {'path': 'DataModelSchema', 'b64': b64(json.dumps(model).encode())}]}
+    s.evaluate("v => gelen({is: 'veri', veri: v, geri: 0})", veri)
+    s.wait_for_selector('html.hazir')
+    s.click('#mode-doc')
+    s.click('[data-dtab=health]')
+    s.click('[data-rule=divide] summary')
+    s.click('[data-fix=divide]')
+    y = s.inner_text('#fixAsk')
+    kontrol('DD-08: yapılacak değişiklik önceden yazıyor, onaysız gitmez', 'DIVIDE(SUM(Sales[Amount]), SUM(Sales[Order ID]))' in y and 'Zor' not in y and len(s.evaluate('giden')) == 1, y)
+    kontrol('DD-08: düzeltilemeyen formül söyleniyor', '1 tanesinin formülü' in s.inner_text('[data-rule=divide]'), s.inner_text('[data-rule=divide]'))
+    s.screenshot(path=str(KOK / 'dist/dd08.png'))
+    s.click('#fixNo')
+    kontrol('DD-08: vazgeçince bir şey gitmez', s.locator('#fixAsk').count() == 0 and len(s.evaluate('giden')) == 1)
+    s.click('[data-fix=divide]')
+    s.click('#fixYes')
+    kontrol('DD-08: formül eski ve yeni hâliyle gider', s.evaluate('giden[1]') == {'is': 'duzelt', 'duzeltmeler': [{'tur': 'formul', 'tablo': 'Sales', 'ad': 'Revenue', 'eski': 'SUM(Sales[Amount]) / SUM(Sales[Order ID])', 'yeni': 'DIVIDE(SUM(Sales[Amount]), SUM(Sales[Order ID]))'}]}, s.evaluate('giden'))
+    kontrol('DD-08: iş sürerken ikinci düzeltme başlatılamaz', s.locator('[data-fix=sumId]').is_disabled())
+    model['model']['tables'][0]['measures'][0]['expression'] = 'DIVIDE(SUM(Sales[Amount]), SUM(Sales[Order ID]))'
+    veri['entries'][1]['b64'] = b64(json.dumps(model).encode())
+    s.evaluate("v => gelen({is: 'veri', veri: v, geri: 1, geriTur: 'duzelt', duzelen: 1})", veri)
+    s.wait_for_selector('#fixUndo')
+    kontrol('DD-08: yapıldı yazısı ve geri alma; silme düğmesi karışmıyor', '1 değişiklik yapıldı' in s.inner_text('#docBody') and s.locator('#liveUndo').count() == 0, s.inner_text('#docBody')[:300])
+    s.click('[data-rule=sumId] summary')
+    s.click('[data-fix=sumId]')
+    s.click('#fixYes')
+    kontrol('DD-08: toplama kapatma gider', s.evaluate('giden[2].duzeltmeler') == [{'tur': 'toplama', 'tablo': 'Sales', 'ad': 'Order ID', 'eski': 'sum', 'yeni': 'none'}], s.evaluate('giden[2]'))
+    s.evaluate("() => gelen({is: 'hata', kod: '', metin: 'deneme nedeni'})")
+    s.wait_for_selector('#docBody [role=alert]')
+    kontrol('DD-08: olmayınca nedeni yazar', 'deneme nedeni' in s.inner_text('#docBody'), s.inner_text('#docBody')[:300])
+    s.close()
     b.close()
 print('\n' + ('KIRMIZI: ' + ', '.join(HATA) if HATA else 'Hepsi geçti.'))
 sys.exit(1 if HATA else 0)

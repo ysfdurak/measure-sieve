@@ -23,6 +23,7 @@ import { buildLineage } from '../web/js/lineage.js';
 import { explainAll } from '../web/js/explain.js';
 import { chainFor, sourceLabel, visualLabel, queryLabel, missingNames, scriptWarning, healthItems, sizeLine } from '../web/js/docview.js';
 import { modelHealth, modelSize } from '../web/js/health.js';
+import { proposeFixes, fixText } from '../web/js/fixes.js';
 import { redactedView, redactSecrets } from '../web/js/redact.js';
 import { handoverMarkdown } from '../web/js/docgen.js';
 import { yerelGun } from '../web/js/ortak-zaman.js';
@@ -117,7 +118,8 @@ server.registerTool('modeli_tara', {
   if (x.missing.length) { out.push('', `### ${t('miss.title', { n: x.missing.length })}`); missingNames(t, x).forEach(m => out.push(`- ${m}`)); }
   if (x.autoDate) out.push('', `${t('auto.title', { n: x.autoDate })}. ${t('auto.text')}`);
   const saglik = modelHealth(x), boyut = modelSize(x);
-  if (saglik.length) { out.push('', `### ${t('doc.tab.health')}`); saglik.forEach(f => out.push(`- ${t('hl.' + f.code)} (${f.n}): ${listNames(t, healthItems(t, f), tumu ? 50 : 5)}. ${t('hl.' + f.code + '.why')}`)); }
+  if (saglik.length) { out.push('', `### ${t('doc.tab.health')}`); saglik.forEach(f => out.push(`- ${t('hl.' + f.code)} (${f.n}): ${listNames(t, healthItems(t, f), tumu ? 50 : 5)}. ${t('hl.' + f.code + '.why')}`));
+    const duz = proposeFixes(x, saglik); if (duz.length) out.push('', `### ${dil === 'en' ? 'Suggested fixes (not applied)' : 'Düzeltme önerileri (uygulanmadı)'} (${duz.length})`, ...duz.slice(0, tumu ? 200 : 15).map(d => `- ${fixText(t, d)}`)); }
   if (boyut) out.push('', sizeLine(t, boyut));
   return text(out.join('\n'));
 });

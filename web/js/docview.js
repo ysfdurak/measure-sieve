@@ -5,9 +5,10 @@
 import { traceUp, traceDown, relationshipWarnings, usageRoute } from './lineage.js';
 import { relationshipLayout, relationshipSvg, tableCounts } from './diagram.js';
 import { visualName, listNames, reasonText, usageText } from './i18n.js';
-import { norm, foldName, tokenizeDax, tsvCell } from './core.js';
+import { norm, foldName, tokenizeDax, tsvCell, notFullyRead } from './core.js';
 import { redactedView, carriesSecret } from './redact.js';
 import { modelHealth, modelSize, HEALTH_GROUPS, HEALTH_RULES } from './health.js';
+import { proposeFixes, fixText, FIXABLE } from './fixes.js';
 
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const CAP = 24;
@@ -280,17 +281,28 @@ export function sizeLine(t, z) {
   const p = z.removable / z.total * 100, tr = t('doc.tab.health') === 'Sağlık', n = p > 0 && p < 1 ? '<1' : String(Math.round(p));
   return t('hl.sizeLead', { total: mbText(t, z.total), n: z.removableN, rem: mbText(t, z.removable), p: tr ? '%' + n : n + '%' }) + (z.auto ? ' ' + t('hl.sizeAuto', { a: mbText(t, z.auto) }) : '');
 }
-export function healthHtml(t, R) {
-  const found = modelHealth(R), z = modelSize(R);
+/** live: Power BI Desktop penceresindeki durum ({ ask, busy, undo, undoKind, msg, err }); tarayıcıda yoktur, düğme çıkmaz. */
+export function healthHtml(t, R, live = null) {
+  const found = modelHealth(R), z = modelSize(R), fixes = live && !notFullyRead(R) ? proposeFixes(R, found) : [];
+  const fixBox = f => {
+    const list = fixes.filter(x => x.code === f.code); if (!live || !FIXABLE.includes(f.code)) return '';
+    const rest = new Set(f.nodes).size - list.length, partial = f.code === 'divide' && rest > 0 ? `<p class="muted fs13">${esc(t('fix.partial', { n: rest }))}</p>` : '';
+    if (!list.length) return partial;
+    if (live.ask !== f.code) return `<div class="btns"><button class="btn primary" type="button" data-fix="${esc(f.code)}" ${live.busy ? 'disabled' : ''}>${esc(t('fix.btn', { n: list.length }))}</button></div>${partial}`;
+    return `<div class="impact part" id="fixAsk"><b>${esc(t('fix.askTitle', { n: list.length }))}</b><span>${esc(t('fix.askText'))}</span><ul class="warnlist fixlist">${list.map(x => `<li>${esc(fixText(t, x))}</li>`).join('')}</ul>
+      <div class="btns two"><button class="btn primary" type="button" id="fixYes" data-code="${esc(f.code)}">${esc(t('fix.yes'))}</button><button class="btn" type="button" id="fixNo">${esc(t('live.no'))}</button></div></div>${partial}`;
+  };
   const card = f => {
     const list = healthItems(t, f), shown = list.slice(0, HEALTH_CAP);
-    return `<details class="mcode hrule" data-rule="${esc(f.code)}"><summary><b>${esc(t('hl.' + f.code))}</b> <span class="tag">${esc(f.n)}</span></summary>
-      <p class="fs135">${esc(t('hl.' + f.code + '.why'))}</p><ul class="warnlist">${shown.map(x => `<li>${esc(x)}</li>`).join('')}</ul>${list.length > shown.length ? `<p class="muted fs13">${esc(t('hl.more', { n: list.length - shown.length }))}</p>` : ''}</details>`;
+    return `<details class="mcode hrule" data-rule="${esc(f.code)}"${live && live.ask === f.code ? ' open' : ''}><summary><b>${esc(t('hl.' + f.code))}</b> <span class="tag">${esc(f.n)}</span></summary>
+      <p class="fs135">${esc(t('hl.' + f.code + '.why'))}</p><ul class="warnlist">${shown.map(x => `<li>${esc(x)}</li>`).join('')}</ul>${list.length > shown.length ? `<p class="muted fs13">${esc(t('hl.more', { n: list.length - shown.length }))}</p>` : ''}${fixBox(f)}</details>`;
   };
   const groups = HEALTH_GROUPS.map(g => { const fs = found.filter(f => f.group === g); return fs.length ? `<h3>${esc(t('hl.g.' + g))}</h3>${fs.map(card).join('')}` : ''; }).join('');
   const size = !z ? `<p class="muted">${esc(t('hl.sizeNone'))}</p>` : `<p>${esc(sizeLine(t, z))}</p>
     <div class="tablewrap"><table class="dtable"><thead><tr><th>${esc(t('tab.column'))}</th><th class="num">${esc(t('hl.th.size'))}</th><th>${esc(t('hl.th.state'))}</th></tr></thead><tbody>${z.top.map(i => R.nodes[i]).map(n => `<tr><td>${esc(nodeText(n))}</td><td class="num">${esc(mbText(t, n.size))}</td><td>${esc(t('st.' + n.status))}</td></tr>`).join('')}</tbody></table></div><p class="muted fs13">${esc(t('hl.sizeNote'))}</p>`;
-  return `<p class="muted">${esc(found.length ? t('hl.lead', { n: found.length, r: HEALTH_RULES.length }) : t('hl.clean', { r: HEALTH_RULES.length }))}</p>${groups}<h3>${esc(t('hl.size'))}</h3>${size}`;
+  const undo = live && live.undo && live.undoKind === 'duzelt' ? `<div class="btns"><button class="btn" type="button" id="fixUndo" ${live.busy ? 'disabled' : ''}>${esc(t('fix.undo', { n: live.undo }))}</button></div>` : '';
+  const msg = !live ? '' : live.err ? `<div class="impact warn" role="alert"><b>${esc(live.err)}</b></div>` : live.msg ? `<div class="impact" role="status"><b>${esc(live.msg)}</b></div>` : '';
+  return `${msg}${undo}<p class="muted">${esc(found.length ? t('hl.lead', { n: found.length, r: HEALTH_RULES.length }) : t('hl.clean', { r: HEALTH_RULES.length }))}</p>${groups}<h3>${esc(t('hl.size'))}</h3>${size}`;
 }
 
 /* ---------------------------------------------------------------- Measure açıklamaları */
@@ -347,7 +359,7 @@ export function docBodyHtml(t, R, L, EX, ds) {
   switch (ds.tab) {
     case 'sources': return sourcesHtml(t, R, L);
     case 'model': return modelHtml(t, R, L);
-    case 'health': return healthHtml(t, R);
+    case 'health': return healthHtml(t, R, ds.live || null);
     case 'measures': return measuresHtml(t, R, L, EX, ds);
     case 'pages': return pagesHtml(t, R, L);
     default: return lineageHtml(t, R, L, ds);

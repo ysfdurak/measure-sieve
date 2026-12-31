@@ -115,6 +115,12 @@ Ekran '3-silindikten-sonra'
 function Sirali([string]$t) { $a = [string[]]@($t -split "[\r\n]+" | ForEach-Object { $_.Trim().TrimEnd(',') }); [Array]::Sort($a, [StringComparer]::Ordinal); $a -join "`n" }
 $son = Model; $ayni = (Sirali $son) -ceq (Sirali $ilk); Kontrol 'Geri alınca model tanımı ilk hâliyle aynı' $ayni 'fark var'
 if (-not $ayni) { Compare-Object ((Sirali $ilk) -split "`n") ((Sirali $son) -split "`n") | Select-Object -First 30 | ForEach-Object { Write-Host "    $($_.SideIndicator) $($_.InputObject)" } }
+# Sağlık bulgularını açık modelde düzeltme: model gerçekten değişmeli, geri alınca ilk hâline dönmeli
+& node $sur duzelt $Cikti; if ($LASTEXITCODE) { $hata++ }
+$duz = Model; $fark = @(Compare-Object ((Sirali $ilk) -split "`n") ((Sirali $duz) -split "`n")); Kontrol 'Düzeltme açık modelde göründü' ($fark.Count -gt 0) $fark.Count; $fark | Select-Object -First 12 | ForEach-Object { Write-Host "    $($_.SideIndicator) $($_.InputObject)" }
+& node $sur duzeltgeri $Cikti; if ($LASTEXITCODE) { $hata++ }
+$son2 = Model; $ayni2 = (Sirali $son2) -ceq (Sirali $ilk); Kontrol 'Düzeltme geri alınınca model tanımı ilk hâliyle aynı' $ayni2 'fark var'
+if (-not $ayni2) { Compare-Object ((Sirali $ilk) -split "`n") ((Sirali $son2) -split "`n") | Select-Object -First 30 | ForEach-Object { Write-Host "    $($_.SideIndicator) $($_.InputObject)" } }
 Use-Model $dp { param($db) $yeni = [Activator]::CreateInstance(($tom.types | Where-Object { $_.Name -eq 'Measure' -and $_.Namespace -like '*Tabular' } | Select-Object -First 1)); $yeni.Name = 'Deneme Olcusu'; $yeni.Expression = '1'; $db.Model.Tables[0].Measures.Add($yeni); [void]$db.Model.SaveChanges() }
 & node $sur degisti $Cikti; if ($LASTEXITCODE) { $hata++ }
 Stop-Process -Id $surec.Id -Force -ErrorAction SilentlyContinue; Start-Sleep 2

@@ -156,7 +156,7 @@ export function modelHealth(R) {
     if (!keep(c)) return;
     if (!c.hidden && many.has(norm(c.table) + '\u0001' + norm(c.name)) && !tables.get(norm(c.table))?.hidden) add('visibleKey', label(c), c.id);
     if (c.calculated && atoms(c.expr).some(x => x.k === 'ref' && !col(x.table || c.table, x.name) && nodes.some(n => n.kind === 'measure' && norm(n.name) === norm(x.name)))) add('calcColMeasure', label(c), c.id);
-    if (c.calculated && atoms(c.expr).some((x, i, a) => x.k === 'word' && /^(?:TODAY|NOW|UTCNOW|UTCTODAY)$/.test(x.u) && isOp(a[i + 1], '('))) add('todayCol', label(c), c.id);
+    if (c.calculated && !/refresh|updated|yenilen|güncel/i.test(c.name) /* yenileme zamanını yazan sütun: istenen bu */ && atoms(c.expr).some((x, i, a) => x.k === 'word' && /^(?:TODAY|NOW|UTCNOW|UTCTODAY)$/.test(x.u) && isOp(a[i + 1], '('))) add('todayCol', label(c), c.id);
   });
   const rels = (R.relationships || []).filter(r => !sys.has(norm(r.fromTable)) && !sys.has(norm(r.toTable))), linked = new Set(rels.flatMap(r => [norm(r.fromTable), norm(r.toTable)]));
   const relCol = new Set(rels.flatMap(r => [norm(r.fromTable) + '\u0001' + norm(r.fromColumn), norm(r.toTable) + '\u0001' + norm(r.toColumn)]));

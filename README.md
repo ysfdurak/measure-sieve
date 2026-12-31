@@ -51,6 +51,7 @@ Power BI modelini iki açıdan ele alır:
 - **Sayısal doğrulama (MCP, Windows):** Açık Power BI Desktop'ta görsellerin değerlerini temizlikten önce ve sonra hesaplatıp karşılaştırır.
 - **Power BI Desktop düğmesi (Windows):** Dış Araçlar sekmesindeki düğme, açık raporu dosya seçtirmeden kendi penceresinde açar (tarayıcı değil). Kaydedilmemiş model değişiklikleri de görünür. Kullanılmayan ölçüyü onayınla açık modelden siler ve geri alır; önce modelin tanımını yedekler. İnternete çıkmaz. Kurulum: [desktop-dugmesi/README.md](desktop-dugmesi/README.md)
 - Tabular Editor C# betiği ve Power Query `Table.RemoveColumns` adımı üretir.
+- **Komut satırı ve GitHub eylemi:** PBIP klasörünü her PR'da denetler; bulgu ilgili `.tmdl` satırının yanında çıkar ([kurulum](docs/MCP.md#komut-satırı-ve-github-eylemi)).
 - Aynı çekirdek bir MCP sunucusu olarak da çalışır; Claude'a "bu raporda kullanılmayan measure'lar hangileri?" ya da "Ciro kartındaki sayı nereden geliyor?" diye sorabilirsin.
 
 ## Belgele
@@ -182,6 +183,7 @@ Measure Sieve looks at a Power BI model in two ways. **Clean up** finds which me
 - **Numeric verification (MCP, Windows):** computes visual values in an open Power BI Desktop before and after cleanup and compares them.
 - **Power BI Desktop button (Windows):** a button on the External Tools tab opens the current report in its own window without picking a file. Unsaved model changes are included; it never goes online. Unused measures can be deleted from the open model after you confirm, with undo and a backup. Setup: [desktop-dugmesi/README.md](desktop-dugmesi/README.md)
 - PBIX files are never written; save as PBIP (File › Save as › Power BI project) or run the generated script in Tabular Editor.
+- **Command line and GitHub Action:** `uses: ysfdurak/measure-sieve@v1.7.0` checks a PBIP folder in every pull request and shows findings next to the `.tmdl` line ([setup](docs/MCP.md#komut-satırı-ve-github-eylemi)).
 - The same core runs as an MCP server for Claude.
 
 ### Licence

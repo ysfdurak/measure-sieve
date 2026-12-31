@@ -1,7 +1,7 @@
 ﻿# Measure Sieve · Power BI Desktop'taki "External Tools / Dış Araçlar" düğmesi bunu çalıştırır.
 # Ne yapar: açık modelin TANIMINI (tablo, sütun, ölçü, ilişki; veri satırı değil) Desktop'ın kendi motorundan okur, raporun kayıtlı
 # dosyasından sayfaları okur ve sonucu kendi penceresinde gösterir (WebView2; yoksa Edge'in uygulama penceresi). İnternete çıkmaz.
-# Modele yalnız kullanıcı pencerede "sil" ya da "geri al" deyip onaylayınca yazar; yalnız ölçü siler, önce modelin tanımını yedekler.
+# Modele yalnız kullanıcı pencerede "sil", "uygula" ya da "geri al" deyince yazar: kullanılmayan ölçüyü siler ya da dört sağlık bulgusunu düzeltir (gizleme, toplama, biçim, tek bölmeli formül). Önce modelin tanımını yedekler.
 # Windows PowerShell 5.1 ile çalışır (Windows'ta hazır gelir).
 param([string]$Server, [string]$Database, [string]$File, [switch]$NoOpen, [string]$OutFile)
 $ErrorActionPreference = 'Stop'
@@ -271,11 +271,59 @@ function Remove-Measures($wanted) {
     [void]$undo.Add($copies)
   }
 }
+# Sağlık bulgusunu düzeltme: yalnız dört özellik değişir (gizle, toplama, biçim, formül). Eski değerler geri almak için saklanır.
+function Update-Model($wanted) {
+  $before = Get-Definition $bim
+  Use-Model $proc { param($db)
+    $now = Get-Bim $db
+    if ((Get-Definition $now) -cne $before) { throw 'DEGISTI' }
+    Save-Backup $now
+    $model = $db.Model; $old = @(); $clean = { param($x) ([string]$x).Replace("`r`n", "`n").Trim() }
+    foreach ($w in $wanted) {
+      $tb = $model.Tables.Find([string]$w.tablo); if (-not $tb) { throw 'DEGISTI' }
+      $o = if ($w.tur -in 'gizle', 'toplama') { $tb.Columns.Find([string]$w.ad) } elseif ($w.tur -in 'bicim', 'formul') { $tb.Measures.Find([string]$w.ad) } else { throw 'tur' }
+      if (-not $o) { throw 'DEGISTI' }
+      $was = switch ($w.tur) { 'gizle' { $o.IsHidden } 'toplama' { $o.SummarizeBy } 'bicim' { [string]$o.FormatString } 'formul' { [string]$o.Expression } }
+      if ($w.tur -eq 'formul' -and (& $clean $was) -cne (& $clean $w.eski)) { throw 'DEGISTI' }
+      if ($w.tur -eq 'bicim' -and $was) { throw 'DEGISTI' }
+      $old += [pscustomobject]@{ tur = [string]$w.tur; tablo = $tb.Name; ad = $o.Name; onceki = $was; yeni = [string]$w.yeni }
+    }
+    try {
+      foreach ($x in $old) {
+        $tb = $model.Tables.Find($x.tablo)
+        switch ($x.tur) {
+          'gizle' { $tb.Columns.Find($x.ad).IsHidden = $true }
+          'toplama' { $c = $tb.Columns.Find($x.ad); $c.SummarizeBy = [Enum]::Parse($c.SummarizeBy.GetType(), 'None') }
+          'bicim' { $tb.Measures.Find($x.ad).FormatString = $x.yeni }
+          'formul' { $tb.Measures.Find($x.ad).Expression = $x.yeni }
+        }
+      }
+      [void]$model.SaveChanges()
+      # Yazılan formülü motor kabul etmediyse geri dönülür: bozuk ölçü bırakılmaz
+      $bad = @(); foreach ($x in $old) { if ($x.tur -eq 'formul') { $m = $model.Tables.Find($x.tablo).Measures.Find($x.ad); if ($m.ErrorMessage) { $bad += $m.Name } } }
+      if ($bad.Count) { Set-Old $model $old; [void]$model.SaveChanges(); throw ((Say 'Power BI yeni formülü kabul etmedi: ' 'Power BI did not accept the new formula: ') + ($bad -join ', ')) }
+    }
+    catch { try { $model.UndoLocalChanges() } catch { }; throw }
+    [void]$undo.Add($old)
+  }
+}
+function Set-Old($model, $old) {
+  foreach ($x in $old) {
+    $tb = $model.Tables.Find($x.tablo)
+    switch ($x.tur) {
+      'gizle' { $tb.Columns.Find($x.ad).IsHidden = $x.onceki }
+      'toplama' { $tb.Columns.Find($x.ad).SummarizeBy = $x.onceki }
+      'bicim' { $tb.Measures.Find($x.ad).FormatString = $x.onceki }
+      'formul' { $tb.Measures.Find($x.ad).Expression = $x.onceki }
+    }
+  }
+}
+function Get-UndoKind($entry) { if (@($entry)[0].tur) { 'duzelt' } else { 'sil' } }
 function Restore-Measures {
   $last = $undo[$undo.Count - 1]
   Use-Model $proc { param($db)
     $model = $db.Model
-    try { foreach ($c in $last) { $model.Tables.Find($c.tablo).Measures.Add($c.olcu.Clone()) }; [void]$model.SaveChanges() }
+    try { if ((Get-UndoKind $last) -eq 'duzelt') { Set-Old $model $last } else { foreach ($c in $last) { $model.Tables.Find($c.tablo).Measures.Add($c.olcu.Clone()) } }; [void]$model.SaveChanges() }
     catch { try { $model.UndoLocalChanges() } catch { }; throw }
   }
   $undo.RemoveAt($undo.Count - 1)
@@ -288,11 +336,13 @@ function Invoke-Request([string]$json) {
   try {
     switch ($q.is) {
       'sil' { Remove-Measures @($q.olculer); $extra = ',"silinen":' + @($q.olculer).Count }
-      'geri' { if ($undo.Count) { $extra = ',"dondu":' + (Restore-Measures) } }
+      'duzelt' { Update-Model @($q.duzeltmeler); $extra = ',"duzelen":' + @($q.duzeltmeler).Count }
+      'geri' { if ($undo.Count) { $k = Get-UndoKind $undo[$undo.Count - 1]; $extra = ',"dondu":' + (Restore-Measures) + ',"donen":' + (Json $k) } }
     }
     $data = Get-Data
     $n = if ($undo.Count) { @($undo[$undo.Count - 1]).Count } else { 0 }
-    return '{"is":"veri","geri":' + $n + $extra + ',"veri":' + $data + '}'
+    $kind = if ($undo.Count) { Get-UndoKind $undo[$undo.Count - 1] } else { '' }
+    return '{"is":"veri","geri":' + $n + ',"geriTur":' + (Json $kind) + $extra + ',"veri":' + $data + '}'
   } catch {
     $m = Get-Message $_; $code = ''; $data = ''
     if ($m -match 'DEGISTI') { $code = 'degisti'; $data = ',"veri":' + (Get-Data) }

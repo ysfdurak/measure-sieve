@@ -1,0 +1,26 @@
+name: Measure Sieve
+description: Checks a Power BI project (PBIP, PBIX, PBIT) for broken fields, wrong-number risks and unused items, and shows findings next to the line in the pull request.
+author: ysfdurak
+branding: { icon: filter, color: blue }
+inputs:
+  path: { description: 'PBIP folder or .pbix / .pbit file', default: '.' }
+  fail-on: { description: 'high, medium, info or none', default: high }
+  baseline: { description: 'JSON of an earlier run; only new findings stop the check', default: '' }
+  off: { description: 'Comma separated rules to skip', default: '' }
+  lang: { description: 'en or tr', default: en }
+  json: { description: 'Write the result as JSON to this path', default: '' }
+  sarif: { description: 'Write SARIF to this path (for github/codeql-action/upload-sarif)', default: '' }
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: npm ci --prefix "$GITHUB_ACTION_PATH/mcp" --omit=dev --ignore-scripts --no-audit --no-fund --silent
+    # Girdiler ortam değişkeniyle geçer: iş akışındaki metin kabuk komutu olarak çalışamaz
+    - shell: bash
+      env: { P: '${{ inputs.path }}', F: '${{ inputs.fail-on }}', B: '${{ inputs.baseline }}', O: '${{ inputs.off }}', L: '${{ inputs.lang }}', J: '${{ inputs.json }}', S: '${{ inputs.sarif }}' }
+      run: |
+        a=("$P" "--fail-on=$F" "--lang=$L" --md "$RUNNER_TEMP/measure-sieve.md")
+        [ -n "$B" ] && a+=(--baseline "$B"); [ -n "$O" ] && a+=(--off "$O"); [ -n "$J" ] && a+=(--json "$J"); [ -n "$S" ] && a+=(--sarif "$S")
+        kod=0; node "$GITHUB_ACTION_PATH/mcp/cli.mjs" "${a[@]}" || kod=$?
+        [ -f "$RUNNER_TEMP/measure-sieve.md" ] && head -c 900000 "$RUNNER_TEMP/measure-sieve.md" >> "$GITHUB_STEP_SUMMARY"
+        exit $kod
