@@ -65,7 +65,7 @@ const HITS = {
   filterTable: measure('Kırmızı', 'CALCULATE([Ciro], FILTER(Ürün, Ürün[Ad] = "Kırmızı"))'),
   summarizeExt: measure('Ürün Ort', 'AVERAGEX(SUMMARIZE(Satış, Satış[ÜrünKodu], "t", SUM(Satış[Tutar])), [t])'),
   repeatRef: measure('Renk', 'SWITCH(TRUE(), [Ciro] > 100, "a", [Ciro] > 50, "b", [Ciro] > 20, "c", [Ciro] > 5, "d")'),
-  formatMeasure: measure('Yazı', 'FORMAT([Ciro], "#,0")'),
+  formatMeasure: measure('Biçimli Ciro', 'FORMAT([Ciro], "#,0")'),
   plusZero: measure('Sıfırlı', '[Ciro] + 0'),
   calcColMeasure: [md => T(md, 'Ürün').columns.push({ type: 'calculated', name: 'Toplam', dataType: 'decimal', summarizeBy: 'none', expression: '[Ciro]' }), [sel('Column', 'Ürün', 'Toplam')]],
   visibleKey: [md => { delete C(md, 'Satış', 'ÜrünKodu').isHidden; }],
@@ -90,10 +90,18 @@ test('Yeni kuralların susması gereken yerler', async () => {
     'CALCULATE([Ciro], Takvim[Yıl] = YEAR(TODAY()))', 'CALCULATE([Ciro], Takvim[Gün] >= DATE(2026, 4, 3))', 'CALCULATE([Ciro], Takvim[Gün] >= DATEVALUE("2026-04-03"))',
     'SUMX(Ürün, IF(SEARCH("k", Ürün[Ad], 1, 0) > 0, [Ciro]))', 'CALCULATE([Ciro], Ürün[Ad] = "K")', 'CALCULATE([Ciro], FILTER(Ürün, [Ciro] > 5))', 'CALCULATE([Ciro], FILTER(ALL(Ürün), Ürün[Ad] = "K"))',
     'ADDCOLUMNS(SUMMARIZE(Satış, Satış[ÜrünKodu]), "t", 1)', 'CALCULATE([Ciro], Ürün[Ad] = "a") - CALCULATE([Ciro], Ürün[Ad] = "b") + CALCULATE([Ciro], Ürün[Ad] = "c") * CALCULATE([Ciro], Ürün[Ad] = "d")',
-    '"Toplam " & FORMAT([Ciro], "#,0")', '[Ciro] + 10', '[Ciro] * 2 // + 0'];
+    '"Toplam " & FORMAT([Ciro], "#,0")', '[Ciro] + 10', '[Ciro] * 2 // + 0',
+    // 31 Aralık 2026: 853 açık kaynak depodaki 2.227 gerçek modelde çıkan yanlış alarmlar
+    'VAR h = [Ciro] RETURN IF(h = 0, BLANK(), 1 / h)', '[Ciro] / MONTH(TODAY())', 'IF([Ciro] <> 0, 5 / [Ciro])', 'IF([Ciro] = BLANK() || [Ciro] = 0, "beyaz", "yeşil")',
+    'SUMX(Ürün, LEN(LEFT(Ürün[Ad], FIND("_", Ürün[Ad] & "_") - 1)))', 'FORMAT([Ciro], "mmm yyyy", "en-US")', 'FORMAT([Ciro], "Short Date")',
+    'CALCULATE([Ciro], REMOVEFILTERS(Takvim), DATESINPERIOD(Satış[Tarih], MAX(Satış[Tarih]), -7, DAY))',
+    'COUNTROWS(FILTER(Ürün, [Ciro] > 1 && [Ciro] < 9)) + MAXX(Ürün, [Ciro]) + SUMX(Ürün, [Ciro])'];
   for (const e of quiet) assert.deepEqual((await run(...measure('X', e))).codes, [], e);
+  assert.deepEqual((await run(...measure('Ciro FY26', 'CALCULATE([Ciro], Takvim[Yıl] = 2026)'))).codes, []);
+  assert.deepEqual((await run(...measure('Ciro etiketi', 'FORMAT([Ciro], "#,0")'))).codes, [], 'etiket metin olmak için yazılır');
+  for (const [e, c] of [['1 / [Ciro]', 'divide'], ['1 / SUM(Satış[Tutar])', 'divide'], ['VAR h = [Ciro] RETURN IF(h > 5, 1 / h)', 'divide'], ['IF([Ciro] = BLANK(), 1, 2)', 'eqBlank'], ['SUMX(Ürün, FIND("_", Ürün[Ad] & "-"))', 'searchNoAlt']]) assert.deepEqual((await run(...measure('X', e))).codes, [c], e);
   assert.deepEqual((await run(...measure('Ciro 2026', 'CALCULATE([Ciro], Takvim[Yıl] = 2026)'))).codes, [], 'yıl adında yazıyorsa bilerek sabittir');
-  for (const q of ['let K = Kaynak /* Table.FirstN(K, 5) */ in K', 'let K = Sql.Database("srv-latest.firma.com", "Depo"), X = Kaynak in K', 'let K = Web.Contents("https://devices.firma.com/a"), X = Kaynak in K', 'let K = File.Contents("\\\\sunucu\\ortak\\a.xlsx"), X = Kaynak in K'])
+  for (const q of ['let K = Kaynak, S = Table.FirstN(K, 0) in S', 'let K = Kaynak, S = Table.FirstN(K, 1) in S', 'let K = Web.Contents("https://firma.sharepoint.com/personal/dev1_firma/a.xlsx"), X = Kaynak in K', 'let K = Kaynak /* Table.FirstN(K, 5) */ in K', 'let K = Sql.Database("srv-latest.firma.com", "Depo"), X = Kaynak in K', 'let K = Web.Contents("https://devices.firma.com/a"), X = Kaynak in K', 'let K = File.Contents("\\\\sunucu\\ortak\\a.xlsx"), X = Kaynak in K'])
     assert.deepEqual((await run(md => { T(md, 'Satış').partitions = m(q); })).codes, [], q);
   const auto = md => { md.tables.push({ name: 'LocalDateTable_1', columns: [col('Date', 'dateTime')], partitions: [{ source: { type: 'calculated', expression: 'CALENDAR(1,2)' } }] }); md.relationships.push({ name: 'z', fromTable: 'Takvim', fromColumn: 'Gün', toTable: 'LocalDateTable_1', toColumn: 'Date' }); };
   const [add, extra] = measure('YBB', 'TOTALYTD([Ciro], Takvim[Gün])');

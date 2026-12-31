@@ -31,17 +31,16 @@ function userels(expr) {
   });
   return out;
 }
-/** Sabit olmayan bir değere "/" ile bölme. 100, 1000 gibi sayıya bölmek güvenlidir. */
-const dividesByValue = toks => toks.some((k, i) => k.t === 'text' && [...k.v.matchAll(/\//g)].some(m => {
-  const rest = k.v.slice(m.index + 1).trimStart();
-  return rest ? !/^\d/.test(rest) : !!toks[i + 1];
-}));
-
 // ---- İkinci grup (30 Aralık 2026): formülün parçalarına bakan kurallar
 const RATIO = /^(?:oran|oranı|orani|rate|ratio|pct|percent|percentage|yüzde|yuzde|yüzdesi|margin|marj|marjı|%)$/i;
 const YEAR = /^(?:year|yıl|yil|yılı|yili)$/i;
 const TI = /^(?:TOTALYTD|TOTALQTD|TOTALMTD|DATESYTD|DATESQTD|DATESMTD|SAMEPERIODLASTYEAR|DATEADD|DATESBETWEEN|DATESINPERIOD|PARALLELPERIOD|PREVIOUSYEAR|PREVIOUSQUARTER|PREVIOUSMONTH|PREVIOUSDAY|NEXTYEAR|NEXTQUARTER|NEXTMONTH|NEXTDAY)$/;
 const TEXT_DATE = /^\s*(\d{1,2})[./-](\d{1,2})[./-]\d{4}\b/;
+// Metin üretmek için yazılmış ölçü (etiket, başlık, ipucu) ve tarih biçimi: sayı kaybı yoktur
+const LABEL = /label|text|title|caption|tooltip|subtitle|etiket|metin|yaz[ıi]|başl[ıi]k|affich|t[íi]tulo|html|faq|updated|güncel/i;
+const DATE_FORMAT = /(?:^|[^a-z])(?:d{1,4}|m{3,4}|yy(?:yy)?|hh?|nn|ss)(?:[^a-z]|$)|(?:short|long|medium|general) (?:date|time)/i;
+// Satır satır gezen işlevler: içlerindeki ölçü her satır için ayrı hesaplanır, dıştaki VAR onun yerine geçmez
+const PER_ROW = /^(?:CALCULATE|CALCULATETABLE|FILTER|ADDCOLUMNS|SELECTCOLUMNS|SUMMARIZE|SUMMARIZECOLUMNS|TOPN|GENERATE|GENERATEALL|GROUPBY|RANKX|CONCATENATEX|SUMX|AVERAGEX|MINX|MAXX|COUNTX|COUNTAX|PRODUCTX|MEDIANX|STDEVX\.[SP]|PERCENTILEX\.(?:INC|EXC))$/;
 export const PAGE_LIMIT = 20;
 /** Formülü sözcük, sayı, işleç, metin ve başvurulara ayırır. Yorum atılır. */
 function atoms(expr) {
@@ -65,7 +64,22 @@ function argsOf(a, i) {
   }
   return null;
 }
+/**
+ * Sıfır olabilecek bir değere "/" ile bölme. Güvenli sayılanlar: sayıya bölmek, takvim işlevleri (MONTH … sıfır vermez),
+ * formülün kendisinin sıfıra karşı sınadığı değer (IF ( t = 0, BLANK(), a / t )).
+ */
+function dividesByValue(a) {
+  const key = x => x && (x.k === 'word' || x.k === 'ref') ? norm(x.v) : null, checked = new Set();
+  a.forEach((x, i) => { if (x.k === 'num' && +x.v === 0 && a[i - 1] && /^(?:=|==|<>|>|<=)$/.test(a[i - 1].v) && key(a[i - 2])) checked.add(key(a[i - 2])); });
+  return a.some((x, i) => {
+    if (!isOp(x, '/')) return false; const b = a[i + 1]; if (!b || b.k === 'num') return false;
+    if (b.k === 'word' && isOp(a[i + 2], '(')) return !/^(?:MONTH|YEAR|DAY|QUARTER|WEEKNUM|WEEKDAY|PI|EXP)$/.test(b.u);
+    return !checked.has(key(b));
+  });
+}
 const textOf = a => a.map(x => (x.k === 'string' ? x.v : x.v.toLowerCase())).join(' ');
+/** FIND("_", x & "_"): aranan parça metnin sonuna eklenmiş, bulunamama hatası olamaz */
+const alwaysFound = g => !!g[0] && !!g[1] && g[0].length === 1 && g[0][0].k === 'string' && g[1].length > 2 && g[1][g[1].length - 1].k === 'string' && g[1][g[1].length - 1].v === g[0][0].v && isOp(g[1][g[1].length - 2], '&');
 /** Tek başına tablo adı mı ('Satış' ya da Satış)? */
 const tableOnly = (a, tables) => (a.length === 1 && (a[0].k === 'table' ? tables.get(norm(a[0].table)) : a[0].k === 'word' ? tables.get(norm(a[0].v)) : null)) || null;
 /** SWITCH ( TRUE (), x > 10, …, x > 100, … ): ilk koşul ikincinin bütün satırlarını alır */
@@ -114,8 +128,14 @@ export function modelHealth(R) {
     if (c.calculated && calls(code(c.expr), /\bRELATED\s*\(\s*$/i)) add('relatedCol', label(c), c.id);
     if (c.dataType === 'double' && !c.calculated && !R.tables[c.tableId].calculated) add('doubleCol', label(c), c.id);
   });
+  // Ölçünün sonucu metin mi: "= BLANK()" orada sıfırla karışmaz
+  const textual = m => { const a = atoms(m.expr); let i = 0; a.forEach((x, k) => { if (x.k === 'word' && x.u === 'RETURN') i = k + 1; }); const f = a[i]; if (!f) return false;
+    if (f.k === 'string' || (f.k === 'word' && /^(?:FORMAT|CONCATENATEX?|UPPER|LOWER|LEFT|RIGHT|MID|SUBSTITUTE|TRIM)$/.test(f.u)) || a.slice(i).some(x => isOp(x, '&'))) return true;
+    const p = f.k === 'word' && /^(?:IF|SWITCH|SELECTEDVALUE)$/.test(f.u) ? argsOf(a, i) : null; if (!p) return false;
+    if (f.u === 'SELECTEDVALUE') { const c = p.args[0] && p.args[0][0]; return !!c && c.k === 'ref' && !!c.table && (col(c.table, c.name) || {}).dataType === 'string'; }
+    return p.args.slice(1).some(g => g.length === 1 && g[0].k === 'string') && !(f.u === 'SWITCH' && !p.args.slice(2).some(g => g.length === 1 && g[0].k === 'string')); };
   const tables = new Map(user.map(t => [norm(t.name), t])), measureOf = x => !x.table && nodes.find(n => n.kind === 'measure' && norm(n.name) === norm(x.name));
-  const numeric = x => { if (measureOf(x)) return true; const c = x.table ? col(x.table, x.name) : null; return !!c && NUMERIC.has(c.dataType); };
+  const numeric = x => { const m = measureOf(x); if (m) return !textual(m); const c = x.table ? col(x.table, x.name) : null; return !!c && NUMERIC.has(c.dataType); };
   const many = new Set((R.relationships || []).filter(r => r.active && r.fromCard === 'many' && r.toCard === 'one' && !sys.has(norm(r.toTable))).map(r => norm(r.fromTable) + '\u0001' + norm(r.fromColumn)));
   (R.relationships || []).forEach(r => {
     if (!r.active || sys.has(norm(r.fromTable)) || sys.has(norm(r.toTable))) return;
@@ -126,7 +146,7 @@ export function modelHealth(R) {
   columns.forEach(c => {
     if (!keep(c)) return;
     if (!c.hidden && many.has(norm(c.table) + '\u0001' + norm(c.name)) && !tables.get(norm(c.table))?.hidden) add('visibleKey', label(c), c.id);
-    if (c.calculated && [...c.uses].some(i => R.nodes[i].kind === 'measure')) add('calcColMeasure', label(c), c.id);
+    if (c.calculated && atoms(c.expr).some(x => x.k === 'ref' && !col(x.table || c.table, x.name) && nodes.some(n => n.kind === 'measure' && norm(n.name) === norm(x.name)))) add('calcColMeasure', label(c), c.id);
     if (c.calculated && atoms(c.expr).some((x, i, a) => x.k === 'word' && /^(?:TODAY|NOW|UTCNOW|UTCTODAY)$/.test(x.u) && isOp(a[i + 1], '('))) add('todayCol', label(c), c.id);
   });
   const formulas = [...measures, ...columns.filter(c => c.calculated && keep(c))];
@@ -140,9 +160,9 @@ export function modelHealth(R) {
         if (f === 'IF' && g.length === 3 && textOf(g[1]) === textOf(g[2])) say('sameBranch');
         if (isM && f === 'RANKX' && g.length >= 2 && !(g[2] || []).length && tableOnly(g[0], tables) && g[1].some(z => (z.k === 'ref' && measureOf(z)) || (z.k === 'word' && /^(?:SUM|SUMX|COUNT|COUNTROWS|AVERAGE|MAX|MIN|CALCULATE|DISTINCTCOUNT)$/.test(z.u))) && !a.some(z => z.k === 'word' && /^(?:ALL|ALLSELECTED|ALLEXCEPT|REMOVEFILTERS)$/.test(z.u))) say('rankTable');
         if (isM && f === 'AVERAGE' && g.length === 1 && g[0].length === 1 && g[0][0].k === 'ref' && (RATIO.test(words(g[0][0].name).pop() || '') || /%\s*$/.test(g[0][0].name))) say('avgRatio');
-        if (isM && TI.test(f)) { const c = (/^TOTAL/.test(f) ? g[1] : g[0]) || []; if (c.length === 1 && c[0].k === 'ref' && c[0].table && many.has(norm(c[0].table) + '\u0001' + norm(c[0].name)) && !/time/i.test(tables.get(norm(c[0].table))?.dataCategory || '')) say('tiFactDate', { m: label(n), c: `${c[0].table}[${c[0].name}]` }); }
+        if (isM && TI.test(f)) { const c = (/^TOTAL/.test(f) ? g[1] : g[0]) || []; if (c.length === 1 && c[0].k === 'ref' && c[0].table && many.has(norm(c[0].table) + '\u0001' + norm(c[0].name)) && !/time/i.test(tables.get(norm(c[0].table))?.dataCategory || '') && !(/^DATES(?:BETWEEN|INPERIOD)$/.test(f) && a.some(z => z.k === 'word' && /^(?:ALL|REMOVEFILTERS)$/.test(z.u)))) say('tiFactDate', { m: label(n), c: `${c[0].table}[${c[0].name}]` }); }
         if (f === 'DATEVALUE' && g.length === 1 && g[0].length === 1 && g[0][0].k === 'string') { const d = TEXT_DATE.exec(g[0][0].val || ''); if (d && d[1] !== d[2]) say('dateText'); }
-        if ((f === 'SEARCH' || f === 'FIND') && p && g.length < 4 && !guarded) say('searchNoAlt');
+        if ((f === 'SEARCH' || f === 'FIND') && p && g.length < 4 && !guarded && !alwaysFound(g)) say('searchNoAlt');
         if (/^CALCULATE(?:TABLE)?$/.test(f)) g.slice(1).forEach(y => {
           if (!(y[0] && y[0].k === 'word' && y[0].u === 'FILTER')) return;
           const q = argsOf(y, 0), t = q && q.args.length === 2 && q.end === y.length - 1 ? tableOnly(q.args[0], tables) : null; if (!t) return;
@@ -151,14 +171,14 @@ export function modelHealth(R) {
         if (f === 'SUMMARIZE' && g.some((y, j) => j > 1 && y.length === 1 && y[0].k === 'string')) say('summarizeExt');
       }
       // [ölçü] = BLANK(): sıfır da boşa eşit sayılır. == ayırt eder
-      if (x.k === 'op' && (x.v === '=' || x.v === '<>') && a[i + 1] && a[i + 1].k === 'word' && a[i + 1].u === 'BLANK' && a[i - 1] && a[i - 1].k === 'ref' && numeric(a[i - 1])) say('eqBlank');
-      if (isM && x.k === 'ref' && YEAR.test(words(x.name).pop() || '') && a[i + 1] && /^==?$/.test(a[i + 1].v) && a[i + 2] && a[i + 2].k === 'num' && /^20\d\d$/.test(a[i + 2].v) && !n.name.includes(a[i + 2].v)) say('hardYear', { m: label(n), y: a[i + 2].v });
+      if (x.k === 'op' && (x.v === '=' || x.v === '<>') && a[i + 1] && a[i + 1].k === 'word' && a[i + 1].u === 'BLANK' && a[i - 1] && a[i - 1].k === 'ref' && numeric(a[i - 1]) && !a.some((z, q) => z.k === 'num' && +z.v === 0 && a[q - 1] && /^(?:=|==|<>|>)$/.test(a[q - 1].v) && a[q - 2] && a[q - 2].k === 'ref' && norm(a[q - 2].name) === norm(a[i - 1].name))) say('eqBlank');
+      if (isM && x.k === 'ref' && YEAR.test(words(x.name).pop() || '') && a[i + 1] && /^==?$/.test(a[i + 1].v) && a[i + 2] && a[i + 2].k === 'num' && /^20\d\d$/.test(a[i + 2].v) && !new RegExp(`${a[i + 2].v}|(?<!\\d)${a[i + 2].v.slice(2)}(?!\\d)`).test(n.name)) say('hardYear', { m: label(n), y: a[i + 2].v });
     });
     if (!isM) return;
-    const f0 = a[0].k === 'word' && a[0].u === 'FORMAT' ? argsOf(a, 0) : null; if (f0 && f0.end === a.length - 1) say('formatMeasure');
+    const f0 = a[0].k === 'word' && a[0].u === 'FORMAT' ? argsOf(a, 0) : null; if (f0 && f0.end === a.length - 1 && !LABEL.test(n.name) && !DATE_FORMAT.test(((f0.args[1] || [])[0] || {}).val || '')) say('formatMeasure');
     if (a.length > 2 && a[a.length - 1].k === 'num' && +a[a.length - 1].v === 0 && isOp(a[a.length - 2], '+')) say('plusZero');
-    const count = new Map(), other = new Set(); // CALCULATE içindeki başvuru başka süzgeçle hesaplanır, tekrar değildir
-    a.forEach((x, i) => { if (x.k === 'word' && /^CALCULATE(?:TABLE)?$/.test(x.u)) { const p = argsOf(a, i); if (p) for (let j = i; j < p.end; j++) other.add(j); } });
+    const count = new Map(), other = new Set(); // CALCULATE ve satır gezen işlevlerin içi başka bağlamda hesaplanır, tekrar değildir
+    a.forEach((x, i) => { if (x.k === 'word' && PER_ROW.test(x.u)) { const p = argsOf(a, i); if (p) for (let j = i; j < p.end; j++) other.add(j); } });
     a.forEach((x, i) => { if (x.k === 'ref' && !other.has(i) && measureOf(x)) count.set(norm(x.name), (count.get(norm(x.name)) || 0) + 1); });
     const top = [...count.values()].sort((p, q) => q - p)[0]; if (top >= 4) say('repeatRef');
   });
@@ -166,10 +186,11 @@ export function modelHealth(R) {
   const quer = [...user.flatMap(t => (t.queries || []).map(q => ({ name: t.name, expr: q.expr }))), ...(R.expressions || [])], once = new Set();
   quer.forEach(q => {
     const x = String(q.expr || ''), bare = stripM(x), say = c => { if (!once.has(c + q.name)) { once.add(c + q.name); add(c, q.name); } };
-    if (/\bTable\.FirstN\s*\([^()]*,\s*\d+\s*\)/.test(bare)) say('firstN');
+    if (/(?:^|=|\bin\b)\s*Table\.FirstN\s*\([^()]*,\s*(?:[2-9]|\d{2,})\s*\)/.test(bare)) say('firstN'); // 0 boş tablo, 1 tek değer almak içindir
     if (/\bTable\.RemoveRowsWithErrors\s*\(/.test(bare)) say('dropErrors');
     if (/"[A-Za-z]:\\Users\\/i.test(x)) say('localPath');
-    if (/\b(?:Sql\.Databases?|PostgreSQL\.Database|MySQL\.Database|Oracle\.Database|Odbc\.DataSource|Web\.Contents|OData\.Feed)\s*\(\s*"(?:[^"]*[/=;@.-])?(?:localhost|127\.0\.0\.1|\.|\(local\)|test|dev|uat|staging)(?:[-./;\\:\d][^"]*)?"/i.test(x)) say('devSource');
+    const src = [...x.matchAll(/\b(?:Sql\.Databases?|PostgreSQL\.Database|MySQL\.Database|Oracle\.Database|Odbc\.DataSource|Web\.Contents|OData\.Feed)\s*\(\s*"([^"]*)"/gi)].map(m => (/^https?:\/\/([^/?#]*)/i.exec(m[1]) || [0, m[1]])[1]); // adresin yalnız sunucu adı: yoldaki "dev1_" kullanıcı adıdır
+    if (src.some(v => /^(?:.*[/=;@.-])?(?:localhost|127\.0\.0\.1|\.|\(local\)|test|dev|uat|staging)(?:[-./;\\:\d].*)?$/i.test(v))) say('devSource');
   });
   (R.reports || []).forEach(r => Object.entries(r.pageVisuals || {}).forEach(([page, n]) => { if (n > PAGE_LIMIT) add('manyVisuals', { page, n }); }));
   if (R.autoDate) got.set('autoDate', { items: [], nodes: [], n: R.autoDate });
@@ -184,7 +205,7 @@ export function modelHealth(R) {
   measures.forEach(m => {
     if (!m.expr) return;
     const t = code(m.expr);
-    if (dividesByValue(t)) add('divide', label(m), m.id);
+    if (dividesByValue(atoms(m.expr))) add('divide', label(m), m.id);
     if (calls(t, /\bIFERROR\s*\(/i)) add('iferror', label(m), m.id);
     if (calls(t, /\bEVALUATEANDLOG\s*\(/i)) add('evalLog', label(m), m.id);
     const solid = t.filter(k => k.t !== 'text' || k.v.trim());
