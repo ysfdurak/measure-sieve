@@ -109,7 +109,7 @@ Kontrol 'Ölçüler açık modelden gerçekten silindi' ($ara.Length -lt $ilk.Le
 Kontrol 'Silmeden önce yedek alındı' (@(Get-ChildItem "$env:LOCALAPPDATA\MeasureSieve\yedek" -Filter '*.bim').Count -ge 1) ''
 Ekran '3-silindikten-sonra'
 & node $sur geri $Cikti; if ($LASTEXITCODE) { $hata++ }
-function Sirali([string]$t) { ($t -split "[\r\n]+" | ForEach-Object { $_.Trim().TrimEnd(',') } | Sort-Object) -join "`n" }
+function Sirali([string]$t) { $a = [string[]]@($t -split "[\r\n]+" | ForEach-Object { $_.Trim().TrimEnd(',') }); [Array]::Sort($a, [StringComparer]::Ordinal); $a -join "`n" }
 $son = Model; $ayni = (Sirali $son) -ceq (Sirali $ilk); Kontrol 'Geri alınca model tanımı ilk hâliyle aynı' $ayni 'fark var'
 if (-not $ayni) { Compare-Object ((Sirali $ilk) -split "`n") ((Sirali $son) -split "`n") | Select-Object -First 30 | ForEach-Object { Write-Host "    $($_.SideIndicator) $($_.InputObject)" } }
 Use-Model $dp { param($db) $yeni = [Activator]::CreateInstance(($tom.types | Where-Object { $_.Name -eq 'Measure' -and $_.Namespace -like '*Tabular' } | Select-Object -First 1)); $yeni.Name = 'Deneme Olcusu'; $yeni.Expression = '1'; $db.Model.Tables[0].Measures.Add($yeni); [void]$db.Model.SaveChanges() }

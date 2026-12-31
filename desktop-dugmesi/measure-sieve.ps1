@@ -295,6 +295,14 @@ function Find-WebView {
   return $null
 }
 function Write-Steps { try { [System.IO.File]::WriteAllLines((Join-Path $here 'son-acilis.txt'), [string[]]$steps) } catch { } }   # yalnız süreler; yavaşlığın nerede olduğunu gösterir
+# Ölçekli ekranda (%125, %150) pencere bulanık çizilmesin: süreç, ilk pencere açılmadan ölçekten haberdar edilir
+function Set-Dpi {
+  try {
+    $m = [AppDomain]::CurrentDomain.DefineDynamicAssembly((New-Object System.Reflection.AssemblyName 'MsDpi'), 'Run').DefineDynamicModule('m').DefineType('Dpi', 'Public')
+    [void]$m.DefinePInvokeMethod('SetProcessDPIAware', 'user32.dll', 'Public, Static, PinvokeImpl', 'Standard', [bool], [Type]::EmptyTypes, 'Winapi', 'Auto').SetImplementationFlags('PreserveSig')
+    [void]$m.CreateType()::SetProcessDPIAware()
+  } catch { }
+}
 function Show-Window {
   [System.Windows.Forms.Application]::EnableVisualStyles()
   $script:form = New-Object System.Windows.Forms.Form -Property @{ Text = 'Measure Sieve'; StartPosition = 'CenterScreen'; ClientSize = (New-Object System.Drawing.Size(1280, 820)); MinimumSize = (New-Object System.Drawing.Size(560, 420)); BackColor = [System.Drawing.Color]::White }
@@ -331,6 +339,7 @@ try {
   if (-not $Server) { throw (Say 'Bu araç Power BI Desktop''taki Dış Araçlar düğmesinden açılır; açık bir rapor gerekir.' 'Open this tool from the External Tools button in Power BI Desktop with a report open.') }
   if (-not $NoOpen) {
     Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+    Set-Dpi
     $new = $false; $signal = New-Object System.Threading.EventWaitHandle($false, 'AutoReset', ('Local\MeasureSieve-' + ($Server -replace '\W', '_')), [ref]$new)
     if (-not $new) { [void]$signal.Set(); return }
     Step 'basladi' ''

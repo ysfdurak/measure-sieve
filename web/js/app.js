@@ -154,6 +154,7 @@ const rowKey = x => x.nodes && Array.isArray(x.nodes) ? key('table', x.id) : key
 function itemsOfTab() { const R = state.view; if (!R) return []; return state.tab === 'table' ? R.tableItems : state.tab === 'all' ? R.items : R.items.filter(n => n.kind === state.tab); }
 const useCount = x => (x.usages ? x.usages.length : 0) + (x.usedBy ? x.usedBy.size : x.usedByNodes ? x.usedByNodes.size : 0) + (x.structural ? x.structural.length : 0);
 const sizeOf = x => (x.nodes && Array.isArray(x.nodes) ? x.nodes.reduce((s, i) => s + (state.view.nodes[i].size || 0), 0) : x.size || 0);
+const sizeText = b => (b < 102400 ? Math.max(1, Math.round(b / 1024)) + ' KB' : mbText(t, b));
 const kindOf = x => t('kind.' + (x.nodes && Array.isArray(x.nodes) ? 'table' : x.kind));
 const SORT_BY = { name: (a, b) => a.name.localeCompare(b.name, lang), table: (a, b) => (a.table || '').localeCompare(b.table || '', lang), kind: (a, b) => kindOf(a).localeCompare(kindOf(b), lang), uses: (a, b) => useCount(a) - useCount(b), size: (a, b) => sizeOf(a) - sizeOf(b), status: (a, b) => STATUS_ORDER.indexOf(a.status) - STATUS_ORDER.indexOf(b.status) };
 function sorted() {
@@ -204,6 +205,8 @@ function renderTop() {
   if (R.broken.length) html += `<div class="notice err"><b>${esc(t('brk.title', { n: R.broken.length }))}</b><span>${esc(t('brk.text', { names: listNames(t, brokenNames(R), 6) }))}</span></div>`;
   if (R.missing.length) html += `<div class="notice err"><b>${esc(t('miss.title', { n: R.missing.length }))}</b><span>${esc(t('miss.text', { names: listNames(t, missingNames(t, R), 6) }))}</span></div>`;
   if (R.autoDate && state.tab !== 'measure') html += `<div class="notice info"><b>${esc(t('auto.title', { n: R.autoDate }))}</b><span>${esc(t('auto.text'))}</span></div>`;
+  // Pencerede uyarılar tek satırda toplanır, dokununca açılır; okunamayan dosya uyarısı hep açıktır
+  if (pencere && html && !stop.length && !notes.some(x => x.err)) { const was = $('#notices details'), n = (html.match(/class="notice/g) || []).length; html = `<details class="toplu" ${was && was.open ? 'open' : ''}><summary>${esc(t('desk.notes', { n }))}</summary>${html}</details>`; }
   $('#notices').innerHTML = html;
   const all = sorted(), list = sampleByStatus(all, MAP_MAX, STATUS_ORDER), sieve = $('#sieve');
   sieve.classList.toggle('dense', list.length > 80);
@@ -258,7 +261,7 @@ function liveMeasures(R) {
 }
 function liveHtml(R, plan) {
   const L = state.live, sz = plan.units.reduce((s, u) => s + [...u.members].reduce((a, i) => a + (R.nodes[i].size || 0), 0), 0), all = R.nodes.reduce((s, n) => s + (n.size || 0), 0);
-  const gain = sz && all ? `<p class="gain" id="gain">${t('live.gain', { mb: esc(mbText(t, sz)), p: esc(Math.max(1, Math.round(100 * sz / all))) })}</p>` : '';
+  const gain = sz && all ? `<p class="gain" id="gain">${t('live.gain', { mb: esc(sizeText(sz)), p: esc(Math.max(1, Math.round(100 * sz / all))) })}</p>` : '';
   if (!host || notFullyRead(R)) return gain;
   const ms = liveMeasures(R), busy = !!L.busy;
   const undo = L.undo ? `<button class="btn" type="button" id="liveUndo" ${busy ? 'disabled' : ''}>${esc(t('live.undo', { n: L.undo }))}</button>` : '';
@@ -366,7 +369,7 @@ function renderList() {
         </button>
         ${pencere ? `<span class="c-table" title="${esc(x.table || '')}">${esc(isTable ? '' : x.table)}</span><span class="c-kind">${esc(kindOf(x))}</span>` : ''}
         <span class="pill" data-s="${esc(x.status)}">${esc(t('st.' + x.status))}</span>
-        ${pencere ? `<span class="c-num">${useCount(x)}</span><span class="c-num">${sizeOf(x) ? esc(mbText(t, sizeOf(x))) : ''}</span><span class="c-why" title="${esc(reasonText(t, x.reason))}">${esc(reasonText(t, x.reason))}</span>` : ''}
+        ${pencere ? `<span class="c-num">${useCount(x)}</span><span class="c-num">${sizeOf(x) ? esc(sizeText(sizeOf(x))) : ''}</span><span class="c-why" title="${esc(reasonText(t, x.reason))}">${esc(reasonText(t, x.reason))}</span>` : ''}
       </div>
       ${open ? detailHtml(x, R) : ''}
     </li>`;
@@ -670,7 +673,8 @@ async function loadDesktop(d) {
   const keep = rememberView(); state.desk = { name: d.name, savedAt: d.savedAt };
   if (d.boyut && x.models[0]) { const by = new Map(d.boyut.map(([a, c, b]) => [a + '\u0001' + c, b])); x.models[0].model.tables.forEach(tb => tb.columns.forEach(c => { c.size = by.get(tb.name + '\u0001' + c.name) || 0; })); }
   x.models.forEach(m => { m.format = 'pbix'; });   // elde dosyanın tamamı yok: temizlenmiş kopya buradan üretilmez, betik üretilir
-  state.sample = false; state.extractions = [x];
+  // Kullanıcının pencerede eklediği başka raporlar yenilemede kalır: yoksa onların kullandığı ölçü silinebilir görünürdü
+  state.extractions = [x, ...(state.deskX ? state.extractions.filter(y => y !== state.deskX) : [])]; state.deskX = x; state.sample = false;
   const at = d.savedAt ? new Date(d.savedAt) : null;
   state.loadNotes = [!d.why ? { code: 'desktopLive', desk: true, args: { at: at ? at.toLocaleString(lang === 'tr' ? 'tr-TR' : 'en-GB', { dateStyle: 'medium', timeStyle: 'short' }) : '?' } } : { code: d.why === 'noFile' ? 'desktopNoFile' : 'desktopUnread', err: true, args: { name: d.name } }];
   setProjects(state.extractions, [x]); restoreView(keep); applyStatic(); render();

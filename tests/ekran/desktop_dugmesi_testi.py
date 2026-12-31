@@ -6,6 +6,8 @@ DD-03  Kaynağın ne olduğu (açık model, son kayıt zamanı) yazar; temizlenm
 DD-04  Rapor dosyası seçilmediyse aday gösterilmez, nedeni yazar.
 DD-05  İngilizcede Türkçe harf kalmaz.
 DD-06  Pencere adı "Measure Sieve · <dosya>" olur (betik pencereyi bu adla öne alır).
+DD-07  Pencere (WebView2 taklidiyle): liste ilk ekranda ve panelle çakışmaz; sıralama çalışır; silme onaysız gitmez; yanıt gelince geri alma düğmesi çıkar;
+       "model değişmiş" yanıtında neden yazar; yenileme aramayı ve sekmeyi bozmaz.
 Kullanım: node tools/build-artifact.mjs --desktop && python3 tests/ekran/desktop_dugmesi_testi.py
 """
 import base64
@@ -73,6 +75,43 @@ with tempfile.TemporaryDirectory() as k, sync_playwright() as pw:
         d = s.evaluate("() => window.__sieve.state.res.items.filter(n => ['unused','chain'].includes(n.status)).length")
         kontrol(f'DD-04 {dil}: rapor yokken aday yok', d == 0 and ('seçilmedi' if dil == 'tr' else 'No report file') in s.inner_text('#notices'), (d, s.inner_text('#notices')))
         kontrol(f'DD-02 {dil}: ağ isteği ve sayfa hatası yok', not istek and not hata, (istek[:3], hata[:3]))
+        s.close()
+    TAKLIT = "window.chrome=window.chrome||{};window.giden=[];const L=[];window.chrome.webview={postMessage:m=>giden.push(m),addEventListener:(a,f)=>L.push(f)};window.gelen=m=>L.forEach(f=>f({data:m}))"
+    for en, boy in ((1280, 820), (1024, 640)):
+        s = b.new_page(locale='tr-TR', viewport={'width': en, 'height': boy})
+        s.add_init_script(TAKLIT)
+        s.goto(Path(KOK / 'dist/desktop-dugmesi/measure-sieve.html').as_uri())
+        veri = {'name': 'Sales.pbix', 'savedAt': '2026-12-31T14:20:00', 'why': '', 'boyut': [['Sales', 'Amount', 5242880]], 'entries': [{'path': 'Report/Layout', 'b64': b64(json.dumps(DUZEN).encode('utf-16-le'))}, {'path': 'DataModelSchema', 'b64': b64(json.dumps(MODEL).encode())}]}
+        kontrol(f'DD-07 {en}: pencere hazır olduğunu bildirir', s.evaluate('giden.map(x => x.is)') == ['hazir'], s.evaluate('giden'))
+        s.evaluate("v => gelen({is: 'veri', veri: v, geri: 0})", veri)
+        s.wait_for_selector('html.hazir #list .row')
+        o = s.evaluate("(() => { const r = q => document.querySelector(q).getBoundingClientRect(); return { ust: r('#list .row').top, sag: r('#listPane').right, panel: r('#panel').left, kayma: document.documentElement.scrollHeight - innerHeight }; })()")
+        kontrol(f'DD-07 {en}: liste ilk ekranda, panelle çakışmıyor', o['ust'] < 260 and o['sag'] <= o['panel'] and o['kayma'] <= 0, o)
+        baska = {'name': 'v2', 'singleVisual': {'visualType': 'card', 'prototypeQuery': {'From': [{'Name': 's', 'Entity': 'Sales'}], 'Select': [{'Measure': {'Expression': {'SourceRef': {'Source': 's'}}, 'Property': 'Old Ratio'}, 'Name': 'Sales.Old Ratio'}]}}}
+        duzen2 = {'id': 0, 'sections': [{'name': 'S1', 'displayName': 'Page 1', 'width': 1280, 'height': 720, 'visualContainers': [{'config': json.dumps(baska), 'x': 0, 'y': 0, 'width': 100, 'height': 100}]}]}
+        durum = "window.__sieve.state.res.items.find(n => n.name === 'Old Ratio').status"
+        s.set_input_files('#fileInput', {'name': 'report.json', 'mimeType': 'application/json', 'buffer': json.dumps(duzen2).encode()})
+        s.wait_for_function(durum + " === 'used'")
+        s.evaluate("v => gelen({is: 'veri', veri: v, geri: 0})", veri)
+        s.wait_for_timeout(300)
+        kontrol(f'DD-07 {en}: eklenen ikinci rapor yenilemede kalır', s.evaluate(durum) == 'used', s.evaluate(durum))
+        s.click('[data-drop="1"]', force=True) if s.locator('[data-drop="1"]').is_visible() else s.evaluate("document.querySelector('[data-drop=\"1\"]').click()")
+        s.wait_for_function(durum + " === 'unused'")
+        s.click('[data-sort=size]')
+        kontrol(f'DD-07 {en}: boyuta göre sıralandı', s.inner_text('#list .row .rowname').startswith('Amount') and '5,0 MB' in s.inner_text('#list .row'), s.inner_text('#list .row'))
+        s.click('#askNo')
+        s.fill('#search', 'o')
+        s.click('#liveDel')
+        kontrol(f'DD-07 {en}: onaysız silme gitmez', len(s.evaluate('giden')) == 1 and s.locator('#liveAsk').count() == 1)
+        s.click('#liveYes')
+        kontrol(f'DD-07 {en}: onayla silinecek ölçü gider', s.evaluate('giden[1]') == {'is': 'sil', 'olculer': [{'tablo': 'Sales', 'ad': 'Old Ratio'}]}, s.evaluate('giden'))
+        s.evaluate("v => gelen({is: 'hata', kod: 'degisti', metin: '', veri: v})", veri)
+        s.wait_for_selector('#panel [role=alert]')
+        kontrol(f'DD-07 {en}: model değişmişse nedeni yazar', 'Hiçbir şey silinmedi' in s.inner_text('#panel'), s.inner_text('#panel'))
+        kontrol(f'DD-07 {en}: yenileme aramayı bozmaz', s.input_value('#search') == 'o')
+        s.evaluate("v => gelen({is: 'veri', veri: v, geri: 1, silinen: 1})", veri)
+        s.wait_for_selector('#liveUndo')
+        kontrol(f'DD-07 {en}: silindi yazısı ve geri alma', '1 ölçü silindi' in s.inner_text('#panel'), s.inner_text('#panel'))
         s.close()
     b.close()
 print('\n' + ('KIRMIZI: ' + ', '.join(HATA) if HATA else 'Hepsi geçti.'))
