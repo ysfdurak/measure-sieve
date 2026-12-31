@@ -89,7 +89,7 @@ Her measure ve her sütun bir **düğüm**. Kenarlar "A, B'yi kullanır" demek:
 Sonra kökten başlayıp kenarlar boyunca yayılırız (graf taraması). Ulaşılan her şey kullanılıyordur. Ulaşılamayanlar:
 - Kimse kullanmıyorsa → **Kullanılmıyor gibi**
 - Yalnızca kullanılmayanlar kullanıyorsa → **Zincirleme** (ör. Eski Hedef, sadece kullanılmayan Hedefe Uzaklık'ta geçiyor)
-- Yalnızca gizli sayfada, yer iminde ya da metin içinde geçiyorsa, görselde kullanılan bir hiyerarşinin öbür düzeyiyse ya da tablosu yalnız bütün olarak sayılıyorsa (`COUNTROWS(T)`) → **Kontrol et**
+- Yalnızca gizli sayfada, yer iminde ya da metin içinde geçiyorsa, görselde kullanılan bir hiyerarşinin öbür düzeyiyse ya da tablosu yalnız bütün olarak sayılıyorsa (`COUNTROWS(T)`) → **Kontrol et**. İki yer daha aynı sonucu verir: anahtarı olmayan tabloyu satır satır gezip ölçü çağıran bir formül varsa tablonun boş kaynak sütunları (motor satırı bütün sütunlarıyla tanır; sütun silinirse iki satır aynılaşıp toplam değişebilir) ve raporun başka bir tablonun adıyla aradığı ölçü
 
 Soru: *"Neden sadece görsellere bakmıyorsun?"* → Görselde olmayan bir measure başka bir measure'ın içinde, koşullu biçimlendirmede ya da güvenlik rolünde kullanılıyor olabilir. Silersen o görsel ya da kural bozulur. Grafik bu zinciri yakalar.
 

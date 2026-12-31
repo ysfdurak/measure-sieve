@@ -1182,6 +1182,60 @@ function powerQueryUse(model, tables, nodes, mark) {
   });
 }
 
+const CALL = /([\p{L}_][\p{L}\p{N}_.]*)\s*\(/gu;
+const ROW_ITER = /^(?:FILTER|ADDCOLUMNS|SELECTCOLUMNS|GENERATE|GENERATEALL|TOPN|RANKX|CONCATENATEX|(?:SUM|AVERAGE|MIN|MAX|COUNT|COUNTA|PRODUCT|MEDIAN|GEOMEAN|XIRR|XNPV|STDEV|VAR|PERCENTILE)X?(?:\.(?:S|P|INC|EXC))?X?)$/i;
+/** Parantezin içi, en üst düzey virgüllerden bölünmüş. from: açılış parantezinden sonraki yer. */
+function callArgs(s, from) {
+  const args = []; let depth = 0, start = from;
+  for (let i = from; i < s.length; i++) {
+    const c = s[i];
+    if (c === '(' || c === '{') depth++;
+    else if (c === '}' || (c === ')' && depth)) depth--;
+    else if (c === ')') { args.push(s.slice(start, i)); return { args, end: i + 1 }; }
+    else if (c === ',' && !depth) { args.push(s.slice(start, i)); start = i + 1; }
+  }
+  args.push(s.slice(start)); return { args, end: s.length };
+}
+/**
+ * Satır kimliği (bağlam geçişi): bir ölçü ya da CALCULATE satır satır çağrılırsa motor o satırı tablonun BÜTÜN sütunlarının değeriyle
+ * tanır. Anahtarı olmayan tabloda bir sütun silinince iki satır birbirinin aynı olabilir; ikisi de toplamı iki kez sayar ve rakam sessizce
+ * değişir. Dönüş: satırları böyle gezilen tabloların kimlikleri.
+ *   own      formül hesaplanmış sütunsa kendi tablosu (satır satır çalışır)
+ *   tableId  ad → tablo kimlikleri; touches(başvuru, kimlik) → o başvurunun sonucu tablonun süzgecine bağlı mı
+ * ALL(T), ALLEXCEPT(T, …), REMOVEFILTERS(T) ve FILTER(T, …) satırdan gelen süzgecin yerine geçer; o çağrı sayılmaz. VAR'da saklanan tablo izlenmez.
+ */
+function rowContexts(expr, own, tableId, touches) {
+  const refs = [], tbls = [];
+  const s = tokenizeDax(expr).map(k => (k.t === 'ref' ? `\uE000${refs.push(k) - 1}\uE001` : k.t === 'table' ? `\uE002${tbls.push(k.table) - 1}\uE001` : k.t === 'text' ? k.v : ' ')).join('');
+  const idOf = a => { const m = /^\s*(?:\uE002(\d+)\uE001|([\p{L}_][\p{L}\p{N}_]*))\s*$/u.exec(a || ''); return m ? tableId(m[1] ? tbls[+m[1]] : m[2]) : []; };
+  const hits = (t, id, any) => [...t.matchAll(/\uE000(\d+)\uE001/g)].some(m => touches(refs[+m[1]], id, any));
+  const source = a => { // bir tablo ifadesinin gezdiği tablo: T, FILTER(T, …), ALL(T) …
+    const m = /^\s*(FILTER|CALCULATETABLE|KEEPFILTERS|ALL|ALLSELECTED|ALLNOBLANKROW|RELATEDTABLE|TOPN)\s*\(/i.exec(a || ''); if (!m) return idOf(a);
+    return source(callArgs(a, m[0].length).args[/^TOPN$/i.test(m[1]) ? 1 : 0]);
+  };
+  const names = (t, id) => [...t.matchAll(/\uE002\d+\uE001|[\p{L}_][\p{L}\p{N}_]*(?!\s*\()/gu)].some(m => idOf(m[0]).includes(id));
+  // Bu süzgeç satırdan gelenin yerine geçer: ALL(), ALL(T), ALLEXCEPT(T, …), REMOVEFILTERS(T) ya da bütün tabloyu veren FILTER(T, …)
+  const clears = (a, id) => { const m = /^\s*(ALL|ALLNOBLANKROW|ALLEXCEPT|REMOVEFILTERS)\s*\(/i.exec(a), f = m && callArgs(a, m[0].length).args[0]; return m ? !f.trim() || idOf(f).includes(id) : !/^\s*KEEPFILTERS\b/i.test(a) && source(a).includes(id); };
+  const moves = (t, id) => {
+    let rest = '', at = 0;
+    for (const m of t.matchAll(/\bCALCULATE(?:TABLE)?\s*\(/gi)) {
+      if (m.index < at) continue;
+      const { args, end } = callArgs(t, m.index + m[0].length);
+      rest += t.slice(at, m.index) + ' ' + args.slice(1).join(' ') + ' '; at = end; // süzgeçler geçişten önce, satırın kendi bağlamında hesaplanır
+      if (!args.slice(1).some(a => clears(a, id)) && (hits(args[0], id, true) || names(args[0], id))) return true;
+    }
+    return hits(rest + t.slice(at), id, false);
+  };
+  const out = new Set();
+  if (own != null && moves(s, own)) out.add(own);
+  for (const m of s.matchAll(CALL)) {
+    if (!ROW_ITER.test(m[1])) continue;
+    const { args } = callArgs(s, m.index + m[0].length), k = /^TOPN$/i.test(m[1]) ? 1 : 0;
+    source(args[k]).forEach(id => { if (!out.has(id) && args.slice(k + 1).some(a => moves(a, id))) out.add(id); });
+  }
+  return out;
+}
+
 /**
  * Tablo, kullanılan iki tablo arasında filtre taşıyor mu? Dönüş: { ends: [uç tablo kimlikleri], sure } ya da null.
  * sure: filtre bir uçtan girip öbüründen çıkabiliyor; tablo silinirse kalan görsellerin rakamı sessizce değişir.
@@ -1414,8 +1468,10 @@ export function analyze(project) {
     const k = [ref.report, ref.page, JSON.stringify(ref.visual), ref.kind].join('|');
     twinsOf(n, ri).forEach(n => {
     const old = n.usages.find(u => u.key === k);
-    if (!old) n.usages.push({ report: ref.report, page: ref.page, visual: ref.visual, kind: ref.kind, state: ref.state, key: k });
-    else if (old.state === 'hidden' && ref.state !== 'hidden') old.state = ref.state; // aynı adlı iki sayfa: görünen sayfa geçerli
+    // Rapor ölçüyü başka bir tablonun adıyla yazmış (ölçü Desktop dışında taşınmış): Power BI onu orada arar, başvuru büyük olasılıkla kopuktur
+    const moved = ref.type === 'measure' && n.origin === 'model' && ref.table && tableOf(ref.table) && norm(ref.table) !== norm(n.table) ? tableOf(ref.table).name : null;
+    if (!old) n.usages.push({ report: ref.report, page: ref.page, visual: ref.visual, kind: ref.kind, state: ref.state, key: k, ...(moved ? { moved } : {}) });
+    else { if (old.moved && !moved) delete old.moved; if (old.state === 'hidden' && ref.state !== 'hidden') old.state = ref.state; } // aynı adlı iki sayfa: görünen sayfa geçerli
     });
   }));
   // Copilot'un doğrulanmış yanıtları (Prep data for AI): görsel raporda değil modelin Copilot klasöründe durur
@@ -1428,7 +1484,7 @@ export function analyze(project) {
   tables.forEach(t => (t.hierarchies || []).forEach(h => h.levels.forEach(l => colsOf(t, l.column).forEach(n => n.hierarchies.push({ name: h.name, used: !!h.used })))));
 
   const hasReport = reports.length > 0, hasModel = !!model;
-  const liveUsage = u => u.kind !== 'bookmark' && u.state !== 'hidden';
+  const liveUsage = u => u.kind !== 'bookmark' && u.state !== 'hidden' && !u.moved;
   const directLive = n => n.usages.some(liveUsage);
   const items = nodes.filter(n => !(n.tableId != null && tables[n.tableId].system));
 
@@ -1467,7 +1523,34 @@ export function analyze(project) {
   // Yalnız bütün olarak anılan tablo (COUNTROWS(T)): hangi sütununun kalacağına insan karar verir, hepsi birden silinemez
   const countedOnly = t => ([...t.usedByNodes].some(i => live.has(i)) || [...t.usedByTables].some(i => liveT.has(i)) || t.structural.some(hard)) && !t.nodes.some(i => nodes[i].kind === 'column' && live.has(i));
   const counted = new Set(tables.filter(countedOnly).map(t => t.id));
-  const needsLook = n => n.usages.length || n.textRefs.length || hierUsed(n) || (n.kind === 'column' && counted.has(n.tableId));
+  // Satır kimliği: canlı bir formül tablonun satırlarını tek tek çağırıyorsa ve tablonun anahtarı yoksa, silinen her kaynak sütun toplamı değiştirebilir
+  const rowId = new Map();
+  if (hasReport && model) {
+    const keyed = new Set(tables.filter(t => t.system || t.nodes.some(i => nodes[i].isKey)).map(t => t.id));
+    model.relationships.forEach(r => { if (r.toCard === 'one' && tableOf(r.toTable)) keyed.add(tableOf(r.toTable).id); if (r.fromCard === 'one' && tableOf(r.fromTable)) keyed.add(tableOf(r.fromTable).id); });
+    const reach = new Map(); // ölçü → formül zincirinde dokunduğu tablolar
+    const touched = id => {
+      if (reach.has(id)) return reach.get(id);
+      const out = new Set(), seen = new Set([id]), q = [id];
+      while (q.length) { const n = nodes[q.pop()]; if (n.kind === 'column') { if (n.tableId != null) out.add(n.tableId); continue; } n.usesTables.forEach(i => out.add(i)); n.uses.forEach(i => { if (!seen.has(i)) { seen.add(i); q.push(i); } }); }
+      reach.set(id, out); return out;
+    };
+    const open = tables.filter(t => !keyed.has(t.id) && !t.calcGroup && t.nodes.some(i => nodes[i].kind === 'column' && !nodes[i].calculated && !live.has(i)));
+    if (open.length) nodes.forEach(n => {
+      if (n.expr == null || !live.has(n.id)) return;
+      const own = n.kind === 'column' && n.tableId != null ? n.tableId : null;
+      const touches = (k, id, any) => {
+        const cols = k.table != null ? tableIdx.get(k.table).flatMap(t => colsOf(t, k.name)) : own != null ? colsOf(tables[own], k.name) : [];
+        if (cols.length) return any && cols.some(c => c.tableId === id); // düz sütun başvurusu geçiş yapmaz; CALCULATE içindeyse yapar
+        return measureIdx.get(k.name).some(x => touched(x.id).has(id));
+      };
+      rowContexts(n.expr, own, name => tableIdx.get(name).map(t => t.id), touches).forEach(id => {
+        const t = tables[id]; if (!open.includes(t)) return;
+        t.nodes.forEach(i => { const c = nodes[i]; if (c.kind === 'column' && !c.calculated && !live.has(i)) { if (!rowId.has(i)) rowId.set(i, new Set()); rowId.get(i).add(n.id); } });
+      });
+    });
+  }
+  const needsLook = n => n.usages.length || n.textRefs.length || hierUsed(n) || rowId.has(n.id) || (n.kind === 'column' && counted.has(n.tableId));
   flow(nodes.filter(n => !live.has(n.id) && needsLook(n)), [], review, reviewT, live);
 
   const isSys = n => n.tableId != null && tables[n.tableId].system;
@@ -1489,7 +1572,7 @@ export function analyze(project) {
       }
       return;
     }
-    if (review.has(n.id)) { n.status = 'review'; n.reason = needsLook(n) ? reviewReason(n, () => ({ code: 'wholeTable', names: [...names([...tables[n.tableId].usedByNodes].filter(i => live.has(i))), ...tnames([...tables[n.tableId].usedByTables].filter(i => liveT.has(i))), ...tables[n.tableId].structural.map(s => s.label)] })) : { code: 'viaReview', names: names([...n.usedBy].filter(i => review.has(i))) }; return; }
+    if (review.has(n.id)) { n.status = 'review'; n.reason = needsLook(n) ? reviewReason(n, () => (rowId.has(n.id) ? { code: 'rowIdentity', names: names(rowId.get(n.id)) } : { code: 'wholeTable', names: [...names([...tables[n.tableId].usedByNodes].filter(i => live.has(i))), ...tnames([...tables[n.tableId].usedByTables].filter(i => liveT.has(i))), ...tables[n.tableId].structural.map(s => s.label)] })) : { code: 'viaReview', names: names([...n.usedBy].filter(i => review.has(i))) }; return; }
     if (n.usedBy.size) {
       const users = [...n.usedBy].map(i => nodes[i]);
       const param = users.find(u => u.tableId != null && tables[u.tableId].isParam);
@@ -1569,6 +1652,7 @@ export function analyze(project) {
 }
 function countKinds(us) { const c = {}; us.forEach(u => { c[u.kind] = (c[u.kind] || 0) + 1; }); return c; }
 function reviewReason(n, whole) {
+  const mv = n.usages.filter(u => u.moved && u.kind !== 'bookmark' && u.state !== 'hidden'); if (mv.length) return { code: 'movedRef', names: [...new Set(mv.map(u => u.moved))], table: n.table };
   const hid = n.usages.filter(u => u.state === 'hidden'), bm = n.usages.filter(u => u.kind === 'bookmark');
   if (hid.length) return { code: 'hiddenPage', names: [...new Set(hid.map(u => u.page))] };
   if (bm.length) return { code: 'bookmarkOnly', names: [...new Set(bm.map(u => typeof u.visual === 'string' ? u.visual : ''))].filter(Boolean) };
