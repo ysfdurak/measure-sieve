@@ -25,6 +25,20 @@ Kontrol 'Kurulum düğmeyi kaydetti' (Test-Path $json) $json
 $arac = [System.IO.File]::ReadAllText($json) | ConvertFrom-Json
 Kontrol 'Kayıttaki program ve betik var' ((Test-Path $arac.path) -and (Test-Path "$env:LOCALAPPDATA\MeasureSieve\measure-sieve.html")) $arac.path
 
+# İlk açılıştaki e-posta penceresi raporun açılmasını bekletir; Microsoft'un kapatma ayarı
+foreach ($k in 'HKLM:\SOFTWARE\Microsoft\Microsoft Power BI Desktop', 'HKLM:\SOFTWARE\Policies\Microsoft\Microsoft Power BI Desktop', 'HKCU:\SOFTWARE\Microsoft\Microsoft Power BI Desktop') { [void](New-Item -Force $k); Set-ItemProperty $k ShowLeadGenDialog 0 -Type DWord }
+function Kapat-Soru {
+  try {
+    Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes; $T = [System.Windows.Automation.TreeScope]; $A = [System.Windows.Automation.AutomationElement]
+    $c = New-Object System.Windows.Automation.PropertyCondition($A::NameProperty, 'Enter your email address')
+    foreach ($w in $A::RootElement.FindAll('Descendants', $c)) { $p = $null; if ($w.TryGetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern, [ref]$p)) { $p.Close(); Write-Host 'e-posta penceresi kapatıldı' } }
+  } catch { }
+}
+function Bul([string]$ad, [string]$tur) {
+  $A = [System.Windows.Automation.AutomationElement]; $pr = @(Get-Process PBIDesktop)[0].Id
+  $w = $A::RootElement.FindFirst('Children', (New-Object System.Windows.Automation.PropertyCondition($A::ProcessIdProperty, $pr))); if (-not $w) { return $null }
+  foreach ($x in $w.FindAll('Descendants', (New-Object System.Windows.Automation.PropertyCondition($A::NameProperty, $ad)))) { if ($x.Current.ControlType.ProgrammaticName -eq "ControlType.$tur") { return $x } }
+}
 Start-Process "$env:ProgramFiles\Microsoft Power BI Desktop\bin\PBIDesktop.exe" -ArgumentList "`"$Rapor`""
 $port = $null; $bas = Get-Date
 while (-not $port -and ((Get-Date) - $bas).TotalSeconds -lt 300) {
@@ -33,7 +47,7 @@ while (-not $port -and ((Get-Date) - $bas).TotalSeconds -lt 300) {
   if ($m.Count) { $port = (Get-NetTCPConnection -State Listen -OwningProcess $m[0].Id -ErrorAction SilentlyContinue | Select-Object -First 1).LocalPort }
 }
 Kontrol 'Power BI Desktop açıldı, motoru çalışıyor' ([bool]$port) 'port yok'
-$baslik = ''; for ($i = 0; $i -lt 36; $i++) { $baslik = [string](Get-Process PBIDesktop | Select-Object -First 1).MainWindowTitle; if ($baslik -like 'Store Sales*') { break }; Start-Sleep 5 }
+$baslik = ''; for ($i = 0; $i -lt 36; $i++) { $baslik = [string](Get-Process PBIDesktop | Select-Object -First 1).MainWindowTitle; if ($baslik -like 'Store Sales*') { break }; Kapat-Soru; Start-Sleep 5 }
 Write-Host "Pencere başlığı: '$baslik' · port $port · $([int]((Get-Date) - $bas).TotalSeconds) sn"
 Pencereler 'Desktop'; Ekran '1-desktop'
 $ErrorActionPreference = 'Continue'   # alt sürecin hata çıktısı denemeyi yarıda kesmesin
@@ -47,10 +61,16 @@ if (Test-Path $sayfa) {
   Kontrol 'Açık modelin tabloları geldi' ($model.model.tables.Count -gt 3) $model.model.tables.Count
   Write-Host "Tablo $($model.model.tables.Count) · parça $($d.entries.Count) · sayfa $([int]((Get-Item $sayfa).Length/1KB)) KB · süre $([math]::Round($sure.TotalSeconds,1)) sn"
 }
-# Düğmeye basmak: Desktop kayıttaki programı bu iki değeri yerleştirerek başlatır
-$arg = $arac.arguments.Replace('%server%', "localhost:$port").Replace('%database%', 'model')
-$once = @(Get-Process msedge -ErrorAction SilentlyContinue).Count
-Start-Process -FilePath $arac.path -ArgumentList $arg
+# Düğmeye gerçekten basılır: Dış Araçlar sekmesi açılır, Measure Sieve düğmesi tıklanır
+$once = @(Get-Process msedge -ErrorAction SilentlyContinue).Count; $basildi = $false
+try {
+  Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+  $sekme = Bul 'External tools' 'TabItem'; $p = $null
+  if ($sekme.TryGetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern, [ref]$p)) { $p.Select() } elseif ($sekme.TryGetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern, [ref]$p)) { $p.Invoke() }
+  Start-Sleep 4; $d = Bul 'Measure Sieve' 'Button'; Pencereler 'Dış araçlar'
+  if ($d) { $d.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); $basildi = $true }
+} catch { Write-Host "düğme: $($_.Exception.Message)" }
+Kontrol 'Dış Araçlar sekmesindeki düğmeye basıldı' $basildi 'düğme bulunamadı'
 $pencere = $null; for ($i = 0; $i -lt 20 -and -not $pencere; $i++) { Start-Sleep 3; $pencere = Get-Process msedge -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowTitle -like 'Measure Sieve*' } | Select-Object -First 1 }
 Kontrol 'Düğme ayrı bir pencere açtı' ([bool]$pencere) "msedge önce $once"
 Start-Sleep 5; Pencereler 'Measure Sieve'; Ekran '2-measure-sieve'

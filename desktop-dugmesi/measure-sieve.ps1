@@ -86,7 +86,7 @@ function Get-LiveModel($proc) {
     $db = $null
     foreach ($x in $srv.Databases) { if ($x.Name -eq $Database -or $x.ID -eq $Database) { $db = $x } }
     if (-not $db -and $srv.Databases.Count -eq 1) { $db = $srv.Databases[0] }
-    if (-not $db) { throw (Say 'Açık raporda okunacak model yok (canlı bağlantılı rapor olabilir).' 'The open report has no model to read (it may use a live connection).') }
+    if (-not $db) { throw (Say 'Açık raporda okunacak model yok (rapor hâlâ açılıyor, boş ya da canlı bağlantılı olabilir).' 'The open report has no model to read (it may still be opening, be empty or use a live connection).') }
     $m = $jsonType.GetMethods() | Where-Object { $_.Name -eq 'SerializeDatabase' } | Sort-Object { $_.GetParameters().Count } | Select-Object -First 1
     $a = New-Object 'object[]' $m.GetParameters().Count; $a[0] = $db.PSObject.BaseObject
     return [string]$m.Invoke($null, $a)
