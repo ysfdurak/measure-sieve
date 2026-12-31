@@ -1,19 +1,21 @@
-// Measure Sieve · Model sağlığı: modelin tanımından kesin anlaşılan ve ne yapılacağı belli olan 68 kural.
+// Measure Sieve · Model sağlığı: modelin tanımından kesin anlaşılan ve ne yapılacağı belli olan 77 kural.
 // Kural eklerken: yargı isteyen (ad biçimi, sayı biçimi) kural girmez; bulgu "şu öğede şunu yap" diye bitmelidir.
 // Veri satırı okunmaz. Metinler i18n.js'de: hl.<kod> (ne), hl.<kod>.why (neden, ne yapmalı).
 import { norm, tokenizeDax, scanM, stripM } from './core.js';
+import { isSecretName, MASK } from './redact.js';
 
 export const HEALTH_GROUPS = ['number', 'source', 'dax', 'size', 'report', 'tidy'];
 export const HEALTH_RULES = [
   ['relType', 'number'], ['inactiveNever', 'number'], ['userelRls', 'number'], ['sumId', 'number'], ['monthSort', 'number'],
   ['switchOrder', 'number'], ['sameBranch', 'number'], ['rankTable', 'number'], ['eqBlank', 'number'], ['avgRatio', 'number'], ['tiFactDate', 'number'], ['hardYear', 'number'], ['dateText', 'number'], ['todayCol', 'number'], ['m2m', 'number'], ['bidi', 'number'], ['rlsUser', 'number'],
   ['oneMinus', 'number'], ['dateMark', 'number'], ['deadSlicer', 'number'], ['mapCategory', 'number'], ['missingKey', 'number'], ['m2mRls', 'number'],
-  ['firstN', 'source'], ['dropErrors', 'source'], ['localPath', 'source'], ['devSource', 'source'], ['unusedQuery', 'source'], ['pivotMonths', 'source'],
+  ['sortDistinct', 'number'], ['refreshRange', 'number'], ['fixedDate', 'number'],
+  ['mSecret', 'source'], ['dynSource', 'source'], ['scriptQuery', 'source'], ['oldExcel', 'source'], ['firstN', 'source'], ['dropErrors', 'source'], ['localPath', 'source'], ['devSource', 'source'], ['unusedQuery', 'source'], ['pivotMonths', 'source'],
   ['divide', 'dax'], ['iferror', 'dax'], ['searchNoAlt', 'dax'], ['filterTable', 'dax'], ['filterMeasure', 'dax'], ['intersectRel', 'dax'], ['summarizeExt', 'dax'], ['repeatRef', 'dax'], ['formatMeasure', 'dax'], ['evalLog', 'dax'], ['rlsText', 'dax'], ['dqTime', 'dax'],
   ['autoDate', 'size'], ['relatedCol', 'size'], ['calcColMeasure', 'size'], ['sameColumn', 'size'], ['bidiLarge', 'size'], ['longText', 'size'], ['dateAndTime', 'size'], ['wildDate', 'size'], ['bigTable', 'size'], ['textKey', 'size'], ['manyCalcCols', 'size'], ['dqNoAgg', 'size'],
   ['manyVisuals', 'report'], ['offPage', 'report'], ['popupPage', 'report'], ['noData', 'report'], ['unusedVisual', 'report'], ['noFormat', 'report'], ['noCalendar', 'report'],
   // Düzen: önceliği düşük, en sona yazılır (1.217 gerçek modelde bulguların çoğu buradaydı ve asıl riski gizliyordu)
-  ['doubleCol', 'tidy'], ['wrapper', 'tidy'], ['plusZero', 'tidy'], ['visibleKey', 'tidy'], ['hiddenSpace', 'tidy'], ['snowflake', 'tidy'], ['emptyCalcGroup', 'tidy'], ['noDesc', 'tidy']
+  ['doubleCol', 'tidy'], ['wrapper', 'tidy'], ['plusZero', 'tidy'], ['visibleKey', 'tidy'], ['hiddenSpace', 'tidy'], ['sameFormula', 'tidy'], ['extCase', 'tidy'], ['snowflake', 'tidy'], ['emptyCalcGroup', 'tidy'], ['noDesc', 'tidy']
 ];
 const NUMERIC = new Set(['int64', 'double', 'decimal']);
 // Son sözcüğü bunlardan biri olan sayı bir kimlik ya da dönemdir: toplamı anlamsızdır
@@ -44,6 +46,81 @@ const LABEL = /label|text|title|caption|tooltip|subtitle|etiket|metin|yaz[ıi]|b
 const DATE_FORMAT = /(?:^|[^a-z])(?:d{1,4}|m{3,4}|yy(?:yy)?|hh?|nn|ss)(?:[^a-z]|$)|(?:short|long|medium|general) (?:date|time)/i;
 // Satır satır gezen işlevler: içlerindeki ölçü her satır için ayrı hesaplanır, dıştaki VAR onun yerine geçmez
 const PER_ROW = /^(?:CALCULATE|CALCULATETABLE|FILTER|ADDCOLUMNS|SELECTCOLUMNS|SUMMARIZE|SUMMARIZECOLUMNS|TOPN|GENERATE|GENERATEALL|GROUPBY|RANKX|CONCATENATEX|SUMX|AVERAGEX|MINX|MAXX|COUNTX|COUNTAX|PRODUCTX|MEDIANX|STDEVX\.[SP]|PERCENTILEX\.(?:INC|EXC))$/;
+// ---- Dördüncü grup (1 Ocak 2027): başka bir denetim aracının herkese açık örnek modellerinde çıkıp bizde olmayan Power Query riskleri
+/** M sorgusunu parçalara ayırır: { t: 'id' | 'str' | 'num' | 'op', v }. #"Adım adı" id'dir. */
+export function tokenizeM(text) {
+  const out = [], re = /\s+|#"((?:[^"]|"")*)"|"((?:[^"]|"")*)"|([#\p{L}_][\p{L}\p{N}_.#]*)|(\d+(?:\.\d+)?)|(<>|<=|>=|=>|\.\.\.|[^\s])/gu;
+  for (const m of text.matchAll(re)) { if (m[1] != null) out.push({ t: 'id', v: m[1].replace(/""/g, '"') }); else if (m[2] != null) out.push({ t: 'str', v: m[2].replace(/""/g, '"') }); else if (m[3]) out.push({ t: 'id', v: m[3], w: true }); else if (m[4]) out.push({ t: 'num', v: m[4] }); else if (m[5]) out.push({ t: 'op', v: m[5] }); }
+  return out;
+}
+const AC = /^[([{]$/, KAPA = /^[)\]}]$/, mOp = (x, v) => !!x && x.t === 'op' && x.v === v;
+/** f( … ) çağrısının bağımsız değişkenleri: i, açılan ayraç. → { args: [[bas, son)], end } */
+function mArgs(a, i) { const args = []; let d = 0, b = i + 1; for (let j = i; j < a.length; j++) { if (a[j].t !== 'op') continue; if (AC.test(a[j].v)) d++; else if (KAPA.test(a[j].v)) { if (--d === 0) { if (j > b || args.length) args.push([b, j]); return { args, end: j }; } } else if (a[j].v === ',' && d === 1) { args.push([b, j]); b = j + 1; } } return null; }
+/** let … in içindeki adımlar: ad → [bas, son) */
+function mSteps(a) {
+  const st = new Map(); let d = 0, let_ = 0;
+  for (let j = 0; j < a.length; j++) {
+    const x = a[j]; if (x.t === 'op') { if (AC.test(x.v)) d++; else if (KAPA.test(x.v)) d--; }
+    if (x.w && x.v === 'let') let_++; else if (x.w && x.v === 'in') let_--;
+    if (x.t === 'id' && mOp(a[j + 1], '=') && !d && let_ === 1 && (mOp(a[j - 1], ',') || (a[j - 1] && a[j - 1].w && a[j - 1].v === 'let'))) {
+      let e = j + 2, q = 0, l = 0; for (; e < a.length; e++) { const y = a[e]; if (y.t === 'op') { if (AC.test(y.v)) q++; else if (KAPA.test(y.v)) q--; else if (y.v === ',' && !q && !l) break; } else if (y.w && y.v === 'let') l++; else if (y.w && y.v === 'in') { if (!l && !q) break; l--; } }
+      st.set(x.v, [j + 2, e]);
+    }
+  }
+  return st;
+}
+// Maskeleme (redact.js) kuşkuda gizler; bulgu ise yalnız kesin yerlerde çıkar: yetki başlığı, adresteki anahtar, bağlantı dizesindeki parola, anahtar adlı alan.
+// Gömülü veri (Base64) ve sunucu adı gizli sayılmaz. Maskelenmiş görünümde değer *** olur, yine bulunur.
+const SECRET_FIELD = /^(?:authorization|(?:x[-_])?(?:api|app|access|auth|client|subscription|account)[-_ ]?(?:key|token|secret)|ocp-apim-subscription-key|token|secret|password|passwd|pwd|parola|şifre|sifre)$/i;
+const NOT_SECRET = /your|example\b|<|>|\{|x{4,}|buraya|insert|replace/i, real = v => v === MASK || (!NOT_SECRET.test(v) && /\d/.test(v));
+function secretText(v, field) {
+  let m = /\b(Bearer|Basic)\s+(\S{8,}|\*{3})$/i.exec(v); if (m) m = /basic/i.test(m[1]) && !/[\d=*]/.test(m[2]) ? null : [0, m[2]]; if (m && (m[1] === MASK || !/^<|\{|your/i.test(m[1]))) return true;
+  if (field && SECRET_FIELD.test(field) && !/\s/.test(v) && (v === MASK || v.length >= 8) && real(v)) return true;
+  m = /[?&](?:api[-_]?key|key|token|access_token|sig|client_secret|subscription-key)=([^&\s]{12,}|\*{3})/i.exec(v); if (m && real(m[1])) return true;
+  m = /(?:^|;)\s*(?:pwd|password)\s*=\s*([^;"']{4,}|\*{3})/i.exec(v); return !!m && real(m[1]);
+}
+// Satır sırasını değiştirmeden geçiren adımlar; Table.Buffer sırayı sabitler
+const KEEPS_ORDER = /^Table\.(?:TransformColumnTypes|TransformColumns|SelectColumns|RemoveColumns|RenameColumns|ReorderColumns|SelectRows|AddColumn|PromoteHeaders|ReplaceValue|DuplicateColumn)$/;
+const FROM_FILE = /^(?:File\.Contents|Folder\.(?:Files|Contents)|Web\.Contents|SharePoint\.(?:Files|Contents|Tables))$/;
+/** Tek sorguya bakan kurallar: [[kod, tür?]]. Adım adları izlenir; yorum ve metin içi sayılmaz. */
+function queryRisks(q, bare) {
+  const a = tokenizeM(bare), st = mSteps(a), out = [], ek = (c, k) => { if (!out.some(o => o[0] === c)) out.push(k ? [c, k] : [c]); };
+  if (a.some((x, i) => x.t === 'str' && secretText(x.v, mOp(a[i - 1], '=') && a[i - 2] && a[i - 2].t === 'id' ? a[i - 2].v : '')) || (isSecretName(q.name) && a[0] && a[0].t === 'str' && a[0].v.length > 3 && (a.length === 1 || a[1].v === 'meta'))) ek('mSecret');
+  // İfadenin (adım adı ya da çağrı) sıralanmış ama sabitlenmemiş olup olmadığı
+  const sorted = (b, e, n = 0) => {
+    if (n > 40 || b >= e || a[b].t !== 'id') return false;
+    if (e - b === 1) { const s = st.get(a[b].v); return !!s && sorted(s[0], s[1], n + 1); }
+    if (!mOp(a[b + 1], '(')) return false; if (a[b].v === 'Table.Sort') return true;
+    const p = KEEPS_ORDER.test(a[b].v) ? mArgs(a, b + 1) : null; return !!p && p.end === e - 1 && !!p.args[0] && sorted(p.args[0][0], p.args[0][1], n + 1);
+  };
+  const params = new Set(); a.forEach((x, i) => { if (mOp(x, '=>')) { let d = 0; for (let j = i - 1; j >= 0; j--) { if (mOp(a[j], ')')) d++; else if (mOp(a[j], '(')) { if (--d <= 0) break; } else if (a[j].t === 'id' && d === 1 && (mOp(a[j - 1], '(') || mOp(a[j - 1], ',') || (a[j - 1] && a[j - 1].v === 'optional'))) params.add(a[j].v); } } });
+  const near = (i, k) => { const x = a[i + k]; return x && x.t === 'op' && /^(?:<|>|<=|>=)$/.test(x.v) ? x.v : null; }, FLIP = { '<': '>', '>': '<', '<=': '>=', '>=': '<=' };
+  const bound = { RangeStart: null, RangeEnd: null };
+  a.forEach((x, i) => {
+    if (x.t !== 'id') return;
+    if (/^Range(?:Start|End)$/.test(x.v) && !st.has(x.v)) { // [Tarih] >= RangeStart, RangeStart <= [Tarih], [Key] >= Gun(RangeStart)
+      let s = i, e = i; while (mOp(a[s - 1], '(') && a[s - 2] && a[s - 2].t === 'id' && !/^(?:each|and|or|not|if)$/.test(a[s - 2].v) && mOp(a[e + 1], ')')) { s -= 2; e++; }
+      const l = near(s, -1), r = near(e, 1), op = l || (r && FLIP[r]); if (op) bound[x.v] = bound[x.v] && bound[x.v] !== op ? '?' : op;
+    }
+    if (!mOp(a[i + 1], '(')) return; const p = mArgs(a, i + 1); if (!p || !p.args.length) return;
+    if (x.v === 'Table.Distinct' && p.args.length > 1 && sorted(p.args[0][0], p.args[0][1])) ek('sortDistinct');
+    if (x.v === 'Web.Contents') { const [b, e] = p.args[0], ic = a.slice(b, e); if (ic.some((y, j) => (y.t === 'id' && params.has(y.v) && !mOp(ic[j - 1], '[')) || (mOp(y, '[') && ic[j + 1] && ic[j + 1].t === 'id' && !ic.slice(j).some(z => mOp(z, '='))))) ek('dynSource'); }
+    if (x.v === 'Python.Execute' || x.v === 'R.Execute') ek('scriptQuery');
+    if (x.v === 'Excel.Workbook') { const [b, e] = p.args[0]; if (a.slice(b, e).some(y => y.t === 'str' && /\.xls$/i.test(y.v)) && a.slice(b, e).some(y => y.t === 'id' && FROM_FILE.test(y.v))) ek('oldExcel'); }
+    if (x.v === 'Table.SelectRows') {
+      const [b, e] = p.args[1] || [0, 0], ters = a.slice(b, e).some(y => y.w && y.v === 'not');
+      for (let j = b; j < e; j++) {
+        // [Tarih] <= #date(2025, 12, 31): o günden sonraki kayıtlar rapora hiç girmez. Uzak gelecek (2099) sınır değildir
+        if (a[j].t === 'id' && /^#date(?:time|timezone)?$/i.test(a[j].v) && mOp(a[j + 1], '(') && a[j + 2] && a[j + 2].t === 'num') { const c = mArgs(a, j + 1), op = near(j, -1) || (c && FLIP[near(c.end, 1)]); if (!ters && /^<=?$/.test(op || '') && +a[j + 2].v < new Date().getFullYear() + 3) ek('fixedDate'); }
+        // [Extension] = ".csv": M büyük/küçük harf ayırır, RAPOR.CSV okunmaz
+        if (mOp(a[j], '[') && a[j + 1] && a[j + 1].v === 'Extension' && mOp(a[j + 2], ']') && mOp(a[j + 3], '=') && a[j + 4] && a[j + 4].t === 'str' && /^\.\w+$/.test(a[j + 4].v) && !a.slice(b, e).some(y => y.t === 'id' && /^Text\.(?:Lower|Upper)$|OrdinalIgnoreCase/.test(y.v))) ek('extCase');
+      }
+    }
+  });
+  const { RangeStart: lo, RangeEnd: hi } = bound;
+  if (lo === '>=' && hi === '<=') ek('refreshRange', '>= RangeStart … <= RangeEnd'); else if (lo === '>' && hi === '<') ek('refreshRange', '> RangeStart … < RangeEnd');
+  return out;
+}
 export const PAGE_LIMIT = 20;
 // ---- Üçüncü grup (31 Aralık 2026): yaygın iki denetim listesinde (82 kural) olup bizde eksik olanlardan sonucu ya da okuyucuyu etkileyenler
 const SLICER = /slicer/i, MAP = /^(?:map|filledMap|shapeMap|azureMap)$/i;
@@ -133,7 +210,7 @@ export function modelHealth(R) {
   columns.forEach(c => {
     if (!keep(c)) return;
     if (!c.hidden && NUMERIC.has(c.dataType) && c.summarizeBy && norm(c.summarizeBy) !== 'none' && ID_WORD.test(words(c.name).pop() || '')) add('sumId', label(c), c.id);
-    if (c.dataType === 'string' && !c.sortByName && MONTH.test(words(c.name).join(' ')) && c.usages.length) add('monthSort', label(c), c.id);
+    if (c.dataType === 'string' && !c.sortByName && MONTH.test(words(c.name).join(' ')) && (c.usages.length || (!R.hasReport && !c.hidden))) add('monthSort', label(c), c.id);
     if (c.calculated && calls(code(c.expr), /\bRELATED\s*\(\s*$/i)) add('relatedCol', label(c), c.id);
     if (c.dataType === 'double' && !c.calculated && !R.tables[c.tableId].calculated) add('doubleCol', label(c), c.id);
   });
@@ -266,7 +343,8 @@ export function modelHealth(R) {
     const x = String(q.expr || ''), bare = stripM(x), say = c => { if (!once.has(c + q.name)) { once.add(c + q.name); add(c, q.name); } };
     if (/(?:^|=|\bin\b)\s*Table\.FirstN\s*\([^()]*,\s*(?:[2-9]|\d{2,})\s*\)/.test(bare)) say('firstN'); // 0 boş tablo, 1 tek değer almak içindir
     if (/\bTable\.RemoveRowsWithErrors\s*\(/.test(bare)) say('dropErrors');
-    if (/"[A-Za-z]:\\Users\\/i.test(x)) say('localPath');
+    if (/"[A-Za-z]:[\\/](?![\\/])[^"]*"/.test(bare)) say('localPath');
+    queryRisks(q, bare).forEach(([c, item]) => (item ? add(c, { q: q.name, k: item }) : say(c)));
     const src = [...x.matchAll(/\b(?:Sql\.Databases?|PostgreSQL\.Database|MySQL\.Database|Oracle\.Database|Odbc\.DataSource|Web\.Contents|OData\.Feed)\s*\(\s*"([^"]*)"/gi)].map(m => (/^https?:\/\/([^/?#]*)/i.exec(m[1]) || [0, m[1]])[1]); // adresin yalnız sunucu adı: yoldaki "dev1_" kullanıcı adıdır
     if (src.some(v => /^(?:.*[/=;@.-])?(?:localhost|127\.0\.0\.1|\.|\(local\)|test|dev|uat|staging)(?:[-./;\\:\d].*)?$/i.test(v))) say('devSource');
   });
@@ -279,6 +357,8 @@ export function modelHealth(R) {
   R.tables.forEach(t => { (t.queries || []).forEach(q => read(q.expr)); (t.parts || []).forEach(p => p.source && refs.add(p.source)); read(t.refresh); });
   ex.forEach(e => { const own = scanM(e.expr || '').refs; own.forEach(v => { if (v !== e.name) refs.add(v); }); });
   ex.forEach(e => { if (!refs.has(e.name) && !e.valuesColumn && !/^Range(?:Start|End)$/.test(e.name)) add('unusedQuery', e.name); });
+
+  (R.duplicates || []).forEach(g => add('sameFormula', g.map(i => label(R.nodes[i])).join(' = '), g[0]));
 
   measures.forEach(m => {
     if (!m.expr) return;
