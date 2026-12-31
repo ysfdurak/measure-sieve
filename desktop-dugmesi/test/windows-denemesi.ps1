@@ -61,28 +61,11 @@ if (Test-Path $sayfa) {
   Kontrol 'Açık modelin tabloları geldi' ($model.model.tables.Count -gt 3) $model.model.tables.Count
   Write-Host "Tablo $($model.model.tables.Count) · parça $($d.entries.Count) · sayfa $([int]((Get-Item $sayfa).Length/1KB)) KB · süre $([math]::Round($sure.TotalSeconds,1)) sn"
 }
-
-function Ara-Izler([string]$ad) {
-  Write-Host "=== IZ $ad"
-  $u8 = [System.Text.Encoding]::UTF8; $u16 = [System.Text.Encoding]::Unicode
-  Get-ChildItem $env:LOCALAPPDATA\Microsoft, $env:APPDATA\Microsoft, $env:USERPROFILE\Microsoft -Recurse -File -Force -ErrorAction SilentlyContinue | Where-Object { $_.Length -lt 60MB -and $_.FullName -notmatch 'AnalysisServicesWorkspaces' } | ForEach-Object {
-    try { $fs = New-Object System.IO.FileStream($_.FullName, 'Open', 'Read', ([System.IO.FileShare]'ReadWrite, Delete')); $ms = New-Object System.IO.MemoryStream; $fs.CopyTo($ms); $fs.Dispose(); $b = $ms.ToArray(); $l = [System.Text.Encoding]::GetEncoding(28591).GetString($b)
-      foreach ($k in @(@('u8', 'Store Sales.pbix'), @('u16', $([string]::Join([char]0, 'Store Sales.pbix'.ToCharArray()))))) { $i = $l.IndexOf($k[1]); if ($i -ge 0) { $p = [Math]::Max(0, $i - 90); $c = ($l.Substring($p, [Math]::Min(170, $l.Length - $p)) -replace '[^\x20-\x7e]', '.'); Write-Host "IZ $($k[0]) $($_.FullName) @$i $c" } }
-      if ($_.Extension -eq '.zip') { Add-Type -AssemblyName System.IO.Compression; $ms.Position = 0; $z = New-Object System.IO.Compression.ZipArchive($ms, 'Read'); foreach ($e in $z.Entries) { Write-Host "IZ zip $($_.Name) $($e.FullName) $($e.Length)"; if ($e.Length -lt 200000 -and $e.FullName -notmatch 'Cred') { $t = (New-Object System.IO.StreamReader($e.Open())).ReadToEnd(); if ($t -match 'Store Sales') { Write-Host "IZ icerik $($t.Substring(0,[Math]::Min(1500,$t.Length)))" } } } }
-    } catch { }
-  }
-  & reg query HKCU /s /f "Store Sales" 2>$null | ForEach-Object { Write-Host "IZ reg $_" }
-}
-Ara-Izler 'acikken'
 # Desktop'ın kendi son dosyalar listesi: rapor Desktop'ın içinden açılınca yolun bulunduğu tek yer (31 Aralık 2026, gerçek bilgisayarda görüldü)
 $z = "$env:LOCALAPPDATA\Microsoft\Power BI Desktop\User.zip"
 $ast = [System.Management.Automation.Language.Parser]::ParseFile($ps1, [ref]$null, [ref]$null)
 . ([scriptblock]::Create(($ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Read-History' }, $false))[0].Extent.Text))
-$gecmis = @(); if (Test-Path $z) {
-  Add-Type -AssemblyName System.IO.Compression; $fs = New-Object System.IO.FileStream($z, 'Open', 'Read', ([System.IO.FileShare]'ReadWrite, Delete'))
-  $zip = New-Object System.IO.Compression.ZipArchive($fs, 'Read'); foreach ($e in $zip.Entries) { Write-Host "  User.zip: $($e.FullName) $($e.Length)"; if ($e.FullName -match 'History') { $r = New-Object System.IO.StreamReader($e.Open()); $t = $r.ReadToEnd(); Write-Host $t.Substring(0, [Math]::Min(900, $t.Length)) } }; $fs.Dispose()
-  $gecmis = @(Read-History $z)
-}
+$gecmis = @(); if (Test-Path $z) { $gecmis = @(Read-History $z) }
 Kontrol "Desktop'ın kendi listesinden yol okundu" ($gecmis -contains $Rapor) "$(Test-Path $z) $($gecmis -join ';')"
 # Düğmeye gerçekten basılır: Dış Araçlar sekmesi açılır, Measure Sieve düğmesi tıklanır
 $once = @(Get-Process msedge -ErrorAction SilentlyContinue).Count; $basildi = $false
@@ -99,7 +82,6 @@ Kontrol 'Düğme ayrı bir pencere açtı' ([bool]$pencere) "msedge önce $once"
 Start-Sleep 5; Pencereler 'Measure Sieve'; Ekran '2-measure-sieve'
 $gunluk = "$env:LOCALAPPDATA\MeasureSieve\son-acilis.txt"; $satir = if (Test-Path $gunluk) { [System.IO.File]::ReadAllText($gunluk) } else { '' }; Write-Host $satir
 Kontrol 'Pencere öne geldi, Desktop arkasında kalmadı' ($satir -match 'pencere onde') $satir
-$q = Get-Process PBIDesktop -ErrorAction SilentlyContinue | Select-Object -First 1; if ($q) { [void]$q.CloseMainWindow(); [void]$q.WaitForExit(40000) }; Ara-Izler 'kapaninca'
 Get-Process msedge, PBIDesktop -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
 & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $paket 'kur.ps1') -Kaldir
 Kontrol 'Kaldırma düğmeyi ve dosyaları sildi' (-not (Test-Path $json) -and -not (Test-Path $ps1)) ''

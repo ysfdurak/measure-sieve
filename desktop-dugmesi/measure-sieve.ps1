@@ -53,7 +53,7 @@ function Test-Title([string]$path, [string]$title) {
   $t = $title.Trim().TrimStart('*', [char]0x2022, ' ')
   return $t.Equals($n, 'OrdinalIgnoreCase') -or $t.StartsWith($n + ' - ', 'OrdinalIgnoreCase') -or $t.StartsWith($n + ' ' + [char]0x2022, 'OrdinalIgnoreCase') -or $t.StartsWith($n + '*', 'OrdinalIgnoreCase')
 }
-# Desktop'ın kendi "son dosyalar" listesi (User.zip içindeki FileHistory). Rapor Desktop'ın içinden açılınca Windows'un listesine düşmez.
+# Desktop'ın kendi "son dosyalar" listesi (User.zip, UserInterface/Settings.xml, FileHistory). Rapor Desktop'ın içinden açılınca Windows'un listesine düşmez.
 # Zip'ten yalnız bu liste okunur; ayar ve kimlik bölümlerine dokunulmaz.
 function Read-History([string]$zipPath) {
   Add-Type -AssemblyName System.IO.Compression; $out = @()
@@ -61,10 +61,12 @@ function Read-History([string]$zipPath) {
   try {
     $zip = New-Object System.IO.Compression.ZipArchive($fs, 'Read')
     foreach ($e in $zip.Entries) {
-      if ($e.FullName -notmatch '(^|/)FileHistory') { continue }
-      $rd = New-Object System.IO.StreamReader($e.Open()); try { $t = $rd.ReadToEnd() } finally { $rd.Dispose() }
-      if ($e.FullName -match '\.json$') { $t = [regex]::Replace($t, '\\u([0-9a-fA-F]{4})', { param($m) [string][char][Convert]::ToInt32($m.Groups[1].Value, 16) }).Replace('\\', '\') } else { $t = [System.Net.WebUtility]::HtmlDecode($t) }
-      foreach ($m in [regex]::Matches($t, '(?:[A-Za-z]:|\\\\[^\\/:*?"<>|]+)\\[^/:*?"<>|\r\n]+?\.pbi[xp](?=["<\s]|$)', 'IgnoreCase')) { if ($out -notcontains $m.Value) { $out += $m.Value } }
+      if ($e.FullName -ne 'UserInterface/Settings.xml') { continue }
+      $rd = New-Object System.IO.StreamReader($e.Open()); try { $x = [xml]$rd.ReadToEnd() } finally { $rd.Dispose() }
+      foreach ($n in $x.UISettingsConfig.Entries.Entry) {
+        if ($n.Type -ne 'FileHistory' -or $n.Value -notmatch '^s\[') { continue }   # değer: "s" + JSON listesi
+        foreach ($h in ($n.Value.Substring(1) | ConvertFrom-Json)) { if ($h.filePath -and $out -notcontains $h.filePath) { $out += [string]$h.filePath } }
+      }
     }
   } finally { $fs.Dispose() }
   return $out

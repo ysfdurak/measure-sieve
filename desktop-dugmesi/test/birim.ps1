@@ -10,6 +10,13 @@ function K([string]$ad, [bool]$ok) { if ($ok) { Write-Host "  ok  $ad" } else { 
 $s = [string][char]0x15F; $i = [string][char]0x131   # ş, ı
 foreach ($x in @(@("C:/r/Sat$i$s.pbix", "Sat$i$s", $true), @("C:/r/Sat$i$s.pbix", "Sat$i$s - Power BI Desktop", $true), @('C:/r/Sales.pbix', '*Sales', $true), @('C:/r/Sales.pbix', 'Sales 2026', $false), @('C:/r/Sales.pbix', 'Untitled - Power BI Desktop', $false), @('C:/r/Sales.pbix', '', $false), @('C:/r/a [1].pbip', 'a [1]', $true))) { K "Başlık '$($x[1])' ↔ $($x[0])" ((Test-Title $x[0] $x[1]) -eq $x[2]) }
 K 'JSON kaçışı' ((Json ('a"b\c</script>' + $s) | ConvertFrom-Json) -eq ('a"b\c</script>' + $s) -and (Json '<') -notmatch '<')
+# Desktop'ın son dosyalar listesi: gerçek dosyanın biçimiyle (31 Aralık 2026, Desktop 2.161)
+Add-Type -AssemblyName System.IO.Compression
+$zy = Join-Path $Cikti 'User-deneme.zip'; $yol = "C:\r\Sat$i$s & x.pbip"
+$ham = '[' + (@{ filePath = $yol; pinned = $false } | ConvertTo-Json -Compress) + ',{"filePath":"\\\\srv\\a b\\k.pbix"}]'
+$xml = '<?xml version="1.0" encoding="utf-8"?><UISettingsConfig><Entries><Entry Type="Baska" Value="s{&quot;filePath&quot;:&quot;C:\\no.pbix&quot;}" /><Entry Type="FileHistory" Value="s' + [System.Security.SecurityElement]::Escape($ham) + '" /></Entries></UISettingsConfig>'
+$zf = New-Object System.IO.FileStream($zy, 'Create'); $za = New-Object System.IO.Compression.ZipArchive($zf, 'Create'); $zw = New-Object System.IO.StreamWriter($za.CreateEntry('UserInterface/Settings.xml').Open(), $utf8); $zw.Write($xml); $zw.Dispose(); $za.Dispose(); $zf.Dispose()
+K "Desktop'ın son dosyalar listesi okundu" ((@(Read-History $zy) -join '|') -eq "$yol|\\srv\a b\k.pbix")
 function Yaz($list, [string]$ad) { $p = Join-Path $Cikti $ad; [System.IO.File]::WriteAllText($p, '{"name":"' + $ad + '","entries":[' + ($list -join ',') + ']}', $utf8) }
 if ($Pbix) {   # dosya Desktop'ta açıkken de okunur: başka bir tutamaç açıkken dene
   $tut = New-Object System.IO.FileStream($Pbix, 'Open', 'Read', ([System.IO.FileShare]'ReadWrite'))
