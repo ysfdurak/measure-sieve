@@ -73,7 +73,7 @@ Kaynaklar M kodundan metin olarak okunur; M kodu hiçbir zaman çalıştırılma
 |---|---|
 | Kullanılıyor | Görselde, filtrede, koşullu biçimlendirmede ya da dinamik başlıkta doğrudan kullanılıyor. |
 | Dolaylı kullanım | Kullanılan bir measure'ın formülünde, ilişkide, sıralama sütununda, güvenlik rolünde ya da hesaplama grubunda. |
-| Kontrol et | Yalnızca gizli sayfada, yer iminde ya da metin olarak geçiyor. Karar senin. |
+| Kontrol et | Yalnızca gizli sayfada, yer iminde ya da metin olarak geçiyor; ya da silinirse satırları tek tek gezen bir formülün toplamı değişebilir. Karar senin. |
 | Zincirleme | Yalnızca kullanılmayan başka öğelerin içinde. Onlarla birlikte silinebilir. |
 | Kullanılmıyor gibi | Yüklenen dosyalarda hiçbir kullanımı yok. |
 

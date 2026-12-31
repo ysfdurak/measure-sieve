@@ -100,3 +100,21 @@ TMDL düzenlemeleri satır satır diff ile de kontrol edildi: yalnızca hedef bl
 - Rapora bakan bağımsız tarama: 4.758 adaydan 4'ünün adı raporda alan olarak geçiyor; dördü de başka tablodaki aynı adlı sütun.
 - Karşılaştırmanın bulduğu hata: başka sorguların kullandığı tek sütunlu (tek değer döndüren) sorgunun sütunu aday çıkıyordu. Düzeltildi.
 - Adı yalnız başka bir ölçüde tırnak içinde geçen 775 ölçü "Kontrol et" çıkıyordu. DAX'ta metin başvuru olmadığı için artık aday.
+
+## Başka bir araçla karşılaştırma (31 Aralık 2026)
+
+Altı rapor (dört Microsoft örneği, iki kendi raporumuz) aynı işi yapan yaygın bir aracın ücretsiz sürümünde de tarandı ve sonuç öğe öğe karşılaştırıldı. Raporları biz seçtik; sonuç genel bir sıralama değildir.
+
+| | Öğe |
+|---|---|
+| Karşılaştırılan ölçü ve sütun | 968 |
+| Aynı sonuç | 948 |
+| Ayrışan | 20 |
+
+Ayrışan 20 öğe raporun içinden tek tek incelendi:
+
+- **Yer iminde kayıtlı (10):** biz "kontrol et", öteki araç "kullanılmıyor" diyor.
+- **Yalnız gizli sayfada (2):** biz "kontrol et", öteki "kullanılıyor" diyor.
+- **Yalnız sıralamada kullanılan ölçü ve dayandığı ölçü (2):** görselin sıralama ölçüsünü biz buluyoruz, öteki "kullanılmıyor" diyor.
+- **Ad ve sınıf farkı (4):** iki sonuç da silme kararını değiştirmiyor.
+- **Bizde eksik olan (2):** Motorun bağımlılık listesi, satır satır çağrılan ölçünün tablonun bütün sütunlarına dayandığını gösterdi; bir de raporda başka tablo adıyla aranan ölçüye kesin "kullanılıyor" diyorduk. İkisi de eklendi (`tests/satir-kimligi.test.mjs`). 428 gerçek modelde 28.699 adayın 62'si bu yüzden "kontrol et" oldu, 3 ölçü "kullanılıyor"dan "kontrol et"e geçti.
