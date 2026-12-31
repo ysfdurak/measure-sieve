@@ -672,6 +672,8 @@ async function loadDesktop(d) {
   const x = await extractGroup({ label: d.name, kind: 'zip', entries: d.entries.map(e => ({ path: e.path, read: async () => bytes(e.b64) })) });
   const keep = rememberView(); state.desk = { name: d.name, savedAt: d.savedAt };
   if (d.boyut && x.models[0]) { const by = new Map(d.boyut.map(([a, c, b]) => [a + '\u0001' + c, b])); x.models[0].model.tables.forEach(tb => tb.columns.forEach(c => { c.size = by.get(tb.name + '\u0001' + c.name) || 0; })); }
+  // Motorun sayımları (farklı değer, satır, karşılığı olmayan anahtar): yalnız sağlık kuralları kullanır
+  if (d.sayim && x.models[0]) { const by = new Map((d.sayim.sutun || []).map(([a, c, n, r]) => [a + '\u0001' + c, [n, r]])), ri = new Map(d.sayim.anahtar || []); x.models[0].model.tables.forEach(tb => { tb.missingKeys = ri.get(tb.name) || 0; tb.columns.forEach(c => { const s = by.get(tb.name + '\u0001' + c.name); if (s) { c.distinct = s[0]; tb.rows = Math.max(tb.rows || 0, s[1]); } }); }); }
   x.models.forEach(m => { m.format = 'pbix'; });   // elde dosyanın tamamı yok: temizlenmiş kopya buradan üretilmez, betik üretilir
   // Kullanıcının pencerede eklediği başka raporlar yenilemede kalır: yoksa onların kullandığı ölçü silinebilir görünürdü
   state.extractions = [x, ...(state.deskX ? state.extractions.filter(y => y !== state.deskX) : [])]; state.deskX = x; state.sample = false;

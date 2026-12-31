@@ -5,14 +5,14 @@
 **Power BI Desktop düğmesi kendi penceresinde açılır.** Her basışta yeni tarayıcı sekmesi yok: pencere Desktop'ın yanında durur, ikinci basış aynı pencereyi yeniler. İlk ekranda sıralanabilir liste vardır.
 
 - **Yerinde silme ve geri alma.** Kullanılmayan ölçüler onayla açık modelden silinir, Geri al ile döner. Silmeden önce modelin tanımı yedeklenir; model arada değiştiyse silinmez.
-- **Sağlık: 15'ten 53 kurala.** Yeniler arasında: veri yokken %100 çıkan `1 - DIVIDE`, SWITCH'te hiç çalışmayan koşul, işaretlenmemiş takvim, hiçbir şeyi değiştirmeyen dilimleyici, sekmelerde görünen ipucu sayfası, kullanılmayan özel görsel, biçimsiz oran. Önceliği düşük düzen önerileri en sonda.
+- **Sağlık: 15'ten 68 kurala.** Yeniler arasında: veri yokken %100 çıkan `1 - DIVIDE`, SWITCH'te hiç çalışmayan koşul, işaretlenmemiş takvim, hiçbir şeyi değiştirmeyen dilimleyici, sekmelerde görünen ipucu sayfası, kullanılmayan özel görsel, biçimsiz oran, karşı tabloda bulunmayan kod, 9999 gibi uç tarih. Önceliği düşük düzen önerileri en sonda.
 - **Satır satır gezilen tabloda daha dikkatli.** `SUMX(Tablo, [Ölçü])` gibi formülde satırı ayıran sütun aday olmaz, "Kontrol et" der.
 - **Düzeltme.** Tarih tablosu olarak işaretli takvimde tarih hesabı uyarısı artık çıkmaz.
 - Neyimiz eksik: [kural karşılaştırması](docs/KURAL_KARSILASTIRMASI.md).
 
 Paket: `measure-sieve-1.7.0-desktop.zip` → çıkar, `Kur.cmd`.
 
-- **English.** The Power BI Desktop button now opens in its own window instead of the browser; pressing it again refreshes the same window. Unused measures can be deleted from the open model after you confirm, with undo and a backup. Health rules grew from 15 to 53, including `1 - DIVIDE` that shows 100% without data, SWITCH conditions that never run, an unmarked calendar, slicers that change nothing, visible tooltip pages, unused custom visuals and ratios without a format. Low-priority tidiness hints come last. Columns that keep rows apart in `SUMX(Table, [Measure])` are now "Check" instead of candidates. Package: `measure-sieve-1.7.0-desktop.zip`, unzip and run `Kur.cmd`.
+- **English.** The Power BI Desktop button now opens in its own window instead of the browser; pressing it again refreshes the same window. Unused measures can be deleted from the open model after you confirm, with undo and a backup. Health rules grew from 15 to 68, including `1 - DIVIDE` that shows 100% without data, SWITCH conditions that never run, an unmarked calendar, slicers that change nothing, visible tooltip pages, unused custom visuals and ratios without a format. Low-priority tidiness hints come last. Columns that keep rows apart in `SUMX(Table, [Measure])` are now "Check" instead of candidates. Package: `measure-sieve-1.7.0-desktop.zip`, unzip and run `Kur.cmd`.
 
 ## 1.6.0 · 30 Aralık 2026
 

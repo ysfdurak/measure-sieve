@@ -273,7 +273,7 @@ export const mbText = (t, b) => { const v = b / 1048576, s = v >= 10 ? v.toFixed
 export function healthItems(t, f) {
   if (f.code === 'autoDate') return [t('hl.autoDate.one', { n: f.n })];
   return f.items.map(x => (typeof x === 'string' ? x : f.code === 'relType' ? t('hl.relType.item', { rel: x.rel, from: t('ty.' + x.from), to: t('ty.' + x.to) })
-    : f.code !== 'offPage' && f.code !== 'noData' ? t(`hl.${f.code}.item`, x)
+    : f.code !== 'offPage' && f.code !== 'noData' ? t(`hl.${f.code}.item`, typeof x.n === 'number' && x.n > 999 ? { ...x, n: x.n.toLocaleString(t('doc.tab.health') === 'Sağlık' ? 'tr-TR' : 'en-US') } : x)
     : t('hl.offPage.item', { page: x.page, name: x.title ? `${x.title} (${visualName(t, x.type)})` : visualName(t, x.type) })));
 }
 export function sizeLine(t, z) {

@@ -1,4 +1,4 @@
-// Measure Sieve · Model sağlığı: modelin tanımından kesin anlaşılan ve ne yapılacağı belli olan 53 kural.
+// Measure Sieve · Model sağlığı: modelin tanımından kesin anlaşılan ve ne yapılacağı belli olan 68 kural.
 // Kural eklerken: yargı isteyen (ad biçimi, sayı biçimi) kural girmez; bulgu "şu öğede şunu yap" diye bitmelidir.
 // Veri satırı okunmaz. Metinler i18n.js'de: hl.<kod> (ne), hl.<kod>.why (neden, ne yapmalı).
 import { norm, tokenizeDax, scanM, stripM } from './core.js';
@@ -7,13 +7,13 @@ export const HEALTH_GROUPS = ['number', 'source', 'dax', 'size', 'report', 'tidy
 export const HEALTH_RULES = [
   ['relType', 'number'], ['inactiveNever', 'number'], ['userelRls', 'number'], ['sumId', 'number'], ['monthSort', 'number'],
   ['switchOrder', 'number'], ['sameBranch', 'number'], ['rankTable', 'number'], ['eqBlank', 'number'], ['avgRatio', 'number'], ['tiFactDate', 'number'], ['hardYear', 'number'], ['dateText', 'number'], ['todayCol', 'number'], ['m2m', 'number'], ['bidi', 'number'], ['rlsUser', 'number'],
-  ['oneMinus', 'number'], ['dateMark', 'number'], ['deadSlicer', 'number'], ['mapCategory', 'number'],
+  ['oneMinus', 'number'], ['dateMark', 'number'], ['deadSlicer', 'number'], ['mapCategory', 'number'], ['missingKey', 'number'], ['m2mRls', 'number'],
   ['firstN', 'source'], ['dropErrors', 'source'], ['localPath', 'source'], ['devSource', 'source'], ['unusedQuery', 'source'], ['pivotMonths', 'source'],
-  ['divide', 'dax'], ['iferror', 'dax'], ['searchNoAlt', 'dax'], ['filterTable', 'dax'], ['filterMeasure', 'dax'], ['intersectRel', 'dax'], ['summarizeExt', 'dax'], ['repeatRef', 'dax'], ['formatMeasure', 'dax'], ['evalLog', 'dax'],
-  ['autoDate', 'size'], ['relatedCol', 'size'], ['calcColMeasure', 'size'], ['sameColumn', 'size'],
-  ['manyVisuals', 'report'], ['offPage', 'report'], ['popupPage', 'report'], ['noData', 'report'], ['unusedVisual', 'report'], ['noFormat', 'report'],
+  ['divide', 'dax'], ['iferror', 'dax'], ['searchNoAlt', 'dax'], ['filterTable', 'dax'], ['filterMeasure', 'dax'], ['intersectRel', 'dax'], ['summarizeExt', 'dax'], ['repeatRef', 'dax'], ['formatMeasure', 'dax'], ['evalLog', 'dax'], ['rlsText', 'dax'], ['dqTime', 'dax'],
+  ['autoDate', 'size'], ['relatedCol', 'size'], ['calcColMeasure', 'size'], ['sameColumn', 'size'], ['bidiLarge', 'size'], ['longText', 'size'], ['dateAndTime', 'size'], ['wildDate', 'size'], ['bigTable', 'size'], ['textKey', 'size'], ['manyCalcCols', 'size'], ['dqNoAgg', 'size'],
+  ['manyVisuals', 'report'], ['offPage', 'report'], ['popupPage', 'report'], ['noData', 'report'], ['unusedVisual', 'report'], ['noFormat', 'report'], ['noCalendar', 'report'],
   // Düzen: önceliği düşük, en sona yazılır (1.217 gerçek modelde bulguların çoğu buradaydı ve asıl riski gizliyordu)
-  ['doubleCol', 'tidy'], ['wrapper', 'tidy'], ['plusZero', 'tidy'], ['visibleKey', 'tidy'], ['hiddenSpace', 'tidy'], ['noDesc', 'tidy']
+  ['doubleCol', 'tidy'], ['wrapper', 'tidy'], ['plusZero', 'tidy'], ['visibleKey', 'tidy'], ['hiddenSpace', 'tidy'], ['snowflake', 'tidy'], ['emptyCalcGroup', 'tidy'], ['noDesc', 'tidy']
 ];
 const NUMERIC = new Set(['int64', 'double', 'decimal']);
 // Son sözcüğü bunlardan biri olan sayı bir kimlik ya da dönemdir: toplamı anlamsızdır
@@ -179,6 +179,39 @@ export function modelHealth(R) {
     columns.filter(c => norm(c.table) === norm(r.fromTable) && c.dataType === 'string' && !c.hidden && c.usages.length && !COMMON_NAME.test(c.name.trim()) && !relCol.has(norm(c.table) + '\u0001' + norm(c.name))).forEach(c => { const o = col(r.toTable, c.name); if (o && o.dataType === 'string' && o.usages.length) add('sameColumn', { a: label(c), b: label(o) }, c.id); });
   });
   const spaced = new Set(); [...user.map(t => ({ name: t.name, hidden: t.hidden, text: t.name })), ...measures.map(n => ({ name: n.name, hidden: n.hidden, text: n.name, id: n.id })), ...columns.filter(keep).map(n => ({ name: n.name, hidden: n.hidden, text: `${n.table}[${n.name}]`, id: n.id }))].forEach(x => { if (!x.hidden && x.name.replace(/[\s\u200b-\u200f\ufeff]/g, '') && HIDDEN_CHAR.test(x.name) && !spaced.has(x.text)) { spaced.add(x.text); add('hiddenSpace', '"' + x.text + '"', x.id); } });
+  // ---- Dördüncü grup (31 Aralık 2026). Satır ve değer sayımı yalnız PBIX'te ve açık Desktop'ta vardır; yoksa bu kurallar susar, "sorun yok" demez
+  const relText = r => `${r.fromTable}[${r.fromColumn}] → ${r.toTable}[${r.toColumn}]`, tab = n => tables.get(norm(n)), num = n => Math.round(n), on = rels.filter(r => r.active);
+  const isDate = t => !!t && (/time/i.test(t.dataCategory || '') || (t.calendars || []).length > 0 || rels.some(r => norm(r.toTable) === norm(t.name) && (col(t.name, r.toColumn) || {}).dataType === 'dateTime'));
+  user.forEach(t => { if (t.missingKeys > 0) { const from = on.filter(r => norm(r.toTable) === norm(t.name)).map(r => r.fromTable); if (from.length) add('missingKey', { t: t.name, f: [...new Set(from)].join(', ') }); } });
+  on.forEach(r => {
+    const a = col(r.fromTable, r.fromColumn), b = col(r.toTable, r.toColumn), big = Math.max(a ? a.distinct : 0, b ? b.distinct : 0);
+    if (r.fromCard === 'many' && r.toCard === 'many' && (secured.has(norm(r.fromTable)) || secured.has(norm(r.toTable)))) add('m2mRls', relText(r));
+    if (r.crossFilter === 'both' && r.fromCard !== r.toCard && big > 100000) add('bidiLarge', { rel: relText(r), n: num(big) });
+    if (a && b && a.dataType === 'string' && b.dataType === 'string' && big > 10000) add('textKey', { rel: relText(r), n: num(big) });
+  });
+  columns.forEach(c => {
+    if (!keep(c)) return;
+    if (c.dataType === 'string' && c.distinct > 100000 && c.size / c.distinct > 100) add('longText', { c: label(c), n: num(c.distinct) }, c.id);
+    if (c.dataType === 'dateTime' && c.distinct > 20000) add('dateAndTime', { c: label(c), n: num(c.distinct) }, c.id); // 20.000 gün 54 yıldır: bu kadar farklı değer saatle olur
+  });
+  user.forEach(t => {
+    if (t.rows > 25e6 && (t.queries || []).length + (t.parts || []).length === 1 && !t.refresh) add('bigTable', { t: t.name, n: num(t.rows) });
+    const calc = t.calculated || isDate(t) ? [] : columns.filter(c => c.tableId === t.id && c.calculated && keep(c)); if (calc.length > 10) add('manyCalcCols', { t: t.name, n: calc.length });
+    if (t.calcGroup && !(t.calcItems || []).length && !(R.modelUnread || []).length) add('emptyCalcGroup', t.name);
+  });
+  // Otomatik tarih tablosu 100 yıldan uzun: kaynak sütunda 1015 ya da 9999 gibi uç bir tarih var, aradaki her gün için satır üretilmiş
+  R.tables.filter(t => t.system && t.rows > 36525).forEach(t => (R.relationships || []).filter(r => norm(r.toTable) === norm(t.name)).forEach(r => add('wildDate', { c: `${r.fromTable}[${r.fromColumn}]`, n: num(t.rows) })));
+  // Kar tanesi: işlem → ürün → alt kategori. Takvim zinciri sayılmaz
+  on.filter(r => r.fromCard === 'many' && r.toCard === 'one').forEach(r => { if (!isDate(tab(r.toTable)) && on.some(q => q.fromCard === 'many' && q.toCard === 'one' && norm(q.toTable) === norm(r.fromTable))) add('snowflake', `${r.fromTable} → ${r.toTable}`); });
+  const direct = user.filter(t => [...(t.queries || []), ...(t.parts || [])].some(p => /^directquery$/i.test(p.mode || '')));
+  if (!columns.some(c => c.alternateOf)) { const f = direct.filter(t => on.some(r => r.fromCard === 'many' && norm(r.fromTable) === norm(t.name))).map(t => t.name); if (f.length) add('dqNoAgg', f.length > 3 ? f.slice(0, 3).join(', ') + ' …' : f.join(', ')); }
+  const directNames = new Set(direct.map(t => norm(t.name)));
+  // Görselde işlem tarihi var; modelde takvim, otomatik tarih ya da tarih sütunundan kurulmuş ilişki yok
+  if (!R.autoDate && many.size && !user.some(isDate) && !rels.some(r => [col(r.fromTable, r.fromColumn), col(r.toTable, r.toColumn)].some(c => c && c.dataType === 'dateTime'))
+    && !columns.some(c => c.dataType === 'dateTime' && on.some(r => r.toCard === 'one' && norm(r.toTable) === norm(c.table) && /date|tarih|calendar|takvim|time|zaman/i.test(c.table)))
+    && !rels.some(r => /period|year|month|quarter|week|fiscal|dönem|donem|yıl|hafta/i.test(r.toTable) || /^(?:fy|ay|yil)$/i.test(r.toTable)))
+    columns.filter(c => c.dataType === 'dateTime' && c.usages.some(u => u.kind === 'field') && [...many].some(k => k.startsWith(norm(c.table) + '\u0001'))).forEach(c => add('noCalendar', label(c), c.id));
+  (R.roles || []).forEach(r => { const a = atoms(r.expr); if (a.some((x, i) => { if (!(x.k === 'word' && /^(?:LEFT|RIGHT|MID|UPPER|LOWER|FIND|SEARCH|SUBSTITUTE|CONTAINSSTRING)$/.test(x.u))) return false; const p = argsOf(a, i); return !!p && p.args.some(g => g.some(z => z.k === 'ref')); })) add('rlsText', r.name); });
   const formulas = [...measures, ...columns.filter(c => c.calculated && keep(c))];
   formulas.forEach(n => {
     const a = atoms(n.expr); if (!a.length) return;
@@ -198,6 +231,7 @@ export function modelHealth(R) {
           const q = argsOf(y, 0), t = q && q.args.length === 2 && q.end === y.length - 1 ? tableOnly(q.args[0], tables) : null; if (!t) return;
           const refs = q.args[1].filter(z => z.k === 'ref'); if (refs.length && refs.every(z => z.table && norm(z.table) === norm(t.name) && !nodes.some(o => o.kind === 'measure' && norm(o.name) === norm(z.name))) && !q.args[1].some(z => z.k === 'word' && /^(?:CALCULATE|MAX|MIN|SUM|EARLIER|RELATED|COUNTROWS)$/.test(z.u))) say('filterTable');
         });
+        if (isM && TI.test(f) && directNames.size) { const c = ((/^TOTAL/.test(f) ? g[1] : g[0]) || [])[0]; if (c && c.k === 'ref' && c.table && directNames.has(norm(c.table))) say('dqTime', { m: label(n), c: `${c.table}[${c.name}]` }); }
         if (isM && TI.test(f)) { // Takvim tablosu işaretlenmemiş ve ilişki tarih sütunundan değil: tarih işlevi öteki takvim süzgeçlerini kaldırmaz
           const c = ((/^TOTAL/.test(f) ? g[1] : g[0]) || [])[0], t = c && c.k === 'ref' && c.table ? tables.get(norm(c.table)) : null, k = t && col(t.name, c.name), into = t ? rels.filter(r => norm(r.toTable) === norm(t.name) && r.fromCard === 'many' && r.toCard === 'one') : [];
           if (k && k.dataType === 'dateTime' && into.length && !/time/i.test(t.dataCategory || '') && !into.some(r => (col(t.name, r.toColumn) || {}).dataType === 'dateTime') && !a.some(z => z.k === 'word' && /^(?:ALL|ALLEXCEPT|REMOVEFILTERS)$/.test(z.u))) say('dateMark', { m: label(n), c: `${t.name}[${k.name}]` });

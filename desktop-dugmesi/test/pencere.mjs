@@ -19,9 +19,10 @@ const olculer = () => js("window.__sieve.state.res.items.filter(n => n.kind === 
 const kayit = `${klasor}/silinen.json`;
 K('Rapor pencerede okundu', await ol(`document.documentElement.classList.contains('hazir') && ${bos}`), await js("document.body.innerText.slice(0, 400)"));
 if (adim === 'ac') {
-  const d = await js("(() => { const s = window.__sieve.state, r = document.querySelector('#list .row').getBoundingClientRect(); return { ad: s.desk && s.desk.name, oge: s.res.items.length, boyut: s.res.items.filter(n => n.size > 0).length, sutun: s.res.items.filter(n => n.kind === 'column').length, satirUst: Math.round(r.top), yuk: innerHeight, gorunen: [...document.querySelectorAll('#list .row')].filter(x => x.getBoundingClientRect().bottom < innerHeight).length, tanitim: getComputedStyle(document.querySelector('.top')).display, baslik: document.title }; })()");
+  const d = await js("(() => { const s = window.__sieve.state, r = document.querySelector('#list .row').getBoundingClientRect(); return { ad: s.desk && s.desk.name, oge: s.res.items.length, boyut: s.res.items.filter(n => n.size > 0).length, sutun: s.res.items.filter(n => n.kind === 'column').length, sayim: s.res.items.filter(n => n.kind === 'column' && n.distinct > 0).length, satir: Math.max(0, ...s.res.tables.map(t => t.rows || 0)), satirUst: Math.round(r.top), yuk: innerHeight, gorunen: [...document.querySelectorAll('#list .row')].filter(x => x.getBoundingClientRect().bottom < innerHeight).length, tanitim: getComputedStyle(document.querySelector('.top')).display, baslik: document.title }; })()");
   console.log(JSON.stringify(d));
   K('Sütun boyutları açık modelden geldi', d.boyut > d.sutun / 2, `${d.boyut}/${d.sutun}`);
+  K('Farklı değer ve satır sayımları açık modelden geldi', d.sayim > d.sutun / 2 && d.satir > 100000, `${d.sayim}/${d.sutun}, en büyük tablo ${d.satir}`); // Store Sales: 923.371 satır
   K('Liste ilk ekranda, tanıtım yok', d.tanitim === 'none' && d.satirUst < 260 && d.gorunen >= 5, JSON.stringify(d));
   await resim('pencere-1-liste');
 }

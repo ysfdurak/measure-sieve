@@ -4,19 +4,15 @@
 
 | | Kural | 1.6.0 | Şimdi |
 |---|---|---|---|
-| Microsoft listesi | 71 | 23 | 35 |
+| Microsoft listesi | 71 | 23 | 49 |
 | PBI Inspector | 11 | 1 | 4 |
-| **Toplam** | **82** | **24** | **39** |
+| **Toplam** | **82** | **24** | **53** |
 
 Bizde olup iki listede de olmayanlar da var (örnek: SWITCH'te hiç çalışmayan koşul, veri yokken %100 çıkan `1 - DIVIDE`, hatalı satırları atan sorgu, bir kişinin bilgisayarındaki dosya, hiçbir şeyi değiştirmeyen dilimleyici).
 
-## Eksik kalan 43 kural ve nedeni
+## Eksik kalan 29 kural ve nedeni
 
-**Canlı veri ister (5).** Dosyada satır sayısı ve değer dağılımı yoktur. Power BI düğmesiyle açılan pencere motora bağlı olduğu için ileride oradan okunabilir.
-Çok farklı değerli sütunda iki yönlü ilişki · uzun metinli, çok farklı değerli sütun · tarih ve saati ayırma · 25 milyon satırı aşan tabloyu bölümleme · karşılığı olmayan anahtarlar.
-
-**Yapılabilir, sırada (9).** Sonucu ya da hızı etkileyebilir; gerçek modelde kaç kez çıktığı ölçülmeden eklenmez.
-Kar tanesi (iki kademeli) boyut · takvim tablosu hiç yok · satır güvenliğinde metin işlevi · satır güvenliği olan tabloda çoktan çoğa ilişki · DirectQuery'de tarih hesabı · DirectQuery'de toplama tablosu yok · metin türünde bağlantı sütunu · çok sayıda hesaplanmış sütun · öğesi olmayan hesaplama grubu.
+Bu listenin ilk hâlinde 43 eksik vardı; "yapılabilir" dediğimiz 9 ve "canlı veri ister" dediğimiz 5 kural aynı gün eklendi. İkinci grupta yanılmışız: satır sayısı, farklı değer sayısı ve karşılığı olmayan anahtar bilgisi PBIX'in kendi tablosunda yazılıdır. Yalnız PBIP ve PBIT'te yoktur; orada bu kurallar susar.
 
 **Desktop'tan değiştirilemeyen ayarlar (4).** IsAvailableInMdx (iki kural) · birincil anahtar işareti · sağlayıcı türü bölümler.
 
@@ -30,6 +26,7 @@ Kar tanesi (iki kademeli) boyut · takvim tablosu hiç yok · satır güvenliği
 
 ## Gerçek modellerde (1.217 farklı model, 397'si raporlu)
 
-- 13 yeni kuralın hepsi en az bir gerçek modelde çıktı; çökme yok.
+- 28 yeni kuralın 25'i en az bir gerçek modelde çıktı; çökme yok. Üçü (çok sayıda uzun metin, saatiyle saklanan tarih, 25 milyonu aşan tablo) elimizdeki dosyalarda görülmedi, yalnız birim testte denendi.
+- Listelerde olmayan bir kural bu sırada bulundu: otomatik tarih tablosu 369.260 gün, çünkü sütunda çok uzak bir tarih var.
 - Bulguların %83'ü altı düzen kuralından geliyordu (açıklaması olmayan ölçü, double sütun, görünen anahtar …) ve asıl riskleri aşağı itiyordu. Artık ayrı başlıkta, en sonda.
 - `dateMark` ilk hâliyle 61 modelde çıktı. Test, tarih tablosu işaretinin sonuç nesnesine hiç taşınmadığını gösterdi; düzeltince 8 modele indi. Aynı eksik `tiFactDate` kuralını da etkiliyordu.

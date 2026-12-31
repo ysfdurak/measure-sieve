@@ -1287,10 +1287,10 @@ export function analyze(project) {
   };
   if (model) {
     model.tables.forEach(t => {
-      const tbl = addTable(t.name, { hidden: t.hidden, system: t.system, calculated: t.calculated, calcGroup: t.calcGroup, expr: t.expr, isParam: t.calculated && /NAMEOF\s*\(/i.test(t.expr), dataCategory: t.dataCategory || '', status: 'used', reason: null, queries: t.queries || [], parts: t.parts || [], refresh: t.refresh || '', description: t.description || '' });
+      const tbl = addTable(t.name, { hidden: t.hidden, system: t.system, calculated: t.calculated, calcGroup: t.calcGroup, expr: t.expr, isParam: t.calculated && /NAMEOF\s*\(/i.test(t.expr), dataCategory: t.dataCategory || '', rows: t.rows || 0, missingKeys: t.missingKeys || 0, status: 'used', reason: null, queries: t.queries || [], parts: t.parts || [], refresh: t.refresh || '', description: t.description || '' });
       const cmap = colIdx.get(tbl.id);
       t.columns.forEach(c => {
-        const n = mkNode('column', c, tbl, 'model'); n.sortByName = c.sortBy; n.isKey = c.isKey; n.groupBy = c.groupBy || []; n.paramMeta = !!c.paramMeta; n.alternateOf = c.alternateOf || null; n.dataCategory = c.dataCategory || ''; cmap.add(c.name, n);
+        const n = mkNode('column', c, tbl, 'model'); n.sortByName = c.sortBy; n.isKey = c.isKey; n.groupBy = c.groupBy || []; n.paramMeta = !!c.paramMeta; n.alternateOf = c.alternateOf || null; n.dataCategory = c.dataCategory || ''; n.distinct = c.distinct || 0; cmap.add(c.name, n);
         colsByName.add(c.name, n);
         (c.variationTables || []).forEach(vt => systemOwner.set(norm(vt), n));
       });

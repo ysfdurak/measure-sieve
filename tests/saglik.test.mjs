@@ -1,4 +1,4 @@
-// Model sağlığı: 53 kuralın her biri bulduğunda yazar, doğru modelde susar.
+// Model sağlığı: 68 kuralın her biri bulduğunda yazar, doğru modelde susar.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { extractGroup, buildProjects, analyze } from '../web/js/core.js';
@@ -138,7 +138,7 @@ test('Susması gereken yerler: sayıya bölme, yorum ve metindeki "/", silme ada
   assert.deepEqual((await run(md => md.expressions.push({ name: 'RangeStart', kind: 'm', expression: '1' }))).codes, []);
 });
 test('Model okunamadıysa boş; her kuralın iki dilde metni var; ekran adları kaçışlar', async () => {
-  assert.deepEqual(modelHealth({ hasModel: false }), []); assert.equal(HEALTH_RULES.length, 53);
+  assert.deepEqual(modelHealth({ hasModel: false }), []); assert.equal(HEALTH_RULES.length, 68);
   for (const l of ['tr', 'en']) { const t = makeT(l); HEALTH_RULES.forEach(([c, g]) => ['hl.' + c, `hl.${c}.why`, 'hl.g.' + g].forEach(k => assert.notEqual(t(k), k))); }
   assert.ok(HEALTH_RULES.every(([c]) => makeT('tr')('hl.' + c) !== makeT('en')('hl.' + c)));
   const { R, H } = await run(...measure('<img src=x>', '[Ciro] / [Ciro]')), html = healthHtml(makeT('en'), R);
@@ -196,10 +196,47 @@ test('Aynı üç kural yeni rapor biçiminde (PBIR); özel görsel definition/re
 });
 test('Düzen önerileri en sonda: önceliği düşük kurallar asıl bulguların önüne geçmez', () => {
   const g = HEALTH_RULES.map(r => r[1]), ilk = g.indexOf('tidy'); assert.ok(ilk > 0 && g.slice(ilk).every(x => x === 'tidy'));
-  assert.deepEqual(HEALTH_RULES.slice(ilk).map(r => r[0]), ['doubleCol', 'wrapper', 'plusZero', 'visibleKey', 'hiddenSpace', 'noDesc']);
+  assert.deepEqual(HEALTH_RULES.slice(ilk).map(r => r[0]), ['doubleCol', 'wrapper', 'plusZero', 'visibleKey', 'hiddenSpace', 'snowflake', 'emptyCalcGroup', 'noDesc']);
 });
 test('Tarih tablosu olarak işaretli tablo okunur: başka tabloya bağlı takvimde tiFactDate susar (31 Aralık 2026)', async () => {
   const kur = isaret => md => { md.tables.push({ name: 'Dönem', columns: [key('Gün', 'dateTime')], partitions: m('#table({}, {})') }); md.relationships.push({ name: 'd', fromTable: 'Takvim', fromColumn: 'Gün', toTable: 'Dönem', toColumn: 'Gün' }); C(md, 'Takvim', 'Gün').isHidden = true; if (isaret) T(md, 'Takvim').dataCategory = 'Time'; measure('YBB', 'TOTALYTD([Ciro], Takvim[Gün])')[0](md); };
   const alan = [sel('Measure', 'Satış', 'YBB')];
   assert.deepEqual((await run(kur(false), alan)).codes, ['tiFactDate']); assert.deepEqual((await run(kur(true), alan)).codes, []);
+});
+
+// Dördüncü grup: önceki karşılaştırmada "sırada" ve "canlı veri ister" denen kurallar. Sayımlar PBIX'in kendi tablosundan ya da açık Desktop'tan gelir
+const rolEkle = (tablo, filterExpression) => md => md.roles.push({ name: 'Bölge', modelPermission: 'read', tablePermissions: [{ name: tablo, filterExpression }] });
+const DQ = q => [{ mode: 'directQuery', source: { type: 'm', expression: q } }];
+test('Dördüncü grup, tanımdan anlaşılanlar: bulur ve en yakın komşusunda susar', async () => {
+  const E = async (kod, degis, alan) => assert.deepEqual((await run(degis, alan)).codes, kod);
+  const cok = md => { HITS.m2m[0](md); };
+  await E(['m2m', 'm2mRls'], md => { cok(md); rolEkle('Ürün', 'Ürün[Kod] = 1')(md); }); await E(['m2m'], md => { cok(md); rolEkle('Takvim', 'Takvim[AyNo] = 1')(md); });
+  await E(['rlsText'], rolEkle('Ürün', 'LOWER(Ürün[Ad]) = "a"')); await E([], rolEkle('Ürün', 'Ürün[Ad] = LOWER(USERPRINCIPALNAME())'));
+  const [ek, alan] = measure('Geçen Yıl', 'CALCULATE([Ciro], SAMEPERIODLASTYEAR(Takvim[Gün]))');
+  await E(['dqTime'], md => { ek(md); T(md, 'Takvim').partitions = DQ('#table({}, {})'); }, alan); await E([], ek, alan);
+  await E(['dqNoAgg'], md => { T(md, 'Satış').partitions = DQ('let K = Kaynak in K'); }); await E([], md => { T(md, 'Ürün').partitions = DQ('#table({}, {})'); });
+  const hes = n => [md => { for (let i = 0; i < n; i++) T(md, 'Satış').columns.push({ type: 'calculated', name: 'H' + i, dataType: 'decimal', summarizeBy: 'none', expression: 'Satış[Tutar] * ' + i }); }, Array.from({ length: n }, (_, i) => sel('Column', 'Satış', 'H' + i))];
+  await E(['manyCalcCols'], ...hes(11)); await E([], ...hes(10));
+  const alt = md => { T(md, 'Ürün').columns.push(key('GrupNo', 'int64')); md.tables.push({ name: 'Grup', columns: [col('No', 'int64'), col('GrupAdı')], partitions: m('#table({}, {})') }); md.relationships.push({ name: 'g', fromTable: 'Ürün', fromColumn: 'GrupNo', toTable: 'Grup', toColumn: 'No' }); };
+  await E(['snowflake'], alt, [sel('Column', 'Grup', 'GrupAdı')]);
+  const takvimsiz = md => { md.relationships.shift(); Object.assign(C(md, 'Takvim', 'Gün'), { dataType: 'string' }); };
+  assert.ok((await run(takvimsiz, [sel('Column', 'Satış', 'Tarih')])).codes.includes('noCalendar')); assert.ok(!(await run(takvimsiz)).codes.includes('noCalendar'), 'tarih görselde değil'); await E([], () => {}, [sel('Column', 'Satış', 'Tarih')]);
+  const grup = items => md => md.tables.push({ name: 'Hesap', calculationGroup: { calculationItems: items }, columns: [{ name: 'Ad', dataType: 'string', sourceColumn: 'Name' }], partitions: [{ source: { type: 'calculationGroup' } }] });
+  assert.ok((await run(grup([]))).codes.includes('emptyCalcGroup')); assert.ok(!(await run(grup([{ name: 'a', expression: 'SELECTEDMEASURE()' }]))).codes.includes('emptyCalcGroup'));
+});
+test('Dördüncü grup, sayımdan anlaşılanlar: eşiğin iki yanı; sayım yoksa susar', async () => {
+  const say = async (f, degis = () => {}) => { const { R } = await run(degis); f({ t: n => R.tables.find(t => t.name === n), c: (t, n) => R.nodes.find(x => x.kind === 'column' && x.table === t && x.name === n) }); return modelHealth(R); };
+  const kodlar = async (...a) => (await say(...a)).map(f => f.code);
+  assert.deepEqual(await kodlar(() => {}), []);
+  const H = await say(({ t }) => { t('Ürün').missingKeys = 1; }); assert.deepEqual(healthItems(makeT('tr'), H[0]), ['Ürün (bağlanan: Satış)']); assert.equal(H[0].code, 'missingKey');
+  const iki = md => { md.relationships[1].crossFilteringBehavior = 'bothDirections'; };
+  assert.deepEqual(await kodlar(({ c }) => { c('Satış', 'ÜrünKodu').distinct = 100001; }, iki), ['bidi', 'bidiLarge']); assert.deepEqual(await kodlar(({ c }) => { c('Satış', 'ÜrünKodu').distinct = 100000; }, iki), ['bidi']);
+  assert.deepEqual(await kodlar(({ c }) => Object.assign(c('Ürün', 'Ad'), { distinct: 200000, size: 200000 * 101 })), ['longText']); assert.deepEqual(await kodlar(({ c }) => Object.assign(c('Ürün', 'Ad'), { distinct: 200000, size: 200000 * 60 })), []);
+  assert.deepEqual(await kodlar(({ c }) => { c('Satış', 'Tarih').distinct = 20001; }), ['dateAndTime']); assert.deepEqual(await kodlar(({ c }) => { c('Satış', 'Tarih').distinct = 11000; }), []);
+  const B = await say(({ t }) => { t('Satış').rows = 25000001; }); assert.deepEqual(B.map(f => f.code), ['bigTable']); assert.deepEqual(healthItems(makeT('tr'), B[0]), ['Satış: 25.000.001 satır']); assert.deepEqual(healthItems(makeT('en'), B[0]), ['Satış: 25,000,001 rows']);
+  assert.deepEqual(await kodlar(({ t }) => { t('Satış').rows = 25000001; t('Satış').refresh = 'x'; }), [], 'artımlı yenileme var');
+  const metin = md => { C(md, 'Satış', 'ÜrünKodu').dataType = 'string'; C(md, 'Ürün', 'Kod').dataType = 'string'; };
+  assert.deepEqual(await kodlar(({ c }) => { c('Ürün', 'Kod').distinct = 10001; }, metin), ['textKey']); assert.deepEqual(await kodlar(() => {}, metin), []);
+  const oto = md => { md.tables.push({ name: 'LocalDateTable_1', columns: [col('Date', 'dateTime')], partitions: [{ source: { type: 'calculated', expression: 'CALENDAR(1,2)' } }] }); md.relationships.push({ name: 'z', fromTable: 'Takvim', fromColumn: 'Gün', toTable: 'LocalDateTable_1', toColumn: 'Date' }); };
+  assert.deepEqual(await kodlar(({ t }) => { t('LocalDateTable_1').rows = 369260; }, oto), ['autoDate', 'wildDate']); assert.deepEqual(await kodlar(({ t }) => { t('LocalDateTable_1').rows = 7300; }, oto), ['autoDate']);
 });
