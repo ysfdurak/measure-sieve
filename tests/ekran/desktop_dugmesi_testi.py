@@ -61,7 +61,7 @@ with tempfile.TemporaryDirectory() as k, sync_playwright() as pw:
         ad = 'Satış & İade.pbix' if dil == 'tr' else 'Sales.pbix'
         kontrol(f'DD-06 {dil}: pencere adı rapordan gelir', s.title() == f'Measure Sieve · {ad}', s.title())
         m = s.inner_text('body')
-        kontrol(f'DD-03 {dil}: kaynak ve kayıt zamanı yazıyor', ('açık Power BI Desktop' if dil == 'tr' else 'open Power BI Desktop') in m and '2026' in s.inner_text('#notices') and '14:20' in s.inner_text('#notices'), s.inner_text('#notices'))
+        kontrol(f'DD-03 {dil}: kaynak ve kayıt zamanı yazıyor', '2026' in s.inner_text('#desk') and '14:20' in s.inner_text('#desk') and ('kaydetmediğin değişiklikler' if dil == 'tr' else 'Unsaved model changes') in (s.get_attribute('#desk .dinfo', 'title') or ''), s.inner_text('#desk'))
         kontrol(f'DD-03 {dil}: temizlenmiş kopya düğmesi yok', s.locator('#buildClean').count() == 0)
         if dil == 'en':
             kalan = [w for w in m.split() if any(c in 'ğşıİçöüĞŞÇÖÜ' for c in w) and w != 'Türkçe']  # dil düğmesi
