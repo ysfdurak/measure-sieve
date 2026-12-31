@@ -13,7 +13,7 @@ permissions:
 jobs:
   windows:
     runs-on: windows-latest
-    timeout-minutes: 35   # neden: Power BI Desktop indirme ve ilk açılış 10 dakikayı buluyor
+    timeout-minutes: 50   # neden: Power BI Desktop indirme ve ilk açılış 10 dakikayı buluyor, ardından sekiz ağır rapor açılıyor
     steps:
       - uses: actions/checkout@v7
         with:
@@ -47,6 +47,10 @@ jobs:
         run: powershell -NoProfile -ExecutionPolicy Bypass -File desktop-dugmesi\test\windows-denemesi.ps1 -Rapor 'C:\deneme\Store Sales.pbix' -Cikti C:\deneme\cikti
       - name: Sonuç, dosyadan okunan sonuçla aynı mı
         run: node desktop-dugmesi/test/karsilastir.mjs C:/deneme/cikti/sayfa.html "C:/deneme/Store Sales.pbix"
+      - name: Ağır ve karmaşık sekiz gerçek rapor
+        shell: powershell
+        timeout-minutes: 22   # neden: rapor başına açılış bir dakikayı bulabiliyor
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File desktop-dugmesi\test\zor-raporlar.ps1 -Klasor C:\deneme\cikti\zor
       - uses: actions/upload-artifact@v7
         if: always()
         with:
