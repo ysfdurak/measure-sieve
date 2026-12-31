@@ -1,0 +1,23 @@
+﻿# measure-sieve.ps1 içindeki işlevler tek tek: pencere başlığı eşleşmesi, PBIX ve PBIP okuma. Windows PowerShell 5.1 ve PowerShell 7'de koşar.
+param([string]$Pbix, [string]$Pbip, [string]$Cikti)
+$ErrorActionPreference = 'Stop'; $hata = 0
+$betik = Join-Path (Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)) 'measure-sieve.ps1'
+$ast = [System.Management.Automation.Language.Parser]::ParseFile($betik, [ref]$null, [ref]$null)
+$utf8 = New-Object System.Text.UTF8Encoding($false); $tr = $true; $NoOpen = $true
+foreach ($f in $ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] }, $false)) { . ([scriptblock]::Create($f.Extent.Text)) }
+. ([scriptblock]::Create(($ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.AssignmentStatementAst] -and $n.Left.Extent.Text -eq '$SKIP' }, $true))[0].Extent.Text))
+function K([string]$ad, [bool]$ok) { if ($ok) { Write-Host "  ok  $ad" } else { Write-Host "HATA  $ad"; $script:hata++ } }
+$s = [string][char]0x15F; $i = [string][char]0x131   # ş, ı
+foreach ($x in @(@("C:/r/Sat$i$s.pbix", "Sat$i$s", $true), @("C:/r/Sat$i$s.pbix", "Sat$i$s - Power BI Desktop", $true), @('C:/r/Sales.pbix', '*Sales', $true), @('C:/r/Sales.pbix', 'Sales 2026', $false), @('C:/r/Sales.pbix', 'Untitled - Power BI Desktop', $false), @('C:/r/Sales.pbix', '', $false), @('C:/r/a [1].pbip', 'a [1]', $true))) { K "Başlık '$($x[1])' ↔ $($x[0])" ((Test-Title $x[0] $x[1]) -eq $x[2]) }
+K 'JSON kaçışı' ((Json ('a"b\c</script>' + $s) | ConvertFrom-Json) -eq ('a"b\c</script>' + $s) -and (Json '<') -notmatch '<')
+function Yaz($list, [string]$ad) { $p = Join-Path $Cikti $ad; [System.IO.File]::WriteAllText($p, '{"name":"' + $ad + '","entries":[' + ($list -join ',') + ']}', $utf8) }
+if ($Pbix) {   # dosya Desktop'ta açıkken de okunur: başka bir tutamaç açıkken dene
+  $tut = New-Object System.IO.FileStream($Pbix, 'Open', 'Read', ([System.IO.FileShare]'ReadWrite'))
+  try { $l = New-Object System.Collections.ArrayList; Read-Pbix $l $Pbix; K 'PBIX: sayfalar okundu, veri bölümü alınmadı' ($l.Count -gt 1 -and -not ($l | Where-Object { $_ -match '"path":"(?:[^"]*/)?DataModel"' })) } finally { $tut.Dispose() }
+}
+if ($Pbip) {
+  $l = New-Object System.Collections.ArrayList; $yer = Read-Pbip $l $Pbip; K "PBIP: rapor okundu, model yeri $yer" ($l.Count -gt 0 -and $yer -match '/model\.bim$')
+  $bim = Get-ChildItem -LiteralPath (Split-Path -Parent $Pbip) -Recurse -Filter 'model.bim' | Select-Object -First 1
+  if ($bim) { Add-Entry $l $yer ([System.IO.File]::ReadAllBytes($bim.FullName)); Yaz $l 'pbip.json' }
+}
+if ($hata) { exit 1 }

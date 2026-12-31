@@ -28,6 +28,11 @@ jobs:
           name: measure-sieve-desktop
           path: dist/desktop-dugmesi/
           retention-days: 30
+      - name: Betiğin işlevleri (Windows PowerShell 5.1)
+        shell: powershell
+        run: |
+          npm ci --prefix mcp --no-audit --no-fund
+          powershell -NoProfile -ExecutionPolicy Bypass -File desktop-dugmesi\test\birim.ps1 -Cikti $env:RUNNER_TEMP; if ($LASTEXITCODE) { exit 1 }
       - name: Power BI Desktop'ı kur ve örnek raporu indir
         shell: powershell
         timeout-minutes: 15
@@ -40,6 +45,8 @@ jobs:
         shell: powershell
         timeout-minutes: 12
         run: powershell -NoProfile -ExecutionPolicy Bypass -File desktop-dugmesi\test\windows-denemesi.ps1 -Rapor 'C:\deneme\Store Sales.pbix' -Cikti C:\deneme\cikti
+      - name: Sonuç, dosyadan okunan sonuçla aynı mı
+        run: node desktop-dugmesi/test/karsilastir.mjs C:/deneme/cikti/sayfa.html "C:/deneme/Store Sales.pbix"
       - uses: actions/upload-artifact@v7
         if: always()
         with:
