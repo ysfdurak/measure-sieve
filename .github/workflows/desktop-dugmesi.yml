@@ -1,0 +1,55 @@
+# Power BI Desktop düğmesi (desktop-dugmesi/): gerçek Windows'ta, gerçek Power BI Desktop ile denenir ve kurulum paketi çıkarılır.
+# Power BI Desktop her koşuda indirildiği için (yaklaşık 700 MB) yalnız bu klasör değişince ya da elle çalışır.
+name: Power BI Desktop düğmesi
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: ['desktop-dugmesi/**', 'tools/build-artifact.mjs', '.github/workflows/desktop-dugmesi.yml']
+concurrency:
+  group: desktop-dugmesi-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 35   # neden: Power BI Desktop indirme ve ilk açılış 10 dakikayı buluyor
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '26'
+      - name: Paketi hazırla
+        run: node tools/build-artifact.mjs --desktop
+      - uses: actions/upload-artifact@v7
+        with:
+          name: measure-sieve-desktop
+          path: dist/desktop-dugmesi/
+          retention-days: 30
+      - name: Betiğin işlevleri (Windows PowerShell 5.1)
+        shell: powershell
+        run: |
+          npm ci --prefix mcp --no-audit --no-fund
+          powershell -NoProfile -ExecutionPolicy Bypass -File desktop-dugmesi\test\birim.ps1 -Cikti $env:RUNNER_TEMP; if ($LASTEXITCODE) { exit 1 }
+      - name: Power BI Desktop'ı kur ve örnek raporu indir
+        shell: powershell
+        timeout-minutes: 15
+        run: |
+          choco install powerbi -y --no-progress | Select-Object -Last 5
+          Get-ChildItem "$env:ProgramFiles\Microsoft Power BI Desktop\bin\PBIDesktop.exe" | ForEach-Object { $_.VersionInfo.ProductVersion }
+          New-Item -ItemType Directory -Force C:\deneme | Out-Null
+          Invoke-WebRequest 'https://github.com/microsoft/powerbi-desktop-samples/raw/main/new-power-bi-service-samples/Store%20Sales.pbix' -OutFile 'C:\deneme\Store Sales.pbix' -UseBasicParsing
+      - name: Düğmeyi kur, raporu aç, düğmeye basılmış gibi çalıştır
+        shell: powershell
+        timeout-minutes: 12
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File desktop-dugmesi\test\windows-denemesi.ps1 -Rapor 'C:\deneme\Store Sales.pbix' -Cikti C:\deneme\cikti
+      - name: Sonuç, dosyadan okunan sonuçla aynı mı
+        run: node desktop-dugmesi/test/karsilastir.mjs C:/deneme/cikti/sayfa.html "C:/deneme/Store Sales.pbix"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: deneme-ciktisi
+          path: C:\deneme\cikti
+          retention-days: 7

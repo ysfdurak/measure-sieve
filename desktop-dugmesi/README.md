@@ -1,0 +1,28 @@
+# Power BI Desktop düğmesi
+
+Power BI Desktop'ın **Dış Araçlar (External Tools)** sekmesine bir düğme ekler. Rapor açıkken basınca Measure Sieve ayrı bir pencerede açılır; dosya seçmen gerekmez.
+
+## Kur
+1. Paketi (ZIP) indirip bir klasöre çıkar.
+2. `Kur.cmd` dosyasına çift tıkla. Windows bir kez yönetici onayı ister: Desktop, düğmeleri yalnız Program Files altındaki bir klasörden okur.
+   PowerShell'den kurmak istersen:
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File kur.ps1
+   ```
+3. Power BI Desktop'ı kapatıp aç.
+
+Kaldırmak için: `powershell -ExecutionPolicy Bypass -File kur.ps1 -Kaldir`
+
+## Bilmen gerekenler
+- **Model** açık Desktop'tan okunur: kaydetmediğin ölçüler de görünür. Yalnız tanım okunur (tablo, sütun, ölçü, ilişki), veri satırı okunmaz.
+- **Sayfalar** raporun son kaydından okunur. Görsellerde değişiklik yaptıysan önce kaydet: yoksa yeni görselin ölçüsü kullanılmıyor görünür. Pencerede son kayıt saati yazar.
+- Desktop dış araca dosyanın yolunu vermez. Yol, pencere başlığı ile Windows'un ve Power BI Desktop'ın son dosyalar listelerinden bulunur. Emin olunamazsa (aynı adda iki dosya, taşınmış dosya) bir kez sorulur.
+- Üretilen sayfa bilgisayarında kalır (`%LOCALAPPDATA%\MeasureSieve\acik`), bir günden eskiler sonraki açılışta silinir. Sayfanın ağa çıkması tarayıcı kuralıyla kapalıdır.
+- İlk basışta açılış yavaş bilgisayarda yarım dakikayı bulabilir; bu sırada küçük bir bekleme penceresi görünür. Adımların süresi `%LOCALAPPDATA%\MeasureSieve\son-acilis.txt` dosyasına yazılır.
+- Kurumunuz PowerShell'i kısıtlı kipte çalıştırıyorsa düğme çalışmaz; siteyi kullan.
+
+## English
+Adds a **Measure Sieve** button to the External Tools tab. Unzip, double-click `Kur.cmd`, restart Power BI Desktop. The model comes from the open Desktop (including unsaved changes), report pages from the last saved file, so save before pressing the button. Remove with `-Kaldir`.
+
+## Nasıl sınanıyor
+`.github/workflows/desktop-dugmesi.yml` her değişiklikte temiz bir Windows'a Power BI Desktop kurar, Microsoft'un Store Sales raporunu açar, düğmeye gerçekten basar ve sonucu dosyadan okunan sonuçla karşılaştırır.
