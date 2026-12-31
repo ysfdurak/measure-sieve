@@ -23,9 +23,10 @@ function pickLang() {
   return /^tr\b/i.test(navigator.language || 'tr') ? 'tr' : 'en';
 }
 let lang = pickLang(), t = makeT(lang);
+const desktopData = (() => { const e = document.getElementById('desktopData'); return e ? JSON.parse(e.textContent) : null; })();
 function applyStatic() {
   document.documentElement.lang = lang;
-  document.title = t('doc.title');
+  document.title = desktopData ? `Measure Sieve · ${desktopData.name}` : t('doc.title');   // Desktop düğmesi pencereyi bu adla bulup öne alır
   const md = document.querySelector('meta[name=description]'); if (md) md.content = t('doc.desc');
   document.querySelectorAll('[data-i18n]').forEach(el => { el.textContent = t(el.dataset.i18n); });
   document.querySelectorAll('[data-i18n-html]').forEach(el => { el.innerHTML = t(el.dataset.i18nHtml); });
@@ -591,8 +592,7 @@ async function loadDesktop(d) {
   document.documentElement.classList.add('hazir');
 }
 applyStatic();
-const desktopData = document.getElementById('desktopData');
-if (desktopData) loadDesktop(JSON.parse(desktopData.textContent)); else loadSample();
+if (desktopData) loadDesktop(desktopData); else loadSample();
 // Testler ve hata ayıklama için
 window.__sieve = { state, ingest };
 

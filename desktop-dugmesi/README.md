@@ -16,8 +16,9 @@ Kaldırmak için: `powershell -ExecutionPolicy Bypass -File kur.ps1 -Kaldir`
 ## Bilmen gerekenler
 - **Model** açık Desktop'tan okunur: kaydetmediğin ölçüler de görünür. Yalnız tanım okunur (tablo, sütun, ölçü, ilişki), veri satırı okunmaz.
 - **Sayfalar** raporun son kaydından okunur. Görsellerde değişiklik yaptıysan önce kaydet: yoksa yeni görselin ölçüsü kullanılmıyor görünür. Pencerede son kayıt saati yazar.
-- Desktop dış araca dosyanın yolunu vermez. Yol, pencere başlığı ve Windows'un son dosyalar listesiyle bulunur. Emin olunamazsa (aynı adda iki dosya, taşınmış dosya) bir kez sorulur.
+- Desktop dış araca dosyanın yolunu vermez. Yol, pencere başlığı ile Windows'un ve Power BI Desktop'ın son dosyalar listelerinden bulunur. Emin olunamazsa (aynı adda iki dosya, taşınmış dosya) bir kez sorulur.
 - Üretilen sayfa bilgisayarında kalır (`%LOCALAPPDATA%\MeasureSieve\acik`), bir günden eskiler sonraki açılışta silinir. Sayfanın ağa çıkması tarayıcı kuralıyla kapalıdır.
+- İlk basışta açılış yavaş bilgisayarda yarım dakikayı bulabilir; bu sırada küçük bir bekleme penceresi görünür. Adımların süresi `%LOCALAPPDATA%\MeasureSieve\son-acilis.txt` dosyasına yazılır.
 - Kurumunuz PowerShell'i kısıtlı kipte çalıştırıyorsa düğme çalışmaz; siteyi kullan.
 
 ## English

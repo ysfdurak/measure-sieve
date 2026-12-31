@@ -61,6 +61,16 @@ if (Test-Path $sayfa) {
   Kontrol 'Açık modelin tabloları geldi' ($model.model.tables.Count -gt 3) $model.model.tables.Count
   Write-Host "Tablo $($model.model.tables.Count) · parça $($d.entries.Count) · sayfa $([int]((Get-Item $sayfa).Length/1KB)) KB · süre $([math]::Round($sure.TotalSeconds,1)) sn"
 }
+# Desktop'ın kendi son dosyalar listesi: rapor Desktop'ın içinden açılınca yolun bulunduğu tek yer (31 Aralık 2026, gerçek bilgisayarda görüldü)
+$z = "$env:LOCALAPPDATA\Microsoft\Power BI Desktop\User.zip"
+$ast = [System.Management.Automation.Language.Parser]::ParseFile($ps1, [ref]$null, [ref]$null)
+. ([scriptblock]::Create(($ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Read-History' }, $false))[0].Extent.Text))
+$gecmis = @(); if (Test-Path $z) {
+  Add-Type -AssemblyName System.IO.Compression; $fs = New-Object System.IO.FileStream($z, 'Open', 'Read', ([System.IO.FileShare]'ReadWrite, Delete'))
+  $zip = New-Object System.IO.Compression.ZipArchive($fs, 'Read'); foreach ($e in $zip.Entries) { Write-Host "  User.zip: $($e.FullName) $($e.Length)"; if ($e.FullName -match 'History') { $r = New-Object System.IO.StreamReader($e.Open()); $t = $r.ReadToEnd(); Write-Host $t.Substring(0, [Math]::Min(900, $t.Length)) } }; $fs.Dispose()
+  $gecmis = @(Read-History $z)
+}
+Kontrol "Desktop'ın kendi listesinden yol okundu" ($gecmis -contains $Rapor) "$(Test-Path $z) $($gecmis -join ';')"
 # Düğmeye gerçekten basılır: Dış Araçlar sekmesi açılır, Measure Sieve düğmesi tıklanır
 $once = @(Get-Process msedge -ErrorAction SilentlyContinue).Count; $basildi = $false
 try {
@@ -74,6 +84,8 @@ Kontrol 'Dış Araçlar sekmesindeki düğmeye basıldı' $basildi 'düğme bulu
 $pencere = $null; for ($i = 0; $i -lt 20 -and -not $pencere; $i++) { Start-Sleep 3; $pencere = Get-Process msedge -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowTitle -like 'Measure Sieve*' } | Select-Object -First 1 }
 Kontrol 'Düğme ayrı bir pencere açtı' ([bool]$pencere) "msedge önce $once"
 Start-Sleep 5; Pencereler 'Measure Sieve'; Ekran '2-measure-sieve'
+$gunluk = "$env:LOCALAPPDATA\MeasureSieve\son-acilis.txt"; $satir = if (Test-Path $gunluk) { [System.IO.File]::ReadAllText($gunluk) } else { '' }; Write-Host $satir
+Kontrol 'Pencere öne geldi, Desktop arkasında kalmadı' ($satir -match 'pencere onde') $satir
 Get-Process msedge, PBIDesktop -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
 & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $paket 'kur.ps1') -Kaldir
 Kontrol 'Kaldırma düğmeyi ve dosyaları sildi' (-not (Test-Path $json) -and -not (Test-Path $ps1)) ''

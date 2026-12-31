@@ -20,7 +20,7 @@ function Run-Admin([string]$cmd) {
 }
 if ($Kaldir) {
   if (Test-Path -LiteralPath $reg) { Run-Admin "Remove-Item -LiteralPath $(Q $reg) -Force" }
-  foreach ($f in 'measure-sieve.ps1', 'measure-sieve.html') { $p = Join-Path $Hedef $f; if (Test-Path -LiteralPath $p) { Remove-Item -LiteralPath $p -Force } }
+  foreach ($f in 'measure-sieve.ps1', 'measure-sieve.html', 'son-acilis.txt') { $p = Join-Path $Hedef $f; if (Test-Path -LiteralPath $p) { Remove-Item -LiteralPath $p -Force } }
   $a = Join-Path $Hedef 'acik'; if (Test-Path -LiteralPath $a) { Remove-Item -LiteralPath $a -Recurse -Force }
   Write-Host (Say 'Kaldırıldı. Power BI Desktop''ı yeniden başlat.' 'Removed. Restart Power BI Desktop.'); return
 }

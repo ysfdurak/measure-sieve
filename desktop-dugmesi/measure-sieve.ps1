@@ -6,12 +6,25 @@ param([string]$Server, [string]$Database, [string]$File, [switch]$NoOpen, [strin
 $ErrorActionPreference = 'Stop'
 $utf8 = New-Object System.Text.UTF8Encoding($false)
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
+$clock = [System.Diagnostics.Stopwatch]::StartNew(); $steps = @(); $wait = $null
 $tr = (Get-UICulture).TwoLetterISOLanguageName -eq 'tr'
 function Say([string]$a, [string]$b) { if ($tr) { $a } else { $b } }
 function Show-Error([string]$m) {
   if ($NoOpen) { [Console]::Error.WriteLine($m); return }
   Add-Type -AssemblyName System.Windows.Forms
   [void][System.Windows.Forms.MessageBox]::Show($m, 'Measure Sieve', 'OK', 'Warning')
+}
+# Düğmeye basılır basılmaz görünen küçük pencere: ilk açılış yavaş bilgisayarda onlarca saniye sürebilir, kullanıcı boş ekrana bakmasın.
+function Show-Wait {
+  if ($NoOpen) { return }
+  Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+  $f = New-Object System.Windows.Forms.Form -Property @{ Text = 'Measure Sieve'; FormBorderStyle = 'FixedDialog'; ControlBox = $false; StartPosition = 'CenterScreen'; TopMost = $true; ClientSize = (New-Object System.Drawing.Size(380, 84)); BackColor = [System.Drawing.Color]::White }
+  $l = New-Object System.Windows.Forms.Label -Property @{ Dock = 'Fill'; TextAlign = 'MiddleCenter'; Font = (New-Object System.Drawing.Font('Segoe UI', 10)) }
+  $f.Controls.Add($l); $script:wait = $f
+}
+function Step([string]$name, [string]$text) {
+  $script:steps += ('{0,7} ms  {1}' -f $clock.ElapsedMilliseconds, $name)
+  if ($wait -and $text) { $wait.Controls[0].Text = $text; if (-not $wait.Visible) { $wait.Show(); $wait.Activate() }; $wait.Refresh(); [System.Windows.Forms.Application]::DoEvents() }
 }
 function Json([string]$s) {
   $sb = New-Object System.Text.StringBuilder
@@ -24,7 +37,9 @@ function Get-DesktopProcess {
   $all = @(Get-Process -Name PBIDesktop -ErrorAction SilentlyContinue)
   if ($Server -match ':(\d+)\s*$') {
     try {
-      $owner = @(Get-NetTCPConnection -State Listen -LocalPort ([int]$Matches[1]) -ErrorAction Stop)[0].OwningProcess
+      $port = $Matches[1]   # netstat: Get-NetTCPConnection modülünün yüklenmesi saniyeler alıyor. Durum sütunu Windows diline göre değişir, ona bakılmaz
+      $line = @(& "$env:SystemRoot\System32\netstat.exe" -ano -p TCP) + @(& "$env:SystemRoot\System32\netstat.exe" -ano -p TCPv6) | Where-Object { $_ -match "^\s*TCP\s+\S+:$port\s+\S+:0\s" } | Select-Object -First 1
+      $owner = [int](([string]$line).Trim() -split '\s+')[-1]
       $parent = (Get-CimInstance Win32_Process -Filter "ProcessId=$owner").ParentProcessId
       $hit = @($all | Where-Object { $_.Id -eq $parent }); if ($hit.Count) { return $hit[0] }
     } catch { }
@@ -38,8 +53,24 @@ function Test-Title([string]$path, [string]$title) {
   $t = $title.Trim().TrimStart('*', [char]0x2022, ' ')
   return $t.Equals($n, 'OrdinalIgnoreCase') -or $t.StartsWith($n + ' - ', 'OrdinalIgnoreCase') -or $t.StartsWith($n + ' ' + [char]0x2022, 'OrdinalIgnoreCase') -or $t.StartsWith($n + '*', 'OrdinalIgnoreCase')
 }
-# Desktop dış araca dosyanın yolunu vermez. Yol iki yerden bulunur: pencereyi açan komut satırı ve Windows'un "son dosyalar" listesi.
-# İkisinde de dosya adı pencere başlığıyla aynı olmalıdır; aynı adda iki ayrı dosya varsa seçilmez, kullanıcıya sorulur.
+# Desktop'ın kendi "son dosyalar" listesi (User.zip içindeki FileHistory). Rapor Desktop'ın içinden açılınca Windows'un listesine düşmez.
+# Zip'ten yalnız bu liste okunur; ayar ve kimlik bölümlerine dokunulmaz.
+function Read-History([string]$zipPath) {
+  Add-Type -AssemblyName System.IO.Compression; $out = @()
+  $fs = New-Object System.IO.FileStream($zipPath, 'Open', 'Read', ([System.IO.FileShare]'ReadWrite, Delete'))
+  try {
+    $zip = New-Object System.IO.Compression.ZipArchive($fs, 'Read')
+    foreach ($e in $zip.Entries) {
+      if ($e.FullName -notmatch '(^|/)FileHistory') { continue }
+      $rd = New-Object System.IO.StreamReader($e.Open()); try { $t = $rd.ReadToEnd() } finally { $rd.Dispose() }
+      if ($e.FullName -match '\.json$') { $t = [regex]::Replace($t, '\\u([0-9a-fA-F]{4})', { param($m) [string][char][Convert]::ToInt32($m.Groups[1].Value, 16) }).Replace('\\', '\') } else { $t = [System.Net.WebUtility]::HtmlDecode($t) }
+      foreach ($m in [regex]::Matches($t, '(?:[A-Za-z]:|\\\\[^\\/:*?"<>|]+)\\[^/:*?"<>|\r\n]+?\.pbi[xp](?=["<\s]|$)', 'IgnoreCase')) { if ($out -notcontains $m.Value) { $out += $m.Value } }
+    }
+  } finally { $fs.Dispose() }
+  return $out
+}
+# Desktop dış araca dosyanın yolunu vermez. Yol üç yerden bulunur: pencereyi açan komut satırı, Windows'un ve Desktop'ın "son dosyalar" listeleri.
+# Hepsinde dosya adı pencere başlığıyla aynı olmalıdır; aynı adda iki ayrı dosya varsa seçilmez, kullanıcıya sorulur.
 function Find-ReportFile($proc) {
   if (-not $proc) { return $null }
   $title = [string]$proc.MainWindowTitle; $found = @()
@@ -54,6 +85,9 @@ function Find-ReportFile($proc) {
       if ($p -match '\.(pbix|pbip)$' -and (Test-Title $p $title) -and (Test-Path -LiteralPath $p) -and ($found -notcontains $p)) { $found += $p }
     }
   } catch { }
+  foreach ($z in "$env:USERPROFILE\Microsoft\Power BI Desktop Store App\User.zip", "$env:LOCALAPPDATA\Microsoft\Power BI Desktop\User.zip", "$env:LOCALAPPDATA\Microsoft\Power BI Desktop SSRS\User.zip") {
+    try { if (Test-Path -LiteralPath $z) { foreach ($p in (Read-History $z)) { if ((Test-Title $p $title) -and (Test-Path -LiteralPath $p) -and ($found -notcontains $p)) { $found += $p } } } } catch { }
+  }
   if ($found.Count -eq 1) { return $found[0] }
   return $null
 }
@@ -63,7 +97,7 @@ function Ask-File([string]$title) {
   $d = New-Object System.Windows.Forms.OpenFileDialog
   $d.Title = (Say 'Açık raporun dosyasını seç' 'Pick the file of the open report') + $(if ($title) { ": $title" } else { '' })
   $d.Filter = 'Power BI (*.pbix;*.pbip)|*.pbix;*.pbip'
-  $f = New-Object System.Windows.Forms.Form -Property @{ TopMost = $true; ShowInTaskbar = $false }
+  if ($wait) { $f = $wait } else { $f = New-Object System.Windows.Forms.Form -Property @{ TopMost = $true; ShowInTaskbar = $false } }
   if ($d.ShowDialog($f) -eq 'OK') { return $d.FileName }
   return $null
 }
@@ -132,10 +166,15 @@ function Read-Pbip($list, [string]$path) {
 
 try {
   if (-not $Server) { throw (Say 'Bu araç Power BI Desktop''taki Dış Araçlar düğmesinden açılır; açık bir rapor gerekir.' 'Open this tool from the External Tools button in Power BI Desktop with a report open.') }
+  Show-Wait
+  Step 'basladi' (Say 'Açık rapor okunuyor…' 'Reading the open report…')
   $proc = Get-DesktopProcess
+  Step 'pencere bulundu' ''
   $bim = Get-LiveModel $proc
+  Step 'model okundu' (Say 'Rapor sayfaları okunuyor…' 'Reading the report pages…')
   $title = if ($proc) { [string]$proc.MainWindowTitle } else { '' }
   if (-not $File) { $File = Find-ReportFile $proc }
+  Step $(if ($File) { 'dosya bulundu' } else { 'dosya bulunamadi, soruluyor' }) ''
   if (-not $File) { $File = Ask-File $title }
   $list = New-Object System.Collections.ArrayList; $modelPath = 'DataModelSchema'; $why = ''
   if ($File) {
@@ -157,8 +196,15 @@ try {
   $w = New-Object System.IO.StreamWriter($OutFile, $false, $utf8)
   try { $w.Write($page.Substring(0, $at)); $w.Write('<script type="application/json" id="desktopData">'); $w.Write($data); $w.Write('</script>'); $w.Write($page.Substring($at + $mark.Length)) } finally { $w.Dispose() }
   if ($NoOpen) { Write-Output $OutFile; return }
+  Step 'sayfa hazir' (Say 'Sonuç açılıyor…' 'Opening the result…')
   # Sekme değil ayrı pencere: Edge'in uygulama kipi (adres çubuğu ve sekme yok). Edge yoksa varsayılan tarayıcı.
   $edge = $null; foreach ($k in 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\msedge.exe', 'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\msedge.exe') { if (-not $edge) { $edge = (Get-ItemProperty $k -ErrorAction SilentlyContinue).'(default)' } }
   $url = ([Uri]$OutFile).AbsoluteUri
   if ($edge -and (Test-Path -LiteralPath $edge)) { Start-Process -FilePath $edge -ArgumentList "--app=$url", '--window-size=1280,900' } else { Start-Process $OutFile }
-} catch { $e = $_.Exception; while ($e.InnerException) { $e = $e.InnerException }; Show-Error ((Say 'Rapor açılamadı: ' 'Could not open the report: ') + $e.Message); if ($NoOpen) { exit 1 } }
+  # Pencere Desktop'ın arkasında kalmasın: öne alma hakkı şu an önde duran bekleme penceresinde, o kapanmadan kullanılır
+  $sh = New-Object -ComObject WScript.Shell; $front = $false; if ($wait) { $wait.Activate() }
+  for ($i = 0; $i -lt 40 -and -not $front; $i++) { Start-Sleep -Milliseconds 250; [System.Windows.Forms.Application]::DoEvents(); $front = $sh.AppActivate("Measure Sieve · $name") }
+  Step $(if ($front) { 'pencere onde' } else { 'pencere one alinamadi' }) ''
+  [System.IO.File]::WriteAllLines((Join-Path $here 'son-acilis.txt'), [string[]]$steps)   # yalnız süreler; yavaşlığın nerede olduğunu gösterir
+} catch { if ($wait) { $wait.Hide() }; $e = $_.Exception; while ($e.InnerException) { $e = $e.InnerException }; Show-Error ((Say 'Rapor açılamadı: ' 'Could not open the report: ') + $e.Message); if ($NoOpen) { exit 1 } }
+finally { if ($wait) { $wait.Close() } }

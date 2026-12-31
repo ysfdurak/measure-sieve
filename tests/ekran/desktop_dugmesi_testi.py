@@ -5,6 +5,7 @@ DD-02  Sayfa hiçbir ağ isteği yapmaz.
 DD-03  Kaynağın ne olduğu (açık model, son kayıt zamanı) yazar; temizlenmiş kopya düğmesi yoktur.
 DD-04  Rapor dosyası seçilmediyse aday gösterilmez, nedeni yazar.
 DD-05  İngilizcede Türkçe harf kalmaz.
+DD-06  Pencere adı "Measure Sieve · <dosya>" olur (betik pencereyi bu adla öne alır).
 Kullanım: node tools/build-artifact.mjs --desktop && python3 tests/ekran/desktop_dugmesi_testi.py
 """
 import base64
@@ -57,6 +58,8 @@ with tempfile.TemporaryDirectory() as k, sync_playwright() as pw:
         s.wait_for_selector('html.hazir', timeout=15000)
         d = s.evaluate("() => Object.fromEntries(window.__sieve.state.res.items.map(n => [n.name, n.status]))")
         kontrol(f'DD-01 {dil}: rapor çözümlendi', d.get('Revenue') == 'used' and d.get('Old Ratio') == 'unused', d)
+        ad = 'Satış & İade.pbix' if dil == 'tr' else 'Sales.pbix'
+        kontrol(f'DD-06 {dil}: pencere adı rapordan gelir', s.title() == f'Measure Sieve · {ad}', s.title())
         m = s.inner_text('body')
         kontrol(f'DD-03 {dil}: kaynak ve kayıt zamanı yazıyor', ('açık Power BI Desktop' if dil == 'tr' else 'open Power BI Desktop') in m and '2026' in s.inner_text('#notices') and '14:20' in s.inner_text('#notices'), s.inner_text('#notices'))
         kontrol(f'DD-03 {dil}: temizlenmiş kopya düğmesi yok', s.locator('#buildClean').count() == 0)
