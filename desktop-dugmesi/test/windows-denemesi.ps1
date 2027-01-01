@@ -115,6 +115,21 @@ Ekran '3-silindikten-sonra'
 function Sirali([string]$t) { $a = [string[]]@($t -split "[\r\n]+" | ForEach-Object { $_.Trim().TrimEnd(',') }); [Array]::Sort($a, [StringComparer]::Ordinal); $a -join "`n" }
 $son = Model; $ayni = (Sirali $son) -ceq (Sirali $ilk); Kontrol 'Geri alınca model tanımı ilk hâliyle aynı' $ayni 'fark var'
 if (-not $ayni) { Compare-Object ((Sirali $ilk) -split "`n") ((Sirali $son) -split "`n") | Select-Object -First 30 | ForEach-Object { Write-Host "    $($_.SideIndicator) $($_.InputObject)" } }
+# Sağlık bulgularını açık modelde düzeltme: model gerçekten değişmeli, geri alınca ilk hâline dönmeli
+& node $sur duzelt $Cikti; if ($LASTEXITCODE) { $hata++ }
+$duz = Model; $fark = @(Compare-Object ((Sirali $ilk) -split "`n") ((Sirali $duz) -split "`n")); Kontrol 'Düzeltme açık modelde göründü' ($fark.Count -gt 0) $fark.Count; $fark | Select-Object -First 12 | ForEach-Object { Write-Host "    $($_.SideIndicator) $($_.InputObject)" }
+& node $sur duzeltgeri $Cikti; if ($LASTEXITCODE) { $hata++ }
+$son2 = Model; $ayni2 = (Sirali $son2) -ceq (Sirali $ilk); Kontrol 'Düzeltme geri alınınca model tanımı ilk hâliyle aynı' $ayni2 'fark var'
+if (-not $ayni2) { Compare-Object ((Sirali $ilk) -split "`n") ((Sirali $son2) -split "`n") | Select-Object -First 30 | ForEach-Object { Write-Host "    $($_.SideIndicator) $($_.InputObject)" } }
+# Store Sales'te düzeltilecek formül ve biçim yok: iki tür doğrudan işlevle, açık modelde denenir. Motorun kabul etmediği formül modelde kalmamalı
+$proc = $dp; $here = "$env:LOCALAPPDATA\MeasureSieve"; $name = 'deneme'; $undo = New-Object System.Collections.ArrayList; $bim = Use-Model $dp { param($db) Get-Bim $db }
+$olcu = Use-Model $dp { param($db) foreach ($t in $db.Model.Tables) { foreach ($m in $t.Measures) { if (-not $m.ErrorMessage) { return [pscustomobject]@{ tablo = $t.Name; ad = $m.Name; ifade = [string]$m.Expression } } } } }; $olcu = @($olcu)[0]
+$is = [pscustomobject]@{ tur = 'formul'; tablo = $olcu.tablo; ad = $olcu.ad; eski = $olcu.ifade; yeni = 'DIVIDE(1, 2)' }
+Update-Model @($is); $v = Use-Model $dp { param($db) [string]$db.Model.Tables.Find($olcu.tablo).Measures.Find($olcu.ad).Expression }; Kontrol 'Formül açık modelde değişti' ($v -eq 'DIVIDE(1, 2)') $v
+[void](Restore-Measures); Kontrol 'Formül geri alındı' ((Sirali (Model)) -ceq (Sirali $ilk)) 'fark var'
+$bim = Use-Model $dp { param($db) Get-Bim $db }; $is.yeni = 'DIVIDE([Boyle Bir Olcu Yok], 2)'; $neden = ''; try { Update-Model @($is) } catch { $neden = Get-Message $_ }
+Kontrol 'Power BI''ın kabul etmediği formül uygulanmadı, nedeni yazdı' ($neden -match [regex]::Escape($olcu.ad) -and (Sirali (Model)) -ceq (Sirali $ilk)) $neden
+$bim = Use-Model $dp { param($db) Get-Bim $db }; $is.eski = 'baska bir formul'; $neden = ''; try { Update-Model @($is) } catch { $neden = Get-Message $_ }; Kontrol 'Formül bu arada değişmişse dokunulmadı' ($neden -match 'DEGISTI') $neden
 Use-Model $dp { param($db) $yeni = [Activator]::CreateInstance(($tom.types | Where-Object { $_.Name -eq 'Measure' -and $_.Namespace -like '*Tabular' } | Select-Object -First 1)); $yeni.Name = 'Deneme Olcusu'; $yeni.Expression = '1'; $db.Model.Tables[0].Measures.Add($yeni); [void]$db.Model.SaveChanges() }
 & node $sur degisti $Cikti; if ($LASTEXITCODE) { $hata++ }
 Stop-Process -Id $surec.Id -Force -ErrorAction SilentlyContinue; Start-Sleep 2

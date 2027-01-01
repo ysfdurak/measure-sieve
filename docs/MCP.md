@@ -67,6 +67,43 @@ Ayrıntılar:
 - Sorgular ve sonuçlar Türkçe karakterler bozulmasın diye UTF-8 geçici dosyalarla taşınır.
 - Kurumsal bilgisayarlarda PowerShell kısıtlı dil kipindeyse (Constrained Language Mode) köprü DLL yükleyemez; bu durumda BT'den izin gerekir.
 
+## Komut satırı ve GitHub eylemi
+
+Aynı çekirdek komut satırından da çalışır. Ağa çıkmaz, modele yazmaz.
+
+```bash
+cd mcp && npm install
+node cli.mjs "../Raporlar/Satış" --esik orta --json sonuc.json --md rapor.md
+```
+
+| Seçenek | Ne yapar |
+|---|---|
+| `--esik yuksek\|orta\|bilgi\|yok` (`--fail-on`) | Bu önemde ya da üstünde bulgu varsa çıkış kodu 1. Varsayılan `yuksek` |
+| `--temel onceki.json` (`--baseline`) | Eski bulgular durdurmaz, yalnız yeniler durdurur |
+| `--json`, `--sarif`, `--md` | Makine çıktısı, GitHub "Code scanning" biçimi, Markdown rapor |
+| `--kapali kural1,kural2` (`--off`) | Bu kuralları söylemez |
+| `--dil tr\|en` (`--lang`) | Dil |
+
+Önem: **yüksek** modelde olmayan alan ve kırık formül; **orta** yanlış sayı riski, veri kaynağı, formül; **bilgi** kullanılmayan öğe, boyut, rapor, düzen. Çıkış kodları: 0 geçti, 1 sınır aşıldı, 2 yanlış kullanım ya da okunamayan dosya.
+
+**GitHub'da:** PBIP klasörü depodaysa bulgu, PR'da ilgili `.tmdl` satırının yanında çıkar.
+
+```yaml
+name: Power BI
+on: [pull_request]
+permissions:
+  contents: read
+jobs:
+  denetle:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ysfdurak/measure-sieve@v1.7.0
+        with: { path: ., fail-on: medium, lang: tr }
+```
+
+**Yapay zekâ ajanıyla düzeltme:** JSON'daki her bulguda dosya ve satır, dört kuralda `fix` alanında eski ve yeni değer bulunur. Ajan `.tmdl` dosyasını düzeltir, komut yeniden çalışır; `--temel` ile yeni bulgu çıkmadığı görülür. Sayıların değişmediğini `degerleri_olc` ve `degerleri_karsilastir` gösterir.
+
 ## Örnek sorular
 
 - "C:\Raporlar\Satış klasöründeki PBIP projesinde kullanılmayan measure'ları listele."

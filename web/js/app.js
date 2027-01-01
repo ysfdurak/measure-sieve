@@ -7,6 +7,7 @@ import { cleanupPlan, buildCleanFiles, verifyCopy, packCopy } from './clean.js';
 import { buildLineage } from './lineage.js';
 import { explainAll } from './explain.js';
 import { docHeadHtml, docTabsHtml, docBodyHtml, exportHtml, defaultStart, DOC_TABS, sampleByStatus, cleanResultHtml, listed, sieveHtml, mapStep, docFileName, mbText, sameExtraction, missingNames, resultTsv, scriptWarning } from './docview.js';
+import { proposeFixes } from './fixes.js';
 import { handoverMarkdown, handoverHtml } from './docgen.js';
 import { redactedView, redactSecrets } from './redact.js';
 import { yerelGun } from './ortak-zaman.js';
@@ -264,7 +265,7 @@ function liveHtml(R, plan) {
   const gain = sz && all ? `<p class="gain" id="gain">${t('live.gain', { mb: esc(sizeText(sz)), p: esc(Math.max(1, Math.round(100 * sz / all))) })}</p>` : '';
   if (!host || notFullyRead(R)) return gain;
   const ms = liveMeasures(R), busy = !!L.busy;
-  const undo = L.undo ? `<button class="btn" type="button" id="liveUndo" ${busy ? 'disabled' : ''}>${esc(t('live.undo', { n: L.undo }))}</button>` : '';
+  const undo = L.undo && L.undoKind !== 'duzelt' ? `<button class="btn" type="button" id="liveUndo" ${busy ? 'disabled' : ''}>${esc(t('live.undo', { n: L.undo }))}</button>` : '';
   const msg = L.err ? `<div class="impact warn" role="alert"><b>${esc(L.err)}</b></div>` : L.msg ? `<div class="impact" role="status"><b>${esc(L.msg)}</b></div>` : '';
   const del = !ms.length ? '' : L.ask ? `<div class="impact part" id="liveAsk"><b>${esc(t('live.askTitle', { n: ms.length }))}</b><span>${esc(t('live.askText'))}</span>
       <div class="btns two"><button class="btn danger" type="button" id="liveYes">${esc(t('live.yes'))}</button><button class="btn" type="button" id="liveNo">${esc(t('live.no'))}</button></div></div>`
@@ -279,7 +280,7 @@ function renderDesk() {
     <span class="dright">${host ? `<button class="btn" type="button" id="deskRefresh" ${state.live.busy ? 'disabled' : ''}>${esc(t(state.live.busy ? 'desk.busy' : 'desk.refresh'))}</button>` : ''}<button class="link" type="button" id="deskLang" lang="${lang === 'tr' ? 'en' : 'tr'}">${esc(t('lang.switch'))}</button></span>`;
 }
 const send = m => host.postMessage(m);
-function liveBusy(what) { state.live.busy = what; state.live.ask = false; state.live.err = ''; renderDesk(); renderPanel(); }
+function liveBusy(what) { state.live.busy = what; state.live.ask = false; state.live.fix = ''; state.live.err = ''; renderDesk(); renderPanel(); if (state.mode === 'doc') renderDocBody(); }
 document.addEventListener('click', e => {
   if (!pencere) return;
   const id = (e.target.closest('button') || {}).id;
@@ -290,14 +291,19 @@ document.addEventListener('click', e => {
   if (id === 'liveDel') { state.live.ask = true; state.live.msg = state.live.err = ''; renderPanel(); $('#liveNo').focus(); }
   if (id === 'liveNo') { state.live.ask = false; renderPanel(); $('#liveDel').focus(); }
   if (id === 'liveYes') { const ms = liveMeasures(state.res).map(n => ({ tablo: n.table, ad: n.name })); if (!ms.length) return; liveBusy('delete'); send({ is: 'sil', olculer: ms }); }
+  // Sağlık bulgusunu açık modelde düzeltme: önce yapılacakların tamamı gösterilir, onaydan sonra gönderilir. Değerler maskelenmemiş sonuçtan alınır
+  const fix = e.target.closest('[data-fix]'); if (fix) { state.live.fix = fix.dataset.fix; state.live.msg = state.live.err = ''; renderDocBody(); $('#fixNo').focus(); return; }
+  if (id === 'fixNo') { const c = state.live.fix; state.live.fix = ''; renderDocBody(); const r = document.querySelector(`[data-rule="${c}"]`); if (r) { r.open = true; r.querySelector('[data-fix]').focus(); } }
+  if (id === 'fixYes') { const c = e.target.closest('button').dataset.code, d = proposeFixes(state.res).filter(x => x.code === c).map(({ tur, tablo, ad, eski, yeni }) => ({ tur, tablo, ad, eski, yeni })); if (!d.length) return; liveBusy('fix'); send({ is: 'duzelt', duzeltmeler: d }); }
+  if (id === 'fixUndo') { liveBusy('undo'); send({ is: 'geri' }); }
   if (id === 'liveUndo') { liveBusy('undo'); send({ is: 'geri' }); }
 });
 if (host) host.addEventListener('message', e => onHost(e.data).catch(x => { state.live.busy = ''; $('#notices').innerHTML = `<div class="notice err"><b>${esc(t('live.fail', { why: String(x && x.message || x) }))}</b></div>`; renderDesk(); document.documentElement.classList.add('hazir'); }));
 async function onHost(m) {
   if (!m || typeof m !== 'object') return;
   const L = state.live;
-  if (m.is === 'veri') { L.busy = ''; L.ask = false; L.undo = m.geri || 0; L.err = ''; L.msg = m.silinen ? t('live.done', { n: m.silinen }) : m.dondu ? t('live.undone', { n: m.dondu }) : ''; await loadDesktop(m.veri); if (m.silinen || m.dondu) $('#panel').focus({ preventScroll: true }); }
-  if (m.is === 'hata') { L.busy = ''; L.ask = false; L.err = m.kod === 'degisti' ? t('live.changed') : m.kod === 'baglanti' ? t('live.gone') : t('live.fail', { why: m.metin || '' }); if (m.veri) await loadDesktop(m.veri); else { render(); if (!state.res) { $('#notices').innerHTML = `<div class="notice err"><b>${esc(L.err)}</b></div>`; document.documentElement.classList.add('hazir'); } } }
+  if (m.is === 'veri') { L.busy = ''; L.ask = false; L.fix = ''; L.undo = m.geri || 0; L.undoKind = m.geriTur || 'sil'; L.err = ''; L.msg = m.silinen ? t('live.done', { n: m.silinen }) : m.duzelen ? t('fix.done', { n: m.duzelen }) : m.dondu ? t(m.donen === 'duzelt' ? 'fix.undone' : 'live.undone', { n: m.dondu }) : ''; await loadDesktop(m.veri); if (m.silinen || m.dondu) $('#panel').focus({ preventScroll: true }); }
+  if (m.is === 'hata') { L.busy = ''; L.ask = false; L.fix = ''; L.err = m.kod === 'degisti' ? t('live.changed') : m.kod === 'baglanti' ? t('live.gone') : t('live.fail', { why: m.metin || '' }); if (m.veri) await loadDesktop(m.veri); else { render(); if (!state.res) { $('#notices').innerHTML = `<div class="notice err"><b>${esc(L.err)}</b></div>`; document.documentElement.classList.add('hazir'); } } }
 }
 /** Yenileme kullanıcının yerini bozmaz: seçim, süzgeç, sıralama ve açık satırlar adla geri konur. */
 function rememberView() {
@@ -479,12 +485,13 @@ function renderDoc() {
   $('#docNotices').innerHTML = notesHtml(state.loadNotes);
   $('#exportBox').innerHTML = d.R.hasModel ? exportHtml(t, state.doc) : '';
   $('#dtabs').innerHTML = d.R.hasModel ? docTabsHtml(t, state.doc) : '';
-  $('#docBody').innerHTML = docBodyHtml(t, d.R, d.L, d.EX, state.doc); diagramHint();
+  docLive(); $('#docBody').innerHTML = docBodyHtml(t, d.R, d.L, d.EX, state.doc); diagramHint();
 }
 /** Diyagram kutusuna sığmıyorsa yana kaydırılabildiği yazılır (gizli kaydırma çubuğunda başka işaret yok). */
 function diagramHint() { const w = document.querySelector('.diagramwrap'), h = $('#dgHint'); if (w && h) h.hidden = w.scrollWidth <= w.clientWidth + 1; }
 window.addEventListener('resize', diagramHint);
-function renderDocBody() { const d = docData(); if (d) $('#docBody').innerHTML = docBodyHtml(t, d.R, d.L, d.EX, state.doc); }
+function docLive() { state.doc.live = host ? { ...state.live, ask: state.live.fix || '' } : null; }
+function renderDocBody() { docLive(); const d = docData(); if (d) $('#docBody').innerHTML = docBodyHtml(t, d.R, d.L, d.EX, state.doc); }
 function render() { renderDesk(); renderMode(); renderTop(); renderList(); renderPanel(); renderDoc(); }
 function setMode(m, opts = {}) {
   state.mode = m; renderMode(); if (m === 'doc') renderDoc(); else { renderTop(); renderList(); renderPanel(); }
@@ -672,6 +679,8 @@ async function loadDesktop(d) {
   const x = await extractGroup({ label: d.name, kind: 'zip', entries: d.entries.map(e => ({ path: e.path, read: async () => bytes(e.b64) })) });
   const keep = rememberView(); state.desk = { name: d.name, savedAt: d.savedAt };
   if (d.boyut && x.models[0]) { const by = new Map(d.boyut.map(([a, c, b]) => [a + '\u0001' + c, b])); x.models[0].model.tables.forEach(tb => tb.columns.forEach(c => { c.size = by.get(tb.name + '\u0001' + c.name) || 0; })); }
+  // Motorun sayımları (farklı değer, satır, karşılığı olmayan anahtar): yalnız sağlık kuralları kullanır
+  if (d.sayim && x.models[0]) { const by = new Map((d.sayim.sutun || []).map(([a, c, n, r]) => [a + '\u0001' + c, [n, r]])), ri = new Map(d.sayim.anahtar || []); x.models[0].model.tables.forEach(tb => { tb.missingKeys = ri.get(tb.name) || 0; tb.columns.forEach(c => { const s = by.get(tb.name + '\u0001' + c.name); if (s) { c.distinct = s[0]; tb.rows = Math.max(tb.rows || 0, s[1]); } }); }); }
   x.models.forEach(m => { m.format = 'pbix'; });   // elde dosyanın tamamı yok: temizlenmiş kopya buradan üretilmez, betik üretilir
   // Kullanıcının pencerede eklediği başka raporlar yenilemede kalır: yoksa onların kullandığı ölçü silinebilir görünürdü
   state.extractions = [x, ...(state.deskX ? state.extractions.filter(y => y !== state.deskX) : [])]; state.deskX = x; state.sample = false;

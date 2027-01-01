@@ -263,13 +263,17 @@ export function modelFromMetadata(db, sizes = new Map()) {
   rows('GroupByColumn').forEach(g => { const d = RCD.get(g.RelatedColumnDetailsID), c = C.get(g.GroupingColumnID); if (d && c) { if (!groupBy.has(d.ColumnID)) groupBy.set(d.ColumnID, []); groupBy.get(d.ColumnID).push(colName(c)); } });
   const paramMeta = new Set(rows('ExtendedProperty').filter(x => x.Name === 'ParameterMetadata').map(x => x.ObjectID));
   const alternate = id => { const a = alt.get(id); if (!a) return null; const c = C.get(a.BaseColumnID), t = T.get(a.BaseTableID || (c && c.TableID)); return t ? { table: t.Name, column: c ? colName(c) : null } : null; };
+  // Motorun kaydettiği sayımlar: sütunda farklı değer, tabloda satır, "bir" tarafında karşılığı olmayan anahtar. Veri satırı okunmaz
+  const stat = new Map(rows('ColumnStorage').map(s => [s.ColumnID, s]));
+  rows('TableStorage').forEach(s => { const tbl = tbls.get(s.TableID); if (tbl && s.RIViolationCount > 0 && !/^[HRU]\$/.test(s.Name || '')) tbl.missingKeys = s.RIViolationCount; });
   [...C.values()].sort((a, b) => (a.DisplayOrdinal || 0) - (b.DisplayOrdinal || 0)).forEach(c => {
     const tbl = tbls.get(c.TableID), ty = colType(c); if (!tbl || ty === 3) return;
     tbl.columns.push({ name: colName(c), hidden: !!c.IsHidden, calculated: ty === 2, expr: ty === 2 ? (c.Expression || '') : '',
       sortBy: c.SortByColumnID ? colName(C.get(c.SortByColumnID)) : null, isKey: !!c.IsKey, variationTables: variationTable.get(c.ID) || [],
       groupBy: groupBy.get(c.ID) || [], paramMeta: paramMeta.has(c.ID), alternateOf: alternate(c.ID),
-      source: ty === 2 ? '' : String(c.SourceColumn || '').replace(/^\[(.*)\]$/, '$1'), description: c.Description || '', dataType: DATA_TYPE[c.ExplicitDataType] || DATA_TYPE[c.InferredDataType] || '', summarizeBy: SUMMARIZE[c.SummarizeBy] || '', size: sizes.get(c.ID) || 0 });
+      source: ty === 2 ? '' : String(c.SourceColumn || '').replace(/^\[(.*)\]$/, '$1'), description: c.Description || '', dataType: DATA_TYPE[c.ExplicitDataType] || DATA_TYPE[c.InferredDataType] || '', summarizeBy: SUMMARIZE[c.SummarizeBy] || '', dataCategory: c.DataCategory || '', distinct: (stat.get(c.ID) || {}).Statistics_DistinctStates || 0, size: sizes.get(c.ID) || 0 });
   });
+  [...C.values()].forEach(c => { const tbl = tbls.get(c.TableID), n = (stat.get(c.ID) || {}).Statistics_RowCount || 0; if (tbl && n > (tbl.rows || 0)) tbl.rows = n; });
   rows('Measure').forEach(m => {
     const tbl = tbls.get(m.TableID); if (!tbl) return;
     const k = kpis.get(m.ID);

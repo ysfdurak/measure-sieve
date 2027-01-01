@@ -14,3 +14,36 @@ jobs:
     with:
       ad: "Ölçü Eleği (Measure Sieve)"
       klasor: "web"
+  # Power BI Desktop düğmesinin paketi aynı Release'e eklenir. Pencere kitaplığının imzası Windows'ta denetlendiği için ayrı iş.
+  desktop:
+    needs: kit
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '26'
+      - name: Paketle ve ekle
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $s = [regex]::Match((Get-Content -Raw -Encoding utf8 DURUM.md), '\*\*Sürüm\*\* \| *(\d+\.\d+\.\d+)').Groups[1].Value
+          if (-not $s) { throw 'DURUM.md içinde sürüm yok' }
+          $z = "measure-sieve-$s-desktop.zip"
+          $var = gh release view "v$s" --json assets --jq '.assets[].name'
+          if ($LASTEXITCODE) { throw "v$s yayımlanmamış" }
+          if ($var -contains $z) { "$z zaten ekli"; exit 0 }
+          node tools/build-artifact.mjs --desktop; if ($LASTEXITCODE) { exit 1 }
+          powershell -NoProfile -ExecutionPolicy Bypass -File desktop-dugmesi\webview2-al.ps1 -Hedef dist\desktop-dugmesi; if ($LASTEXITCODE) { exit 1 }
+          Compress-Archive -Path dist\desktop-dugmesi\* -DestinationPath $z
+          "$((Get-FileHash $z -Algorithm SHA256).Hash.ToLower())  $z" | Set-Content -Encoding ascii "$z.sha256"
+          gh release upload "v$s" $z "$z.sha256"; if ($LASTEXITCODE) { exit 1 }
+      - uses: actions/upload-artifact@v7
+        with:
+          name: surum-dosyalari-desktop
+          path: measure-sieve-*-desktop.zip*
+          retention-days: 14

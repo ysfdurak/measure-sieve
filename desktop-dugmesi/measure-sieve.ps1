@@ -1,7 +1,7 @@
 ﻿# Measure Sieve · Power BI Desktop'taki "External Tools / Dış Araçlar" düğmesi bunu çalıştırır.
 # Ne yapar: açık modelin TANIMINI (tablo, sütun, ölçü, ilişki; veri satırı değil) Desktop'ın kendi motorundan okur, raporun kayıtlı
 # dosyasından sayfaları okur ve sonucu kendi penceresinde gösterir (WebView2; yoksa Edge'in uygulama penceresi). İnternete çıkmaz.
-# Modele yalnız kullanıcı pencerede "sil" ya da "geri al" deyip onaylayınca yazar; yalnız ölçü siler, önce modelin tanımını yedekler.
+# Modele yalnız kullanıcı pencerede "sil", "uygula" ya da "geri al" deyince yazar: kullanılmayan ölçüyü siler ya da dört sağlık bulgusunu düzeltir (gizleme, toplama, biçim, tek bölmeli formül). Önce modelin tanımını yedekler.
 # Windows PowerShell 5.1 ile çalışır (Windows'ta hazır gelir).
 param([string]$Server, [string]$Database, [string]$File, [switch]$NoOpen, [string]$OutFile)
 $ErrorActionPreference = 'Stop'
@@ -159,6 +159,26 @@ function Get-Sizes($proc) {
   } catch { $script:sizeError = $_.Exception.Message; return '' }
 }
 
+# Motorun kendi sayımları: sütunda farklı değer, tabloda satır, "bir" tarafında karşılığı olmayan anahtar. Veri satırı okunmaz. Okunamazsa ilgili sağlık kuralları susar.
+function Get-Stats($proc) {
+  try {
+    $dll = $null; foreach ($n in 'Microsoft.PowerBI.AdomdClient.dll', 'Microsoft.AnalysisServices.AdomdClient.dll') { $c = Join-Path (Load-Tom $proc).dir $n; if (-not $dll -and (Test-Path -LiteralPath $c)) { $dll = $c } }
+    if (-not $dll) { return '' }
+    $ct = [System.Reflection.Assembly]::LoadFrom($dll).GetExportedTypes() | Where-Object { $_.Name -eq 'AdomdConnection' } | Select-Object -First 1
+    $cn = [Activator]::CreateInstance($ct, [object[]]@([string]"Data Source=$Server")); $cn.Open()
+    try {
+      $cmd = $cn.CreateCommand(); $tn = @{}; $cc = @{}
+      $cmd.CommandText = 'SELECT [ID], [Name] FROM $SYSTEM.TMSCHEMA_TABLES'; $rd = $cmd.ExecuteReader(); while ($rd.Read()) { $tn["$($rd[0])"] = "$($rd[1])" }; $rd.Close()
+      $cmd.CommandText = 'SELECT [ID], [TableID], [ExplicitName], [InferredName] FROM $SYSTEM.TMSCHEMA_COLUMNS'; $rd = $cmd.ExecuteReader(); while ($rd.Read()) { $cc["$($rd[0])"] = @("$($rd[1])", $(if ("$($rd[2])") { "$($rd[2])" } else { "$($rd[3])" })) }; $rd.Close()
+      $cmd.CommandText = 'SELECT [ColumnID], [Statistics_DistinctStates], [Statistics_RowCount] FROM $SYSTEM.TMSCHEMA_COLUMN_STORAGES'; $rd = $cmd.ExecuteReader()
+      $col = while ($rd.Read()) { $k = $cc["$($rd[0])"]; if ($k -and $tn[$k[0]]) { '[' + (Json $tn[$k[0]]) + ',' + (Json $k[1]) + ',' + ([int64]"0$($rd[1])") + ',' + ([int64]"0$($rd[2])") + ']' } }; $rd.Close()
+      $cmd.CommandText = 'SELECT [TableID], [Name], [RIViolationCount] FROM $SYSTEM.TMSCHEMA_TABLE_STORAGES'; $rd = $cmd.ExecuteReader()
+      $ri = while ($rd.Read()) { if ([int64]"0$($rd[2])" -gt 0 -and "$($rd[1])" -notmatch '^[HRU]\$' -and $tn["$($rd[0])"]) { '[' + (Json $tn["$($rd[0])"]) + ',' + ([int64]"0$($rd[2])") + ']' } }; $rd.Close()
+      return '{"sutun":[' + (@($col) -join ',') + '],"anahtar":[' + (@($ri) -join ',') + ']}'
+    } finally { $cn.Close() }
+  } catch { $script:statError = $_.Exception.Message; return '' }
+}
+
 # ---------- Raporun kayıtlı dosyası ----------
 $SKIP = '(^|/)(DataModel|DataMashup|SecurityBindings|\[Content_Types\]\.xml)$|\.(png|jpe?g|gif|svg|bmp|ico|webp|js|css|pbiviz)$'
 function Add-Entry($list, [string]$path, [byte[]]$bytes) { [void]$list.Add('{"path":' + (Json $path) + ',"b64":"' + [Convert]::ToBase64String($bytes) + '"}') }
@@ -204,6 +224,8 @@ function Get-Data {
   Step 'model okundu' (Say 'Rapor sayfaları okunuyor…' 'Reading the report pages…')
   $sizes = Get-Sizes $proc
   Step $(if ($sizes) { 'boyutlar okundu' } else { "boyut yok: $sizeError" }) ''
+  $stats = Get-Stats $proc
+  Step $(if ($stats) { 'sayimlar okundu' } else { "sayim yok: $statError" }) ''
   $title = if ($proc) { [string]$proc.MainWindowTitle } else { '' }
   if ($File -and $found -and $title -and -not (Test-Title $File $title)) { $script:File = $null }   # rapor başka adla kaydedildi ya da başka rapor açıldı
   if (-not $File) { $script:File = Find-ReportFile $proc; $script:found = [bool]$File }
@@ -218,7 +240,7 @@ function Get-Data {
   $script:name = if ($File) { Split-Path -Leaf $File } else { 'Power BI Desktop' }
   $saved = if ($File -and -not $why) { (Get-Item -LiteralPath $File).LastWriteTime } else { $null }
   if ($saved -and $File -match '\.pbip$') { $d = Split-Path -Parent $File; $saved = (Get-ChildItem -LiteralPath $d -Recurse -File -Filter '*.json' | Sort-Object LastWriteTime -Descending | Select-Object -First 1).LastWriteTime }
-  return '{"name":' + (Json $name) + ',"savedAt":' + (Json $(if ($saved) { $saved.ToString('yyyy-MM-ddTHH:mm:ss') } else { '' })) + ',"why":' + (Json $why) + $(if ($sizes) { ',"boyut":' + $sizes }) + ',"entries":[' + ($list -join ',') + ']}'
+  return '{"name":' + (Json $name) + ',"savedAt":' + (Json $(if ($saved) { $saved.ToString('yyyy-MM-ddTHH:mm:ss') } else { '' })) + ',"why":' + (Json $why) + $(if ($sizes) { ',"boyut":' + $sizes }) + $(if ($stats) { ',"sayim":' + $stats }) + ',"entries":[' + ($list -join ',') + ']}'
 }
 
 # ---------- Açık modelden ölçü silme ve geri alma ----------
@@ -249,11 +271,59 @@ function Remove-Measures($wanted) {
     [void]$undo.Add($copies)
   }
 }
+# Sağlık bulgusunu düzeltme: yalnız dört özellik değişir (gizle, toplama, biçim, formül). Eski değerler geri almak için saklanır.
+function Update-Model($wanted) {
+  $before = Get-Definition $bim
+  Use-Model $proc { param($db)
+    $now = Get-Bim $db
+    if ((Get-Definition $now) -cne $before) { throw 'DEGISTI' }
+    Save-Backup $now
+    $model = $db.Model; $old = @(); $clean = { param($x) ([string]$x).Replace("`r`n", "`n").Trim() }
+    foreach ($w in $wanted) {
+      $tb = $model.Tables.Find([string]$w.tablo); if (-not $tb) { throw 'DEGISTI' }
+      $o = if ($w.tur -in 'gizle', 'toplama') { $tb.Columns.Find([string]$w.ad) } elseif ($w.tur -in 'bicim', 'formul') { $tb.Measures.Find([string]$w.ad) } else { throw 'tur' }
+      if (-not $o) { throw 'DEGISTI' }
+      $was = switch ($w.tur) { 'gizle' { $o.IsHidden } 'toplama' { $o.SummarizeBy } 'bicim' { [string]$o.FormatString } 'formul' { [string]$o.Expression } }
+      if ($w.tur -eq 'formul' -and (& $clean $was) -cne (& $clean $w.eski)) { throw 'DEGISTI' }
+      if ($w.tur -eq 'bicim' -and $was) { throw 'DEGISTI' }
+      $old += [pscustomobject]@{ tur = [string]$w.tur; tablo = $tb.Name; ad = $o.Name; onceki = $was; yeni = [string]$w.yeni }
+    }
+    try {
+      foreach ($x in $old) {
+        $tb = $model.Tables.Find($x.tablo)
+        switch ($x.tur) {
+          'gizle' { $tb.Columns.Find($x.ad).IsHidden = $true }
+          'toplama' { $c = $tb.Columns.Find($x.ad); $c.SummarizeBy = [Enum]::Parse($c.SummarizeBy.GetType(), 'None') }
+          'bicim' { $tb.Measures.Find($x.ad).FormatString = $x.yeni }
+          'formul' { $tb.Measures.Find($x.ad).Expression = $x.yeni }
+        }
+      }
+      [void]$model.SaveChanges()
+      # Yazılan formülü motor kabul etmediyse geri dönülür: bozuk ölçü bırakılmaz
+      $bad = @(); foreach ($x in $old) { if ($x.tur -eq 'formul') { $m = $model.Tables.Find($x.tablo).Measures.Find($x.ad); if ($m.ErrorMessage) { $bad += $m.Name } } }
+      if ($bad.Count) { Set-Old $model $old; [void]$model.SaveChanges(); throw ((Say 'Power BI yeni formülü kabul etmedi: ' 'Power BI did not accept the new formula: ') + ($bad -join ', ')) }
+    }
+    catch { try { $model.UndoLocalChanges() } catch { }; throw }
+    [void]$undo.Add($old)
+  }
+}
+function Set-Old($model, $old) {
+  foreach ($x in $old) {
+    $tb = $model.Tables.Find($x.tablo)
+    switch ($x.tur) {
+      'gizle' { $tb.Columns.Find($x.ad).IsHidden = $x.onceki }
+      'toplama' { $tb.Columns.Find($x.ad).SummarizeBy = $x.onceki }
+      'bicim' { $tb.Measures.Find($x.ad).FormatString = $x.onceki }
+      'formul' { $tb.Measures.Find($x.ad).Expression = $x.onceki }
+    }
+  }
+}
+function Get-UndoKind($entry) { if (@($entry)[0].tur) { 'duzelt' } else { 'sil' } }
 function Restore-Measures {
   $last = $undo[$undo.Count - 1]
   Use-Model $proc { param($db)
     $model = $db.Model
-    try { foreach ($c in $last) { $model.Tables.Find($c.tablo).Measures.Add($c.olcu.Clone()) }; [void]$model.SaveChanges() }
+    try { if ((Get-UndoKind $last) -eq 'duzelt') { Set-Old $model $last } else { foreach ($c in $last) { $model.Tables.Find($c.tablo).Measures.Add($c.olcu.Clone()) } }; [void]$model.SaveChanges() }
     catch { try { $model.UndoLocalChanges() } catch { }; throw }
   }
   $undo.RemoveAt($undo.Count - 1)
@@ -266,11 +336,13 @@ function Invoke-Request([string]$json) {
   try {
     switch ($q.is) {
       'sil' { Remove-Measures @($q.olculer); $extra = ',"silinen":' + @($q.olculer).Count }
-      'geri' { if ($undo.Count) { $extra = ',"dondu":' + (Restore-Measures) } }
+      'duzelt' { Update-Model @($q.duzeltmeler); $extra = ',"duzelen":' + @($q.duzeltmeler).Count }
+      'geri' { if ($undo.Count) { $k = Get-UndoKind $undo[$undo.Count - 1]; $extra = ',"dondu":' + (Restore-Measures) + ',"donen":' + (Json $k) } }
     }
     $data = Get-Data
     $n = if ($undo.Count) { @($undo[$undo.Count - 1]).Count } else { 0 }
-    return '{"is":"veri","geri":' + $n + $extra + ',"veri":' + $data + '}'
+    $kind = if ($undo.Count) { Get-UndoKind $undo[$undo.Count - 1] } else { '' }
+    return '{"is":"veri","geri":' + $n + ',"geriTur":' + (Json $kind) + $extra + ',"veri":' + $data + '}'
   } catch {
     $m = Get-Message $_; $code = ''; $data = ''
     if ($m -match 'DEGISTI') { $code = 'degisti'; $data = ',"veri":' + (Get-Data) }
@@ -344,7 +416,7 @@ function Show-Window {
   $watch.Stop(); $web.Dispose()
 }
 
-$signal = $null; $form = $null; $web = $null; $later = $null; $pending = $null; $fail = ''; $tom = $null; $bim = ''; $name = ''; $proc = $null; $sizeError = ''; $found = $false; $api = $null
+$signal = $null; $form = $null; $web = $null; $later = $null; $pending = $null; $fail = ''; $tom = $null; $bim = ''; $name = ''; $proc = $null; $sizeError = ''; $statError = ''; $found = $false; $api = $null
 try {
   if (-not $Server) { throw (Say 'Bu araç Power BI Desktop''taki Dış Araçlar düğmesinden açılır; açık bir rapor gerekir.' 'Open this tool from the External Tools button in Power BI Desktop with a report open.') }
   if (-not $NoOpen) {
