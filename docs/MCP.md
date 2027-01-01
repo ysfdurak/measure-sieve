@@ -82,6 +82,8 @@ node cli.mjs "../Raporlar/Satış" --esik orta --json sonuc.json --md rapor.md
 | `--temel onceki.json` (`--baseline`) | Eski bulgular durdurmaz, yalnız yeniler durdurur |
 | `--json`, `--sarif`, `--md` | Makine çıktısı, GitHub "Code scanning" biçimi, Markdown rapor |
 | `--kapali kural1,kural2` (`--off`) | Bu kuralları söylemez |
+| `--ayar ekip.json` (`--config`) | Ekip ayarları dosyası. Yazılmazsa `measure-sieve.json` projenin içinde, yanında ya da deponun kökünde aranır ([biçimi](EKIP_AYARLARI.md)) |
+| `--bpa BPARules.json` | Tabular Editor biçiminde hazır kural dosyası; virgülle birden çok |
 | `--dil tr\|en` (`--lang`) | Dil |
 
 Önem: **yüksek** modelde olmayan alan ve kırık formül; **orta** yanlış sayı riski, veri kaynağı, formül; **bilgi** kullanılmayan öğe, boyut, rapor, düzen. Çıkış kodları: 0 geçti, 1 sınır aşıldı, 2 yanlış kullanım ya da okunamayan dosya.
@@ -98,7 +100,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: ysfdurak/measure-sieve@v1.8.0
+      - uses: ysfdurak/measure-sieve@v1.10.0
         with: { path: ., fail-on: medium, lang: tr }
 ```
 

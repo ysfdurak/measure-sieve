@@ -17,6 +17,19 @@ $ham = '[' + (@{ filePath = $yol; pinned = $false } | ConvertTo-Json -Compress) 
 $xml = '<?xml version="1.0" encoding="utf-8"?><UISettingsConfig><Entries><Entry Type="Baska" Value="s{&quot;filePath&quot;:&quot;C:\\no.pbix&quot;}" /><Entry Type="FileHistory" Value="s' + [System.Security.SecurityElement]::Escape($ham) + '" /></Entries></UISettingsConfig>'
 $zf = New-Object System.IO.FileStream($zy, 'Create'); $za = New-Object System.IO.Compression.ZipArchive($zf, 'Create'); $zw = New-Object System.IO.StreamWriter($za.CreateEntry('UserInterface/Settings.xml').Open(), $utf8); $zw.Write($xml); $zw.Dispose(); $za.Dispose(); $zf.Dispose()
 K "Desktop'ın son dosyalar listesi okundu" ((@(Read-History $zy) -join '|') -eq "$yol|\\srv\a b\k.pbix")
+# Ekip ayarları: yoksa oluşturur, arada değişmişse yazmaz
+$adir = Join-Path $Cikti "ayar-$s"; if (Test-Path -LiteralPath $adir) { Remove-Item -LiteralPath $adir -Recurse -Force }; New-Item -ItemType Directory -Force $adir | Out-Null
+$File = Join-Path $adir 'Rapor.pbix'; $ap = Join-Path $adir 'measure-sieve.json'; $m1 = '{"accepted":[{"item":"' + $s + '"}]}'
+K 'Ayar dosyası yokken boş okunur' ($null -eq (Read-Settings) -and (JsonOrNull (Read-Settings)) -eq 'null')
+$y = (Invoke-Request (@{ is = 'ayar'; metin = $m1; onceki = $null } | ConvertTo-Json -Compress)) | ConvertFrom-Json
+K 'Ayar dosyası oluşturuldu, Türkçe harf korundu' (-not $y.kod -and $y.metin -ceq $m1 -and [System.IO.File]::ReadAllText($ap, $utf8) -ceq $m1)
+$y = (Invoke-Request (@{ is = 'ayar'; metin = '{}'; onceki = '{"eski":1}' } | ConvertTo-Json -Compress)) | ConvertFrom-Json
+K 'Arada değişen ayar dosyasının üzerine yazılmadı' ($y.kod -eq 'degisti' -and $y.metin -ceq $m1 -and [System.IO.File]::ReadAllText($ap, $utf8) -ceq $m1)
+$y = (Invoke-Request (@{ is = 'ayar'; metin = '{}'; onceki = $m1 } | ConvertTo-Json -Compress)) | ConvertFrom-Json
+K 'Aynı sürüm okunmuşsa yazıldı' (-not $y.kod -and [System.IO.File]::ReadAllText($ap, $utf8) -ceq '{}')
+[System.IO.File]::WriteAllText($ap, '{"bpaFiles":["Kurallar.json","..\\gizli.json","yok.json"]}', $utf8); [System.IO.File]::WriteAllText((Join-Path $adir 'Kurallar.json'), '[{"ID":"Ş"}]', $utf8); [System.IO.File]::WriteAllText((Join-Path (Split-Path -Parent $adir) 'gizli.json'), '[]', $utf8)
+$kf = @((Get-RuleFiles) | ConvertFrom-Json | ForEach-Object { $_ }); K 'Hazır kural dosyası raporun klasöründen okunur, üst klasöre çıkılmaz' ($kf.Count -eq 1 -and $kf[0].ad -eq 'Kurallar.json' -and $kf[0].metin -ceq '[{"ID":"Ş"}]')
+$File = $null; K 'Raporun dosyası bilinmiyorsa yazılmaz' (((Invoke-Request '{"is":"ayar","metin":"{}","onceki":null}') | ConvertFrom-Json).kod -eq 'dosyaYok')
 function Yaz($list, [string]$ad) { $p = Join-Path $Cikti $ad; [System.IO.File]::WriteAllText($p, '{"name":"' + $ad + '","entries":[' + ($list -join ',') + ']}', $utf8) }
 if ($Pbix) {   # dosya Desktop'ta açıkken de okunur: başka bir tutamaç açıkken dene
   $tut = New-Object System.IO.FileStream($Pbix, 'Open', 'Read', ([System.IO.FileShare]'ReadWrite'))

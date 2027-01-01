@@ -1,4 +1,4 @@
-// Measure Sieve · Model sağlığı: modelin tanımından kesin anlaşılan ve ne yapılacağı belli olan 77 kural.
+// Measure Sieve · Model sağlığı: modelin tanımından kesin anlaşılan ve ne yapılacağı belli olan 91 kural.
 // Kural eklerken: yargı isteyen (ad biçimi, sayı biçimi) kural girmez; bulgu "şu öğede şunu yap" diye bitmelidir.
 // Veri satırı okunmaz. Metinler i18n.js'de: hl.<kod> (ne), hl.<kod>.why (neden, ne yapmalı).
 import { norm, tokenizeDax, scanM, stripM } from './core.js';
@@ -10,12 +10,14 @@ export const HEALTH_RULES = [
   ['switchOrder', 'number'], ['sameBranch', 'number'], ['rankTable', 'number'], ['eqBlank', 'number'], ['avgRatio', 'number'], ['tiFactDate', 'number'], ['hardYear', 'number'], ['dateText', 'number'], ['todayCol', 'number'], ['m2m', 'number'], ['bidi', 'number'], ['rlsUser', 'number'],
   ['oneMinus', 'number'], ['dateMark', 'number'], ['deadSlicer', 'number'], ['mapCategory', 'number'], ['missingKey', 'number'], ['m2mRls', 'number'],
   ['sortDistinct', 'number'], ['refreshRange', 'number'], ['fixedDate', 'number'],
-  ['mSecret', 'source'], ['dynSource', 'source'], ['scriptQuery', 'source'], ['oldExcel', 'source'], ['firstN', 'source'], ['dropErrors', 'source'], ['localPath', 'source'], ['devSource', 'source'], ['unusedQuery', 'source'], ['pivotMonths', 'source'],
+  ['mSecret', 'source'], ['dynSource', 'source'], ['scriptQuery', 'source'], ['oldExcel', 'source'], ['firstN', 'source'], ['dropErrors', 'source'], ['localPath', 'source'], ['devSource', 'source'], ['privacyOff', 'source'], ['unusedQuery', 'source'], ['pivotMonths', 'source'],
   ['divide', 'dax'], ['iferror', 'dax'], ['searchNoAlt', 'dax'], ['filterTable', 'dax'], ['filterMeasure', 'dax'], ['intersectRel', 'dax'], ['summarizeExt', 'dax'], ['repeatRef', 'dax'], ['formatMeasure', 'dax'], ['evalLog', 'dax'], ['rlsText', 'dax'], ['dqTime', 'dax'],
   ['autoDate', 'size'], ['relatedCol', 'size'], ['calcColMeasure', 'size'], ['sameColumn', 'size'], ['bidiLarge', 'size'], ['longText', 'size'], ['dateAndTime', 'size'], ['wildDate', 'size'], ['bigTable', 'size'], ['textKey', 'size'], ['manyCalcCols', 'size'], ['dqNoAgg', 'size'],
-  ['manyVisuals', 'report'], ['offPage', 'report'], ['popupPage', 'report'], ['noData', 'report'], ['unusedVisual', 'report'], ['noFormat', 'report'], ['noCalendar', 'report'],
+  ['deadButton', 'report'], ['deadBookmark', 'report'], ['openPage', 'report'], ['pinnedYear', 'report'], ['emptyVisual', 'report'], ['cutVisual', 'report'], ['manyVisuals', 'report'], ['offPage', 'report'], ['popupPage', 'report'], ['noData', 'report'], ['unusedVisual', 'report'], ['noFormat', 'report'], ['noCalendar', 'report'],
   // Düzen: önceliği düşük, en sona yazılır (1.217 gerçek modelde bulguların çoğu buradaydı ve asıl riski gizliyordu)
-  ['doubleCol', 'tidy'], ['wrapper', 'tidy'], ['plusZero', 'tidy'], ['visibleKey', 'tidy'], ['hiddenSpace', 'tidy'], ['sameFormula', 'tidy'], ['extCase', 'tidy'], ['snowflake', 'tidy'], ['emptyCalcGroup', 'tidy'], ['noDesc', 'tidy']
+  ['doubleCol', 'tidy'], ['wrapper', 'tidy'], ['plusZero', 'tidy'], ['visibleKey', 'tidy'], ['hiddenSpace', 'tidy'], ['sameFormula', 'tidy'], ['extCase', 'tidy'], ['snowflake', 'tidy'], ['emptyCalcGroup', 'tidy'], ['noDesc', 'tidy'], ['noAlt', 'tidy'],
+  // Rapor sınırları (1.10.0): PBI Inspector'ın varsayılan eşikleri; tercih olduğu için düzen başlığında, sayfa başına tek satır
+  ['manyPages', 'tidy'], ['crowdedVisual', 'tidy'], ['manyTopN', 'tidy'], ['manyAdvanced', 'tidy'], ['tallPage', 'tidy'], ['ownColor', 'tidy']
 ];
 const NUMERIC = new Set(['int64', 'double', 'decimal']);
 // Son sözcüğü bunlardan biri olan sayı bir kimlik ya da dönemdir: toplamı anlamsızdır
@@ -104,7 +106,7 @@ function queryRisks(q, bare) {
     }
     if (!mOp(a[i + 1], '(')) return; const p = mArgs(a, i + 1); if (!p || !p.args.length) return;
     if (x.v === 'Table.Distinct' && p.args.length > 1 && sorted(p.args[0][0], p.args[0][1])) ek('sortDistinct');
-    if (x.v === 'Web.Contents') { const [b, e] = p.args[0], ic = a.slice(b, e); if (ic.some((y, j) => (y.t === 'id' && params.has(y.v) && !mOp(ic[j - 1], '[')) || (mOp(y, '[') && ic[j + 1] && ic[j + 1].t === 'id' && !ic.slice(j).some(z => mOp(z, '='))))) ek('dynSource'); }
+    if (/^(?:Web\.Contents|File\.Contents|Folder\.(?:Files|Contents)|OData\.Feed)$/.test(x.v)) { const [b, e] = p.args[0], ic = a.slice(b, e); if (ic.some((y, j) => (y.t === 'id' && params.has(y.v) && !mOp(ic[j - 1], '[')) || (mOp(y, '[') && ic[j + 1] && ic[j + 1].t === 'id' && !ic.slice(j).some(z => mOp(z, '='))))) ek('dynSource'); }
     if (x.v === 'Python.Execute' || x.v === 'R.Execute') ek('scriptQuery');
     if (x.v === 'Excel.Workbook') { const [b, e] = p.args[0]; if (a.slice(b, e).some(y => y.t === 'str' && /\.xls$/i.test(y.v)) && a.slice(b, e).some(y => y.t === 'id' && FROM_FILE.test(y.v))) ek('oldExcel'); }
     if (x.v === 'Table.SelectRows') {
@@ -349,6 +351,7 @@ export function modelHealth(R) {
     if (src.some(v => /^(?:.*[/=;@.-])?(?:localhost|127\.0\.0\.1|\.|\(local\)|test|dev|uat|staging)(?:[-./;\\:\d].*)?$/i.test(v))) say('devSource');
   });
   (R.reports || []).forEach(r => Object.entries(r.pageVisuals || {}).forEach(([page, n]) => { if (n > PAGE_LIMIT) add('manyVisuals', { page, n }); }));
+  if (R.fastCombine) add('privacyOff', '');
   if (R.autoDate) got.set('autoDate', { items: [], nodes: [], n: R.autoDate });
 
   // Hiçbir tablonun ve sorgunun başvurmadığı sorgu, parametre ya da işlev. Artımlı yenileme aralığı ve M parametresi motorca kullanılır.
@@ -370,6 +373,19 @@ export function modelHealth(R) {
     if (solid.length === 1 && solid[0].t === 'ref' && [...m.uses].some(i => R.nodes[i].kind === 'measure')) add('wrapper', `${label(m)} = [${solid[0].name}]`, m.id);
   });
   (R.reports || []).forEach(r => {
+    (r.navBad || []).forEach(o => add(o.code, o.code === 'deadButton' ? { page: o.page, title: (o.visual && o.visual.title) || '', type: o.type, why: o.why } : { title: o.title || '', page: o.page || '', why: o.why }));
+    { const Y = new Date().getFullYear(); (r.pinned || []).filter(o => o.year <= Y && o.year >= Y - 2).forEach(o => add('pinnedYear', { page: o.page, col: o.col, year: String(o.year), why: o.page ? 'page' : 'report' })); }
+    (r.bare || []).forEach(o => add('emptyVisual', { page: o.page, type: o.type, title: o.title }));
+    (r.cut || []).forEach(o => add('cutVisual', { page: o.page, type: o.type, title: o.title, pct: o.pct }));
+    // Alternatif metin: hiç yazılmamış raporda tek satır, yazılmaya başlanmış raporda eksik kalan sayfalar
+    { const s = Object.entries(r.alt || {}), n = s.reduce((a, [, x]) => a + x.n, 0), ok = s.reduce((a, [, x]) => a + x.ok, 0); if (n && !ok) add('noAlt', { why: 'none', report: r.name, n }); else s.filter(([, x]) => x.ok < x.n).forEach(([page, x]) => add('noAlt', { why: 'page', page, n: x.n - x.ok })); }
+    const L = Object.entries(r.lim || {}), acik = L.filter(([, x]) => x.gizli === false).length;
+    if (acik > 10) add('manyPages', { report: r.name, n: acik });
+    L.forEach(([page, x]) => {
+      (x.cok || []).forEach(o => add('crowdedVisual', { page, type: o.type, title: o.title, n: o.n }));
+      if (x.topN > 4) add('manyTopN', { page, n: x.topN }); if (x.adv > 4) add('manyAdvanced', { page, n: x.adv }); if (x.renk) add('ownColor', { page, n: x.renk });
+      if (x.gizli === false && x.h > 720 && (!x.sigar || x.h >= x.w)) add('tallPage', { why: x.sigar ? 'shrink' : 'scroll', page, h: x.h });
+    });
     (r.popups || []).forEach(o => add('popupPage', { page: o.page }));
     (r.noData || []).forEach(o => add('noData', { page: o.page, type: o.type, title: o.title }));
     const used = new Set((r.types || []).map(norm)); (r.custom || []).forEach(v => { if (!used.has(norm(v))) add('unusedVisual', v.replace(/[0-9A-F]{16,}$/i, '').replace(/_CV_[0-9A-F_]+$/i, '') || v); });

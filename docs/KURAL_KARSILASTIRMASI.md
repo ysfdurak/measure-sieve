@@ -1,5 +1,23 @@
 # Kural karşılaştırması: açık kaynak iki listeye göre neyimiz eksik
 
+## Rakibin kendi cevabıyla (1 Ocak 2027, 1.10.0)
+
+Cevap anahtarı onların: açık kaynak bir araç, deposunda Tabular Editor'ın ve PBI Inspector'ın ürettiği sonuçları saklıyor. Aynı dosyalar bizim programdan geçirildi.
+
+| | 1.9.0 | 1.10.0 |
+|---|---|---|
+| Tabular Editor, Microsoft'un 71 kuralı, 9 model: 911 bulgudan aynı olan | 894 | 896 |
+| Tabular Editor'ın söylemediği fazla bulgu | 3 | 0 |
+| PBI Inspector'ın 11 rapor kuralından karşılığı olan | 5 | 11 |
+| Aynı 5 raporda kural kararı aynı | ölçülmedi | 47 / 55 |
+
+- **Tabular Editor'da kalan 15:** 12'si türü yazılmamış sütun ya da yapılandırılmış kaynak; program bunları "denetlenemedi" diye söyler. Üçünde bilerek ayrılıyoruz: alan parametresinin arkasındaki sütun silinirse parametre bozulur, işlev içinde adı geçen sütun da kullanılıyor sayılır.
+- **PBI Inspector'da kalan 8:** hepsi bilerek. Yedi sütunlu tablo, uygulanmamış süzgeç kartı, metin kutusunun alternatif metni, özel görselin kendi tanımındaki renk kodu, gizli sayfa ve ekrana sığdırılan yatay sayfa bizde bulgu değildir.
+
+Aşağısı önceki ölçümlerdir; "eksik" listesindeki rapor sınırları 1.10.0'da eklendi.
+
+## İki açık kaynak liste (31 Aralık 2026)
+
 31 Aralık 2026. Karşılaştırılan listeler: Microsoft'un "Best Practice Rules" dosyası (71 kural) ve PBI Inspector'ın temel rapor kuralları (11 kural). Sorular onların listesinden gelir, bizim seçimimiz değildir. Araçlar aynı modelde çalıştırılıp sonuçları karşılaştırılmadı; yalnız "bu konuyu söylüyor muyuz" sorusuna bakıldı.
 
 | | Kural | 1.6.0 | Şimdi |
@@ -40,6 +58,31 @@ Açık kaynak bir Power BI denetim aracının depodaki örnek modelleri bizim ko
 | Power Query örnekleri | 15 | 1 | 10 |
 | Microsoft listesinin örnekleri (sonuçlar Tabular Editor'dan) | 46 | 21 | 22 |
 
-- **Power Query'de kalan 5:** sunucu adının koda yazılması, varsayılan adım adları, gizlilik düzeylerinin yok sayılması, başlıkların `Excel.Workbook` içinde açılması, hazır bağlayıcısı varken ODBC. İlk ikisi tercih; öteki üçü yapılabilir.
+- **Power Query'de kalan 5:** sunucu adının koda yazılması, varsayılan adım adları, gizlilik düzeylerinin yok sayılması, başlıkların `Excel.Workbook` içinde açılması, hazır bağlayıcısı varken ODBC. İlk ikisi tercih; öteki üçü yapılabilir (gizlilik düzeyleri 1.9.0'da eklendi).
 - **Microsoft örneklerinde kalan 24:** yukarıdaki "eksik kalan" nedenlerle aynı.
 - **Gürültü:** yeni kurallar 1.795 farklı gerçek modelde denendi. "Yanlış satırı tutan sorgu" 22, "sınırı iki kez alan yenileme" 13, "sabit bitiş tarihi" 6 modelde çıktı; okunan örneklerin hepsi yerindeydi. Parola kuralı ilk hâliyle 43 modelde çıkıyordu ve çoğu gömülü veriydi; daraltılınca kalanlar gerçek anahtar ya da deneme değeri.
+
+## Aynı araçla yan yana, gerçek projelerde (1 Ocak 2027)
+
+Bu kez aracı da çalıştırdık (0.3.4, 123 kural; yalnız olağan kullanım, koduna bakmadık). İkisine de raporu olan 296 farklı açık PBIP projesi verildi. Projeleri biz seçmedik: elimizdeki bütün raporlu PBIP projeleri.
+
+| | Öteki araç | Measure Sieve |
+|---|---|---|
+| Proje başına bulgu (ortanca) | 286 | 2 (bilgi düzeyi hariç) |
+| Proje başına süre (ortanca) | 0,65 sn | 0,66 sn |
+| En uzun proje | 6,6 sn | 200 sn'de bitmiyordu; 1.9.0'da 1,7 sn |
+
+- **İki sayı aynı şeyi ölçmez.** Onların bulgularının çoğu alternatif metin, tema rengi, açıklama ve biçim gibi düzen kurallarıdır; bizde bunların bir kısmı yok, bir kısmı bilgi düzeyindedir.
+- **Kullanılmayan alan:** 14.581 alanda iki araç aynı kararı verdi. 1.748 alanı yalnız onlar işaretledi; bizde bunların çoğu hiyerarşi, ilişki ya da dolaylı kullanım nedeniyle "yapısal" veya "kontrol et" sayılır. Bir projede eski biçimli raporu okumadıkları için kullanılan yaklaşık 140 alanı kullanılmıyor gösterdiler. Yalnız bizim işaretlediğimiz 104 sütun ve ölçü tek tek arandı; yanlış karar çıkmadı.
+- **Pasif ilişki:** beş projede yalnız onlar uyardı; beşinde de ilişkiyi bir formül açıyor, yalnız sütunları ters sırayla yazmış.
+- **Bizde eksik çıkıp 1.9.0'da eklenenler:** hedefsiz düğme, kopuk yer imi, gizli açılış sayfası, sabit yıl süzgeci, alansız görsel, kenardan taşan görsel, gizlilik düzeyi. Hedefsiz düğmede iki araç aynı 12 projede aynı 134 bulguyu, gizlilik düzeyinde aynı 14 projeyi buldu.
+- **Bilerek dar tutulanlar:** sabit yılda yalnız son iki yıla kadar seçilenler yazılır (2011–2013 verisiyle yapılmış örnekte süzgeç doğaldır); taşmada %10'un altı ve süs şekilleri yazılmaz; seçili görsellerinden yalnız biri silinmiş yer imi çalıştığı için yazılmaz.
+- **Aynı sürümde kapatılan özellik farkı:** tek öğede kuralı susturma (bizde nedeni ve bitiş tarihiyle), kuruma özel kural yazma, alternatif metin kuralı. Bilerek kabul mekanizması 400 gerçek modelde denendi: 19.117 bulgunun hepsi kabul edilince sıfır bulgu kaldı.
+- **Hâlâ onlarda olup bizde olmayan:** tema rengi ve renk karşıtlığı kuralları (tercih ya da yargı ister). Sekme sırası 279 projedeki 14.443 görselin yalnız birinde bozuktu, kural yapılmadı.
+- **Gürültü:** yeni kurallar 2.004 gerçek modelde denendi. En sık çıkan gizlilik düzeyi 53, hedefsiz düğme 32, kopuk yer imi 18, sabit yıl 13, gizli açılış sayfası 12, taşan görsel 9, alansız görsel 4 modelde çıktı. Gizli açılış sayfası ilk hâliyle 11 projenin 6'sında yanlıştı: görünen detaya inme sayfasını gizli sayıyordu; düzeltildi.
+
+## Hazır kural dosyası (Best Practice Analyzer) okuma, 1 Ocak 2027
+
+Microsoft'un 71 kuralının hepsi okunuyor. Aynı kuralları içeren öteki araçla 296 projede karşılaştırıldı: **78.607 bulguda iki araç aynı sonucu verdi.** 1.812 bulgu yalnız bizde, 142 bulgu yalnız onlarda. Yalnız bizdekilerin 1.522'si tek kuraldan: dosyadaki ifade biçimi olmayan her ölçüyü ister, öteki araç metin ölçülerini dışarıda bırakır. Geri kalanların çoğu girintisi sekme yerine boşluk olan dosyalardandır; öteki araç onları okuyamadı. Yalnız onlardakilerin çoğu, kural dosyasındaki ifadenin harfi harfine uygulanınca bulmadığı yazımlardır (ör. `Table.AddColumn (` boşlukla).
+
+2.047 gerçek modelin okunabilen 2.004'ünde Microsoft ve Tabular Editor'ün dosyaları birlikte çalıştırıldı, çökme yok. 1.427 ölçülü, 3.534 sütunlu modelde 100 kural 3 saniyenin altında.
