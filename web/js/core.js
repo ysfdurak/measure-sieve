@@ -615,12 +615,13 @@ export function tmdlOdd(lines, lowerPath = '', endsWithNewline = true, ctx = nul
 
 export function modelFromTmdl(files) {
   const out = emptyModel(), byName = new Map(), refRoles = new Set(), whole = t => /[\r\n]$/.test(t);
-  const ctx = files.some(f => f.text && !whole(f.text)) ? tmdlContext(files) : null;
+  // Perspektif ve çeviri dosyası hiçbir öğe kullanmaz: kesik ya da bozuk olması modelin okunurluğunu değiştirmez (1 Ocak 2027, yarış yakaladı)
+  const ana = files.filter(f => !f.yan), ctx = ana.some(f => f.text && !whole(f.text)) ? tmdlContext(ana) : null;
   files.forEach(f => {
     const lines = tmdlLines(String(f.text).replace(/^\uFEFF/, '')), lp = f.path.toLowerCase(), base = f.path.split('/').pop();
-    const miss = what => out.unread.push(`${base}: ${what}`);
+    const miss = what => { if (!f.yan) out.unread.push(`${base}: ${what}`); };
     // Okuyucunun anlamadığı satır, çakışma işareti, boş ya da kesik dosya (K5): okuma sürer, ama model "tam okunamadı" sayılır
-    tmdlOdd(lines, lp, whole(f.text), ctx).forEach(o => { const k = `${base}:${o.line}${o.text ? ' «' + o.text + '»' : ''}`; out.unread.push(k); out.unreadWhy[k] = o.why; });
+    if (!f.yan) tmdlOdd(lines, lp, whole(f.text), ctx).forEach(o => { const k = `${base}:${o.line}${o.text ? ' «' + o.text + '»' : ''}`; out.unread.push(k); out.unreadWhy[k] = o.why; });
     // Rol da öteki nesneler gibi içeriğinden tanınır ve yalnız kendi bloğu okunur: aynı dosyadaki tablo, ilişki ve öbür roller de okunur
     // (önceden dosyanın tamamı tek rol sayılıyor, tablo uyarısız kayboluyordu: olcu-elegi-3-02).
     const top = tmdlTop(lines), hasBody = b => b.slice(1).some(l => l.trim() && !l.trim().startsWith('///'));
@@ -1097,7 +1098,7 @@ export async function extractGroup(g) {
         try { model = modelFromPbix(await pbixModel.read()); res.pbixModel = true; format = 'pbix'; }
         catch (err) { res.unreadableModel = true; res.notes.push({ code: 'pbixModelFailed', args: { name: g.label, why: String(err && err.message || err) } }); continue; }
       }
-      else { const files = []; for (const e of r.files.filter(e => /\.tmdl$/i.test(e.path))) { const text = decode(await e.read()); files.push({ path: e.path, text: YAN_TMDL.test(e.path) && /(^|\/)cultures\//i.test(e.path) ? cultureHead(text) : text }); } model = modelFromTmdl(files); format = 'tmdl'; }
+      else { const files = []; for (const e of r.files.filter(e => /\.tmdl$/i.test(e.path))) { const text = decode(await e.read()); files.push({ path: e.path, yan: YAN_TMDL.test(e.path), text: YAN_TMDL.test(e.path) && /(^|\/)cultures\//i.test(e.path) ? cultureHead(text) : text }); } model = modelFromTmdl(files); format = 'tmdl'; }
       if (model && model.tables.length) await readCopilot(model, r.key, es);
       if (model && model.tables.length) res.models.push({ key: r.key, label: r.label, model, format, files: r.files });
       else { res.unreadableModel = true; res.notes.push({ code: 'emptyModel', err: true, args: { name: r.label } }); }
