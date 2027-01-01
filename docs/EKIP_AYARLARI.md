@@ -76,6 +76,21 @@ Kod yazılmaz; "hangi öğelerde" (`when`) ve "ne olmalı" (`must`) yazılır. `
 
 Karşılaştırma: `matches` (düzenli ifade, büyük küçük harf ayırmaz), `equals`, `in` (liste), `empty` (true/false), `min`, `max`. Tersi için `"not": true` ekle. `uses`, öğenin görsellerde ve formüllerde geçtiği yer sayısıdır.
 
+## Hazır kural dosyası: `BPARules.json`
+
+Ekibinde Tabular Editor için yazılmış bir Best Practice Analyzer dosyası varsa kuralları yeniden yazman gerekmez.
+
+```json
+{ "version": 1, "bpaFiles": ["BPARules.json"], "off": [] }
+```
+
+- Dosyayı `measure-sieve.json` ile aynı klasöre ya da altına koy. Üst klasörden ve internetten okunmaz.
+- Tarayıcıda **Ayar dosyası yükle** düğmesi bu dosyayı da tanır. Komut satırında `--bpa BPARules.json`, GitHub eyleminde `bpa:` yazabilirsin.
+- Önem: dosyadaki 3 yüksek, 2 orta, 1 bilgi olur. Komut satırı yüksekte durur; istemiyorsan `severity` ile düşür ya da `--esik yok` kullan.
+- Tabular Editor'de yok saydığın bulgular (`BestPracticeAnalyzer_IgnoreRules`) burada da sayılmaz, kabul listesinde görünür.
+- İfade kod olarak çalıştırılmaz, bizim ayrıştırıcımızla okunur. Tanımadığı bir özelliğe rastlayan kural "temiz" sayılmaz; **Çalıştırılamayan hazır kurallar** listesinde nedeniyle yazar.
+- Okunmayanlar: perspektif içeriği, dolu çeviriler, bağlantı metni, `FixExpression`. Microsoft'un dosyası bizim kurallarımızla kısmen örtüşür; iki kez görmek istemediğini `off` ile kapat.
+
 Yanlış yazılan satır uygulanmaz ve nedeniyle söylenir. Dosyanın tamamı okunamıyorsa komut satırı 2 koduyla durur; bozuk ayar "geçti" sayılmaz.
 
 ---
@@ -103,5 +118,7 @@ If a checker does not let you say "we did this on purpose", it shows the same wa
   ]
 }
 ```
+
+**Rule files you already have:** `"bpaFiles": ["BPARules.json"]` runs a Best Practice Analyzer file in Tabular Editor format. Keep it in the same folder as `measure-sieve.json` or below it. In the browser **Load a settings file** also accepts it; on the command line use `--bpa`, in the action `bpa:`. Severity 3 becomes high, 2 medium, 1 info. Findings ignored in Tabular Editor stay ignored. Expressions are not executed as code; our own parser reads them, and a rule that needs something it does not know is listed as "could not run", never as clean. Perspective contents, filled translations, connection strings and `FixExpression` are not read.
 
 The tables above list the fields. Comparisons are `matches` (regular expression, case-insensitive), `equals`, `in`, `empty`, `min` and `max`; add `"not": true` to reverse one. A line with a mistake is skipped and explained. If the whole file cannot be read, the command line stops with exit code 2.

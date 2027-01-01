@@ -8,7 +8,7 @@ import { visualName, listNames, reasonText, usageText } from './i18n.js';
 import { norm, foldName, tokenizeDax, tsvCell, notFullyRead } from './core.js';
 import { redactedView, carriesSecret } from './redact.js';
 import { modelSize, HEALTH_GROUPS, HEALTH_RULES } from './health.js';
-import { checkedHealth, itemKey, ruleTitle, ruleWhy } from './settings.js';
+import { checkedHealth, itemKey, ruleTitle, ruleWhy, skipText } from './settings.js';
 import { proposeFixes, fixText, FIXABLE } from './fixes.js';
 import { editable, renamePlan, mergePlans, propPlan, editText, blockText } from './edit.js';
 
@@ -292,7 +292,7 @@ export function sizeLine(t, z) {
 /** live: Power BI Desktop penceresindeki durum ({ ask, busy, undo, undoKind, msg, err }); tarayıcıda yoktur, düğme çıkmaz. */
 /** set: ekip ayarlarının ekrandaki durumu ({ ask, open, dirty, names, msg, err, host }). Yoksa (test, belge) düğmeler çıkmaz. */
 export function healthHtml(t, R, live = null, set = null) {
-  const { found, accepted, stale } = checkedHealth(R), z = modelSize(R), fixes = live && !notFullyRead(R) ? proposeFixes(R, found) : [];
+  const { found, accepted, stale, skipped } = checkedHealth(R), z = modelSize(R), fixes = live && !notFullyRead(R) ? proposeFixes(R, found) : [];
   const kural = R.settings ? R.settings.rules.length : 0;
   const fixBox = f => {
     const list = fixes.filter(x => x.code === f.code); if (!live || !FIXABLE.includes(f.code)) return '';
@@ -312,13 +312,15 @@ export function healthHtml(t, R, live = null, set = null) {
   };
   // Kabul edilenler kaybolmaz: nedeniyle burada durur, buradan geri alınır
   const adOf = a => { const h = accepted.find(k => k.by === a); return h ? ruleTitle(t, h.f) : a.rule; }, byler = [...new Set(accepted.map(k => k.by))];
-  const done = byler.length ? `<details class="mcode hrule" id="setDone"${set && set.open === 'done' ? ' open' : ''}><summary><b>${esc(t('set.done', { n: accepted.length }))}</b></summary><ul class="warnlist">${byler.slice(0, 200).map(a => { const it = accepted.filter(k => k.by === a), ad = [...new Set(it.map(k => healthItems(t, k.f)[k.i]))]; return `<li>${esc(adOf(a))}: ${esc(listNames(t, ad, 3))}${a.reason ? ` <span class="muted">· ${esc(a.reason)}</span>` : ''}${a.until ? ` <span class="muted">· ${esc(t('set.untilShow', { until: a.until }))}</span>` : ''}${set ? ` <button class="okbtn" type="button" data-okundo="${esc(R.settings.accepted.indexOf(a))}" aria-label="${esc(t('set.undo') + ': ' + ad[0])}">${esc(t('set.undo'))}</button>` : ''}</li>`; }).join('')}</ul></details>` : '';
+  const done = byler.length ? `<details class="mcode hrule" id="setDone"${set && set.open === 'done' ? ' open' : ''}><summary><b>${esc(t('set.done', { n: accepted.length }))}</b></summary><ul class="warnlist">${byler.slice(0, 200).map(a => { const it = accepted.filter(k => k.by === a), ad = [...new Set(it.map(k => healthItems(t, k.f)[k.i]))]; return `<li>${esc(adOf(a))}: ${esc(listNames(t, ad, 3))}${a.reason ? ` <span class="muted">· ${esc(a.reason)}</span>` : ''}${a.until ? ` <span class="muted">· ${esc(t('set.untilShow', { until: a.until }))}</span>` : ''}${set && a.rule ? ` <button class="okbtn" type="button" data-okundo="${esc(R.settings.accepted.indexOf(a))}" aria-label="${esc(t('set.undo') + ': ' + ad[0])}">${esc(t('set.undo'))}</button>` : ''}</li>`; }).join('')}</ul></details>` : '';
   const bos = stale.length ? `<ul class="warnlist" id="setStale">${stale.slice(0, 50).map(a => `<li>${esc(t('set.' + a.why, a))}${set ? ` <button class="okbtn" type="button" data-okundo="${esc(R.settings.accepted.findIndex(b => b.rule === a.rule && b.item === a.item && b.until === a.until && b.model === a.model))}">${esc(t('set.remove'))}</button>` : ''}</li>`).join('')}</ul>` : '';
+  const tam = skipped.filter(k => k.code !== 'partial'), yari = skipped.length - tam.length;
+  const atla = (tam.length ? `<details class="mcode hrule" id="bpaSkip"><summary><b>${esc(t('bpa.skipped', { n: tam.length }))}</b></summary><ul class="warnlist">${tam.slice(0, 200).map(k => `<li>${esc(k.title)}: ${esc(skipText(t, k))}</li>`).join('')}</ul></details>` : '') + (yari ? `<p class="muted fs13" id="bpaPart">${esc(t('bpa.partials', { n: yari }))}</p>` : '');
   const team = !set ? '' : `<h3>${esc(t('set.h'))}</h3><p class="muted">${esc(t('set.lead'))} <a href="https://github.com/ysfdurak/measure-sieve/blob/main/docs/EKIP_AYARLARI.md" target="_blank" rel="noopener">${esc(t('set.help'))}</a></p>
-    ${done}${bos}${set.names.length ? `<p class="muted fs13">${esc(t('set.from', { names: set.names.join(', ') }))}</p>` : ''}${set.dirty ? `<p class="fs135" id="setDirty">${esc(t('set.dirty', { n: set.dirty }))}</p>` : ''}
+    ${done}${bos}${atla}${set.names.length ? `<p class="muted fs13">${esc(t('set.from', { names: set.names.join(', ') }))}</p>` : ''}${set.dirty ? `<p class="fs135" id="setDirty">${esc(t('set.dirty', { n: set.dirty }))}</p>` : ''}
     <div id="setMsg" role="status">${set.err ? `<div class="impact warn"><b>${esc(set.err)}</b></div>` : set.msg ? `<div class="impact"><b>${esc(set.msg)}</b></div>` : ''}</div>
     <div class="btns">${set.host ? `<button class="btn${set.dirty ? ' primary' : ''}" type="button" id="setSave" ${live && live.busy ? 'disabled' : ''}>${esc(t('set.save'))}</button>` : ''}<button class="btn${set.dirty && !set.host ? ' primary' : ''}" type="button" id="setDown">${esc(t('set.down'))}</button><button class="btn" type="button" id="setLoad">${esc(t('set.load'))}</button></div>`;
-  const groups = ['custom', ...HEALTH_GROUPS].map(g => { const fs = found.filter(f => f.group === g); return fs.length ? `<h3>${esc(t('hl.g.' + g))}</h3>${fs.map(card).join('')}` : ''; }).join('');
+  const groups = ['custom', ...HEALTH_GROUPS, 'bpa'].map(g => { const fs = found.filter(f => f.group === g); return fs.length ? `<h3>${esc(t('hl.g.' + g))}</h3>${fs.map(card).join('')}` : ''; }).join('');
   const size = !z ? `<p class="muted">${esc(t('hl.sizeNone'))}</p>` : `<p>${esc(sizeLine(t, z))}</p>
     <div class="tablewrap"><table class="dtable"><thead><tr><th>${esc(t('tab.column'))}</th><th class="num">${esc(t('hl.th.size'))}</th><th>${esc(t('hl.th.state'))}</th></tr></thead><tbody>${z.top.map(i => R.nodes[i]).map(n => `<tr><td>${esc(nodeText(n))}</td><td class="num">${esc(mbText(t, n.size))}</td><td>${esc(t('st.' + n.status))}</td></tr>`).join('')}</tbody></table></div><p class="muted fs13">${esc(t('hl.sizeNote'))}</p>`;
   const undo = live && live.undo && live.undoKind === 'duzelt' ? `<div class="btns"><button class="btn" type="button" id="fixUndo" ${live.busy ? 'disabled' : ''}>${esc(t('fix.undo', { n: live.undo }))}</button></div>` : '';

@@ -9,21 +9,22 @@
 //     --md rapor.md                  Markdown rapor (PR yorumu için)
 //     --kapali kural1,kural2         (--off) yok sayılacak kurallar
 //     --ayar measure-sieve.json      (--config) ekip ayarları: kapalı kurallar, bilerek kabul edilenler, kuruma özel kurallar. Yazılmazsa projenin yanında aranır
+//     --bpa BPARules.json            hazır Best Practice Analyzer kural dosyası (Tabular Editor biçimi); virgülle birden çok
 //     --dil tr|en                    (--lang)
 // Önem: yüksek = modelde olmayan alan ya da kırık formül; orta = yanlış sayı riski, kaynak, formül; bilgi = kullanılmayan öğe, boyut, rapor, düzen.
 // Çıkış kodu: 0 geçti, 1 kapıya takıldı, 2 kullanım hatası ya da okunamayan dosya.
 import path from 'node:path';
 import { promises as fs } from 'node:fs';
-import { analyzePaths } from './files.mjs';
+import { analyzePaths, ruleFiles } from './files.mjs';
 import { nodeLabel, norm, CANDIDATE, notFullyRead } from '../web/js/core.js';
-import { checkedHealth, acceptedFor, nodeKeys, itemKey, ruleTitle, ruleWhy, ruleLevel, problemNote } from '../web/js/settings.js';
+import { checkedHealth, acceptedFor, nodeKeys, itemKey, ruleTitle, ruleWhy, ruleLevel, problemNote, skipText } from '../web/js/settings.js';
 import { proposeFixes, fixText } from '../web/js/fixes.js';
 import { healthItems, missingNames } from '../web/js/docview.js';
 import { makeT, noteText, reasonText } from '../web/js/i18n.js';
 import { redactedView, redactSecrets } from '../web/js/redact.js';
 
 process.stdout.on('error', e => { if (e.code === 'EPIPE') process.exit(process.exitCode || 0); throw e; });
-const ES = { 'fail-on': 'esik', baseline: 'temel', off: 'kapali', lang: 'dil', config: 'ayar', help: 'yardim' }, BAYRAK = new Set(['yardim']), GECERLI = new Set(['esik', 'temel', 'json', 'sarif', 'md', 'kapali', 'ayar', 'dil', 'yardim']);
+const ES = { 'fail-on': 'esik', baseline: 'temel', off: 'kapali', lang: 'dil', config: 'ayar', help: 'yardim' }, BAYRAK = new Set(['yardim']), GECERLI = new Set(['esik', 'temel', 'json', 'sarif', 'md', 'kapali', 'ayar', 'bpa', 'dil', 'yardim']);
 const opt = {}, girdi = [], args = process.argv.slice(2), bilinmeyen = [];
 for (let i = 0; i < args.length; i++) {
   if (!args[i].startsWith('--')) { girdi.push(args[i]); continue; }
@@ -33,17 +34,18 @@ for (let i = 0; i < args.length; i++) {
 const dil = /^en/i.test(opt.dil || '') ? 'en' : 'tr', t = makeT(dil), L = (tr, en) => (dil === 'tr' ? tr : en), yaz = (tr, en) => console.log(L(tr, en));
 const cik = (tr, en) => { console.error(L(tr, en)); process.exit(2); };
 const DUZEY = { yuksek: 0, high: 0, orta: 1, medium: 1, mid: 1, bilgi: 2, info: 2, yok: -1, none: -1 }, AD = [L('yüksek', 'high'), L('orta', 'medium'), L('bilgi', 'info')];
-if (bilinmeyen.length) cik(`Tanınmayan seçenek: ${bilinmeyen.join(', ')}. Geçerli: ${[...GECERLI].map(x => '--' + x).join(' ')}`, `Unknown option: ${bilinmeyen.join(', ')}. Valid: --fail-on --baseline --json --sarif --md --off --config --lang`);
-if (!girdi.length || opt.yardim) { yaz('Kullanım: node cli.mjs <PBIP klasörü|dosya.pbix|dosya.pbit>... [--esik yuksek|orta|bilgi|yok] [--temel onceki.json] [--json sonuc.json] [--sarif sonuc.sarif] [--md rapor.md] [--kapali kural1,kural2] [--ayar measure-sieve.json] [--dil tr|en]', 'Usage: node cli.mjs <PBIP folder|file.pbix|file.pbit>... [--fail-on high|medium|info|none] [--baseline previous.json] [--json result.json] [--sarif result.sarif] [--md report.md] [--off rule1,rule2] [--config measure-sieve.json] [--lang tr|en]'); process.exit(opt.yardim ? 0 : 2); }
+if (bilinmeyen.length) cik(`Tanınmayan seçenek: ${bilinmeyen.join(', ')}. Geçerli: ${[...GECERLI].map(x => '--' + x).join(' ')}`, `Unknown option: ${bilinmeyen.join(', ')}. Valid: --fail-on --baseline --json --sarif --md --off --config --bpa --lang`);
+if (!girdi.length || opt.yardim) { yaz('Kullanım: node cli.mjs <PBIP klasörü|dosya.pbix|dosya.pbit>... [--esik yuksek|orta|bilgi|yok] [--temel onceki.json] [--json sonuc.json] [--sarif sonuc.sarif] [--md rapor.md] [--kapali kural1,kural2] [--ayar measure-sieve.json] [--bpa BPARules.json] [--dil tr|en]', 'Usage: node cli.mjs <PBIP folder|file.pbix|file.pbit>... [--fail-on high|medium|info|none] [--baseline previous.json] [--json result.json] [--sarif result.sarif] [--md report.md] [--off rule1,rule2] [--config measure-sieve.json] [--bpa BPARules.json] [--lang tr|en]'); process.exit(opt.yardim ? 0 : 2); }
 const esik = DUZEY[String(opt.esik ?? 'yuksek').toLowerCase()]; if (esik === undefined) cik(`--esik değeri geçersiz: ${opt.esik}`, `Invalid --fail-on value: ${opt.esik}`);
 for (const g of girdi) if (!await fs.stat(g).catch(() => null)) cik(`Bulunamadı: ${g}`, `Not found: ${g}`);
 let temel = null; if (opt.temel) { try { temel = JSON.parse(await fs.readFile(opt.temel, 'utf8')); if (!Array.isArray(temel.findings)) throw 0; } catch { cik(`Önceki sonuç okunamadı: ${opt.temel}`, `Baseline could not be read: ${opt.temel}`); } }
 
-let ayar = null; if (opt.ayar) { const text = await fs.readFile(opt.ayar, 'utf8').catch(() => null); if (text === null) cik(`Ayar dosyası bulunamadı: ${opt.ayar}`, `Settings file not found: ${opt.ayar}`); ayar = { name: path.resolve(opt.ayar), text }; }
+let ayar = null; if (opt.ayar) { const text = await fs.readFile(opt.ayar, 'utf8').catch(() => null); if (text === null) cik(`Ayar dosyası bulunamadı: ${opt.ayar}`, `Settings file not found: ${opt.ayar}`); ayar = { name: path.resolve(opt.ayar), text, files: await ruleFiles(path.dirname(path.resolve(opt.ayar)), text) }; }
+const bpa = []; for (const b of String(opt.bpa || '').split(',').map(x => x.trim()).filter(Boolean)) { const text = await fs.readFile(b, 'utf8').catch(() => null); if (text === null) cik(`Kural dosyası bulunamadı: ${b}`, `Rule file not found: ${b}`); bpa.push({ name: b, text }); }
 
-const r = await analyzePaths(girdi.map(g => path.resolve(g)), { settings: ayar });
+const r = await analyzePaths(girdi.map(g => path.resolve(g)), { settings: ayar, bpa });
 // Yanlış yazılmış ayar satırı kapıyı sessizce gevşetmesin ya da sıkmasın: ne olduğu yazılır, dosyanın tamamı okunamadıysa durulur
-(r.settingsProblems || []).map(p => noteText(t, problemNote(p))).forEach(n => console.error(`! ${n.title}. ${n.text}`)); if (r.settingsProblems.some(p => p.code === 'json')) process.exit(2);
+(r.settingsProblems || []).map(p => noteText(t, problemNote(p))).forEach(n => console.error(`! ${n.title}. ${n.text}`)); if (r.settingsProblems.some(p => ['json', 'bpaMissing', 'bpaBad'].includes(p.code))) process.exit(2);
 const kapali = new Set(String(opt.kapali || '').split(',').map(x => x.trim()).filter(Boolean));
 // Bulgunun yazıldığı dosya: PBIP'te öğenin tablosunun .tmdl dosyası, tek dosyada dosyanın kendisi. Yol çalışma klasörüne göredir (GitHub'ın beklediği).
 const goreli = p => { const y = path.relative(process.cwd(), p).split(path.sep).join('/'); return !y || /^(\.\.|[a-z]:)/i.test(y) ? path.basename(p) : y; };
@@ -68,11 +70,12 @@ function yer(n) {
   return { file: goreli(path.resolve(girdi[0])), line: 1 };
 }
 
-const findings = [], kabul = [], bosta = [], modeller = [], temiz = s => redactSecrets(String(s ?? ''), 'text');
+const findings = [], kabul = [], bosta = [], atlanan = [], modeller = [], temiz = s => redactSecrets(String(s ?? ''), 'text');
 for (const asil of r.results) {
   if (!asil.hasModel) continue;
-  const x = redactedView(asil), eksik = notFullyRead(asil), S = x.settings, { found, accepted, stale } = checkedHealth(x), saglik = found.filter(f => !kapali.has(f.code)), duz = new Map(proposeFixes(asil, found).map(f => [f.code + '|' + f.id, f]));
+  const x = redactedView(asil), eksik = notFullyRead(asil), S = x.settings, { found, accepted, stale, skipped } = checkedHealth(x), saglik = found.filter(f => !kapali.has(f.code)), duz = new Map(proposeFixes(asil, found).map(f => [f.code + '|' + f.id, f]));
   accepted.filter(k => !kapali.has(k.f.code)).forEach(k => kabul.push({ model: x.label, rule: k.f.code, id: temiz(itemKey(k.f.items[k.i] ?? '')), reason: temiz(k.by.reason), ...(k.by.until ? { until: k.by.until } : {}) }));
+  skipped.forEach(k => atlanan.push({ model: x.label, rule: k.id, why: k.code, ...(k.n ? { items: k.n } : {}), text: temiz(skipText(t, k)) }));
   stale.forEach(a => bosta.push(t('set.' + a.why, a)));
   const kapaliMi = c => kapali.has(c) || (S && S.off.includes(c));
   // id: ayar dosyasındaki "item" alanına yazılacak, dilden bağımsız ad
@@ -101,6 +104,7 @@ modeller.forEach(m => yaz(`Measure Sieve · ${m.name}: ${m.measures} ölçü, ${
 hatalar.forEach(h => console.log('! ' + h));
 yaz(`Bulgular: ${say('high')} yüksek, ${say('medium')} orta, ${say('info')} bilgi${eski ? `; önceki sonuçta olmayan ${yeni.length}` : ''}.`, `Findings: ${say('high')} high, ${say('medium')} medium, ${say('info')} info${eski ? `; ${yeni.length} not in the baseline` : ''}.`);
 if (r.settingsFiles.length) yaz(`Ekip ayarları: ${r.settingsFiles.map(goreli).join(', ')}. Bilerek kabul edilen ${kabul.length} bulgu sayılmadı.`, `Team settings: ${r.settingsFiles.map(goreli).join(', ')}. ${kabul.length} accepted findings were not counted.`);
+{ const k = atlanan.filter(a => a.why !== 'partial'), p = atlanan.length - k.length; k.slice(0, 20).forEach(a => console.log(`! ${L('Kural çalıştırılamadı', 'Rule could not run')}: ${a.rule}. ${a.text}`)); if (k.length > 20) yaz(`… ve ${k.length - 20} kural daha`, `… and ${k.length - 20} more rules`); if (p) yaz(`${p} kuralda bazı öğeler değerlendirilemedi: gereken değer model dosyasında yazmıyor. Ayrıntı --json çıktısında.`, `${p} rules could not judge some items: the value they need is not in the model file. Details are in the --json output.`); }
 bosta.slice(0, 20).forEach(b => console.log('! ' + b)); if (bosta.length > 20) yaz(`… ve ${bosta.length - 20} kabul daha`, `… and ${bosta.length - 20} more`);
 const kacis = s => String(s).replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A'), kacisO = s => kacis(s).replace(/:/g, '%3A').replace(/,/g, '%2C');
 const gosterilen = yeni.filter(f => f.severity !== 'info' || esik === 2);
@@ -109,7 +113,7 @@ gosterilen.slice(0, 60).forEach(f => {
   if (process.env.GITHUB_ACTIONS && f.severity !== 'info') console.log(`::${f.severity === 'high' ? 'error' : 'warning'} file=${kacisO(f.file)},line=${f.line},title=${kacisO(f.title)}::${kacis(f.item + ' · ' + f.why)}`);
 });
 if (gosterilen.length > 60) yaz(`… ve ${gosterilen.length - 60} bulgu daha`, `… and ${gosterilen.length - 60} more`);
-if (opt.json) await fs.writeFile(opt.json, JSON.stringify({ tool: 'measure-sieve', version: 1, date: new Date().toISOString(), models: modeller, counts: { high: say('high'), medium: say('medium'), info: say('info') }, accepted: kabul, findings }, null, 1));
+if (opt.json) await fs.writeFile(opt.json, JSON.stringify({ tool: 'measure-sieve', version: 1, date: new Date().toISOString(), models: modeller, counts: { high: say('high'), medium: say('medium'), info: say('info') }, accepted: kabul, skippedRules: atlanan, findings }, null, 1));
 if (opt.sarif) {
   const kurallar = [...new Map(findings.map(f => [f.rule, f])).values()];
   await fs.writeFile(opt.sarif, JSON.stringify({ $schema: 'https://json.schemastore.org/sarif-2.1.0.json', version: '2.1.0', runs: [{ tool: { driver: { name: 'Measure Sieve', informationUri: 'https://measure-sieve.ysfdurak.com', rules: kurallar.map(f => ({ id: f.rule, shortDescription: { text: f.title }, fullDescription: { text: f.why }, defaultConfiguration: { level: { high: 'error', medium: 'warning', info: 'note' }[f.severity] } })) } },

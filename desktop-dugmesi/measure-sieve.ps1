@@ -219,6 +219,17 @@ function Read-Pbip($list, [string]$path) {
 # ---------- Ekip ayarları: raporun yanındaki measure-sieve.json ----------
 function Get-SettingsPath { if ($File) { Join-Path (Split-Path -Parent $File) 'measure-sieve.json' } else { $null } }
 function Read-Settings { $p = Get-SettingsPath; if ($p -and (Test-Path -LiteralPath $p -PathType Leaf)) { [System.IO.File]::ReadAllText($p, $utf8) } else { $null } }
+# Ayar dosyasının "bpaFiles" listesindeki hazır kural dosyaları: yalnız raporun klasöründen ve altından okunur
+function Get-RuleFiles {
+  $out = @(); $p = Get-SettingsPath; $text = Read-Settings; if (-not $text) { return '[]' }
+  try { $names = @(($text | ConvertFrom-Json).bpaFiles) } catch { return '[]' }
+  foreach ($n in ($names | Where-Object { $_ -is [string] -and $_ } | Select-Object -First 10)) {
+    if ([System.IO.Path]::IsPathRooted($n) -or $n -match '(^|[\\/])\.\.([\\/]|$)') { continue }
+    $f = Join-Path (Split-Path -Parent $p) $n
+    if ((Test-Path -LiteralPath $f -PathType Leaf) -and (Get-Item -LiteralPath $f).Length -lt 20MB) { $out += '{"ad":' + (Json $n) + ',"metin":' + (Json ([System.IO.File]::ReadAllText($f, $utf8))) + '}' }
+  }
+  return '[' + ($out -join ',') + ']'
+}
 function JsonOrNull($s) { if ($null -eq $s) { 'null' } else { Json ([string]$s) } }
 # Sayfanın okuduğu metin dosyadakiyle aynıysa yazar: iki pencere ya da iki kişi birbirinin kararını silmesin
 function Save-Settings([string]$text, $was) {
@@ -253,7 +264,7 @@ function Get-Data {
   $script:name = if ($File) { Split-Path -Leaf $File } else { 'Power BI Desktop' }
   $saved = if ($File -and -not $why) { (Get-Item -LiteralPath $File).LastWriteTime } else { $null }
   if ($saved -and $File -match '\.pbip$') { $d = Split-Path -Parent $File; $saved = (Get-ChildItem -LiteralPath $d -Recurse -File -Filter '*.json' | Sort-Object LastWriteTime -Descending | Select-Object -First 1).LastWriteTime }
-  return '{"name":' + (Json $name) + ',"savedAt":' + (Json $(if ($saved) { $saved.ToString('yyyy-MM-ddTHH:mm:ss') } else { '' })) + ',"why":' + (Json $why) + $(if ($sizes) { ',"boyut":' + $sizes }) + $(if ($stats) { ',"sayim":' + $stats }) + ',"ayar":' + (JsonOrNull (Read-Settings)) + ',"entries":[' + ($list -join ',') + ']}'
+  return '{"name":' + (Json $name) + ',"savedAt":' + (Json $(if ($saved) { $saved.ToString('yyyy-MM-ddTHH:mm:ss') } else { '' })) + ',"why":' + (Json $why) + $(if ($sizes) { ',"boyut":' + $sizes }) + $(if ($stats) { ',"sayim":' + $stats }) + ',"ayar":' + (JsonOrNull (Read-Settings)) + ',"kurallar":' + (Get-RuleFiles) + ',"entries":[' + ($list -join ',') + ']}'
 }
 
 # ---------- Açık modelden ölçü silme ve geri alma ----------

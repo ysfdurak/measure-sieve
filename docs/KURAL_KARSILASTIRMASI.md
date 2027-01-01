@@ -60,5 +60,11 @@ Bu kez aracı da çalıştırdık (0.3.4, 123 kural; yalnız olağan kullanım, 
 - **Bizde eksik çıkıp 1.9.0'da eklenenler:** hedefsiz düğme, kopuk yer imi, gizli açılış sayfası, sabit yıl süzgeci, alansız görsel, kenardan taşan görsel, gizlilik düzeyi. Hedefsiz düğmede iki araç aynı 12 projede aynı 134 bulguyu, gizlilik düzeyinde aynı 14 projeyi buldu.
 - **Bilerek dar tutulanlar:** sabit yılda yalnız son iki yıla kadar seçilenler yazılır (2011–2013 verisiyle yapılmış örnekte süzgeç doğaldır); taşmada %10'un altı ve süs şekilleri yazılmaz; seçili görsellerinden yalnız biri silinmiş yer imi çalıştığı için yazılmaz.
 - **Aynı sürümde kapatılan özellik farkı:** tek öğede kuralı susturma (bizde nedeni ve bitiş tarihiyle), kuruma özel kural yazma, alternatif metin kuralı. Bilerek kabul mekanizması 400 gerçek modelde denendi: 19.117 bulgunun hepsi kabul edilince sıfır bulgu kaldı.
-- **Hâlâ onlarda olup bizde olmayan:** tema rengi ve renk karşıtlığı kuralları (tercih ya da yargı ister), başka aracın biçimindeki hazır kural dosyasını okuma. Sekme sırası 279 projedeki 14.443 görselin yalnız birinde bozuktu, kural yapılmadı.
+- **Hâlâ onlarda olup bizde olmayan:** tema rengi ve renk karşıtlığı kuralları (tercih ya da yargı ister). Sekme sırası 279 projedeki 14.443 görselin yalnız birinde bozuktu, kural yapılmadı.
 - **Gürültü:** yeni kurallar 2.004 gerçek modelde denendi. En sık çıkan gizlilik düzeyi 53, hedefsiz düğme 32, kopuk yer imi 18, sabit yıl 13, gizli açılış sayfası 12, taşan görsel 9, alansız görsel 4 modelde çıktı. Gizli açılış sayfası ilk hâliyle 11 projenin 6'sında yanlıştı: görünen detaya inme sayfasını gizli sayıyordu; düzeltildi.
+
+## Hazır kural dosyası (Best Practice Analyzer) okuma, 1 Ocak 2027
+
+Microsoft'un 71 kuralının hepsi okunuyor. Aynı kuralları içeren öteki araçla 296 projede karşılaştırıldı: **78.607 bulguda iki araç aynı sonucu verdi.** 1.812 bulgu yalnız bizde, 142 bulgu yalnız onlarda. Yalnız bizdekilerin 1.522'si tek kuraldan: dosyadaki ifade biçimi olmayan her ölçüyü ister, öteki araç metin ölçülerini dışarıda bırakır. Geri kalanların çoğu girintisi sekme yerine boşluk olan dosyalardandır; öteki araç onları okuyamadı. Yalnız onlardakilerin çoğu, kural dosyasındaki ifadenin harfi harfine uygulanınca bulmadığı yazımlardır (ör. `Table.AddColumn (` boşlukla).
+
+2.047 gerçek modelin okunabilen 2.004'ünde Microsoft ve Tabular Editor'ün dosyaları birlikte çalıştırıldı, çökme yok. 1.427 ölçülü, 3.534 sütunlu modelde 100 kural 3 saniyenin altında.

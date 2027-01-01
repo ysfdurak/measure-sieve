@@ -8,6 +8,7 @@ import { buildLineage } from './lineage.js';
 import { explainAll } from './explain.js';
 import { docHeadHtml, docTabsHtml, docBodyHtml, exportHtml, defaultStart, DOC_TABS, sampleByStatus, cleanResultHtml, listed, sieveHtml, mapStep, docFileName, mbText, sameExtraction, missingNames, resultTsv, scriptWarning, pendingEdits } from './docview.js';
 import { proposeFixes } from './fixes.js';
+import { bpaList } from './bpa.js';
 import { parseSettings, mergeSettings, settingsText, emptySettings, checkedHealth, acceptedFor, nodeKeys, itemKey, problemNote, isSettingsPath, SETTINGS_FILE } from './settings.js';
 import { editable } from './edit.js';
 import { handoverMarkdown, handoverHtml } from './docgen.js';
@@ -40,7 +41,7 @@ function applyStatic() {
 }
 
 /* ---------- Durum ---------- */
-const state = { setOps: [], setLoose: [], setUi: { ask: '', open: '', msg: '', err: '' }, extractions: [], projects: [], pi: 0, res: null, view: null, // res: asıl sonuç (plan, betik, kopya) · view: maskelenmiş hâli (ekrana ve belgeye giden her şey)
+const state = { setOps: [], setLoose: [], setBpa: [], setUi: { ask: '', open: '', msg: '', err: '' }, extractions: [], projects: [], pi: 0, res: null, view: null, // res: asıl sonuç (plan, betik, kopya) · view: maskelenmiş hâli (ekrana ve belgeye giden her şey)
   tab: 'measure', filter: 'all', q: '', open: new Set(), selected: new Set(), answered: new Set(), allGroups: new Set(), sample: true, loadNotes: [], busy: false, limit: PAGE, edit: null,
   sort: { k: 'status', dir: 1 }, desk: null, live: { busy: '', ask: false, msg: '', err: '', undo: 0 },
   mode: /^#(belgele|document)$/i.test(location.hash) ? 'doc' : 'clean', doc: { tab: 'lineage', start: null, q: '', by: '', to: '', msg: '' }, lin: null, ex: null };
@@ -60,8 +61,9 @@ const selectCandidates = () => state.res.items.filter(n => n.kind === 'measure' 
 /* ---------- Ekip ayarları (measure-sieve.json) ---------- */
 /** Okunan dosyalar + bu sayfada verilen kararlar. Kararlar işlem olarak tutulur: dosya arada değişirse yenisine yeniden uygulanır. */
 function readSettings() {
-  const files = [...state.extractions.flatMap(x => x.settings || []), ...state.setLoose].map(f => ({ name: f.name, ...parseSettings(f.text, f.name) }));
-  state.setProblems = files.flatMap(f => f.problems); state.setNames = files.filter(f => !f.failed).map(f => f.name);
+  const ek = state.setBpa, files = [...state.extractions.flatMap(x => x.settings || []), ...state.setLoose, ...(ek.length ? [{ name: '', text: JSON.stringify({ bpaFiles: ek.map(b => b.name) }) }] : [])].map(f => ({ name: f.name, ...parseSettings(f.text, f.name, [...(f.files || []), ...ek]) }));
+  { const son = files[files.length - 1]; if (ek.length && files.slice(0, -1).some(f => (f.settings.raw && f.settings.raw.bpaFiles || []).some(n => ek.some(b => b.name === n)))) { son.problems = []; son.settings.rules = son.settings.rules.filter(r => !files.slice(0, -1).some(f => f.settings.rules.some(q => q.id === r.id))); } }
+  state.setProblems = files.flatMap(f => f.problems); state.setNames = [...files.filter(f => !f.failed && f.name).map(f => f.name), ...ek.map(b => b.name)];
   const s = files.some(f => !f.failed) || state.setOps.length ? mergeSettings(files.map(f => f.settings)) : null, eq = (a, b) => ['rule', 'item', 'model', 'until'].every(k => (a[k] || '') === (b[k] || ''));
   if (s) state.setOps.forEach(o => { if (o.add) { if (!s.accepted.some(a => eq(a, o.add))) s.accepted.push(o.add); } else s.accepted = s.accepted.filter(a => !eq(a, o.del)); });
   state.settings = s;
@@ -76,6 +78,9 @@ function decide(op) {
 /** "Kullanılmıyor" denen ama ekibin bilerek tuttuğu öğe */
 const keptBy = n => acceptedFor(state.settings, 'unused', nodeKeys(n), state.res ? state.res.label : '');
 function addSettingsText(name, text) {
+  // Hazır kural dosyası (BPARules.json) da aynı düğmeyle yüklenir: içeriğinden tanınır
+  const kurallar = !isSettingsPath(name) && bpaList(text);
+  if (kurallar) { const ad = name.split(/[\\/]/).pop(); state.setBpa = [...state.setBpa.filter(b => b.name !== ad), { name: ad, text }]; readSettings(); applySettings(); Object.assign(state.setUi, { msg: t('bpa.loaded', { n: kurallar.length, name: ad }), err: '', ask: '' }); return true; }
   const p = parseSettings(text, name); if (p.failed) { state.loadNotes = p.problems.map(problemNote); return false; }
   state.setLoose = [{ name, text }]; readSettings(); applySettings(); Object.assign(state.setUi, { msg: t('set.loaded'), err: '', ask: '' });
   if (state.res) { state.selected = new Set([...state.selected].filter(k => !keptBy(k[0] === 't' ? state.res.tables[+k.slice(2)] : state.res.nodes[+k.slice(2)]))); } return true;
@@ -118,6 +123,8 @@ async function ingest(items) {
   const groups = [], notes = [], loose = [], shut = []; let flat = false;
   if (typeof window.JSZip === 'undefined' && items.some(i => /\.(pbit|pbix|zip)$/i.test(i.file.name))) { state.loadNotes = [{ code: 'zipMissing', err: true }]; render(); return; }
   // Ayar dosyası tek başına da yüklenebilir; modelin yanına eklenir, modelin yerine geçmez
+  let kural = null; if (state.res && items.length === 1 && /\.json$/i.test(items[0].file.name) && items[0].file.size < 2e7 && !isSettingsPath(items[0].file.name)) { const x = await items[0].file.text(); if (bpaList(x)) kural = x; }
+  if (kural) { addSettingsText(items[0].file.name, kural); state.loadNotes = []; render(); return; }
   if (items.every(i => isSettingsPath(i.file.name))) { const f = items[items.length - 1].file; if (f.size > 5e6) { state.loadNotes = [{ code: 'tooLarge', err: true, args: { name: f.name } }]; render(); return; } const ok = addSettingsText(f.name, await f.text()); if (ok) state.loadNotes = []; render(); return; }
   setBusy(true);
   try {
@@ -340,7 +347,7 @@ async function onHost(m) {
   if (m.is === 'veri') { L.busy = ''; L.ask = false; L.fix = ''; L.undo = m.geri || 0; L.undoKind = m.geriTur || 'sil'; L.err = ''; state.edit = { ...yeniEdit(), q: state.edit.q }; L.msg = m.silinen ? t('live.done', { n: m.silinen }) : m.duzelen ? t('fix.done', { n: m.duzelen }) : m.dondu ? t(m.donen === 'duzelt' ? 'fix.undone' : 'live.undone', { n: m.dondu }) : ''; await loadDesktop(m.veri); if (m.silinen || m.dondu) $('#panel').focus({ preventScroll: true }); }
   if (m.is === 'ayar') {
     L.busy = ''; const U = state.setUi; U.msg = U.err = ''; state.desk.ayar = m.metin == null ? null : m.metin;
-    if (state.deskX) state.deskX.settings = m.metin == null ? [] : [{ name: m.ad, text: m.metin }];
+    if (state.deskX) state.deskX.settings = m.metin == null ? [] : [{ name: m.ad, text: m.metin, files: [...(state.desk.files || []), ...state.setBpa] }];
     if (m.kod === 'degisti') U.err = t('set.changed'); else if (m.kod) U.err = t('set.fail', { why: m.kod === 'dosyaYok' ? t('set.noFile') : m.hata || '' }); else { state.setOps = []; state.setLoose = []; U.msg = t('set.saved', { name: m.ad }); }
     readSettings(); applySettings(); render(); const b = $('#setSave'); if (b && state.mode === 'doc') b.focus(); return;
   }
@@ -747,7 +754,7 @@ async function loadSample() {
 async function loadDesktop(d) {
   const bytes = b => Uint8Array.from(atob(b), c => c.charCodeAt(0));
   const x = await extractGroup({ label: d.name, kind: 'zip', entries: d.entries.map(e => ({ path: e.path, read: async () => bytes(e.b64) })) });
-  const keep = rememberView(); state.desk = { name: d.name, savedAt: d.savedAt, ayar: d.ayar == null ? null : d.ayar }; if (d.ayar != null) x.settings = [{ name: 'measure-sieve.json', text: d.ayar }];
+  const keep = rememberView(); state.desk = { name: d.name, savedAt: d.savedAt, ayar: d.ayar == null ? null : d.ayar }; state.desk.files = (d.kurallar || []).map(k => ({ name: k.ad, text: k.metin })); if (d.ayar != null) x.settings = [{ name: 'measure-sieve.json', text: d.ayar, files: state.desk.files }];
   if (d.boyut && x.models[0]) { const by = new Map(d.boyut.map(([a, c, b]) => [a + '\u0001' + c, b])); x.models[0].model.tables.forEach(tb => tb.columns.forEach(c => { c.size = by.get(tb.name + '\u0001' + c.name) || 0; })); }
   // Motorun sayımları (farklı değer, satır, karşılığı olmayan anahtar): yalnız sağlık kuralları kullanır
   if (d.sayim && x.models[0]) { const by = new Map((d.sayim.sutun || []).map(([a, c, n, r]) => [a + '\u0001' + c, [n, r]])), ri = new Map(d.sayim.anahtar || []); x.models[0].model.tables.forEach(tb => { tb.missingKeys = ri.get(tb.name) || 0; tb.columns.forEach(c => { const s = by.get(tb.name + '\u0001' + c.name); if (s) { c.distinct = s[0]; tb.rows = Math.max(tb.rows || 0, s[1]); } }); }); }

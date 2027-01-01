@@ -3,6 +3,7 @@
 // Hiçbir bulgu sessizce yok olmaz: kabul edilenler ayrı listede nedeniyle yazılır, süresi dolan ya da karşılığı kalmayan kabul söylenir.
 import { norm, nodeLabel } from './core.js';
 import { modelHealth, HEALTH_RULES } from './health.js';
+import { bpaList, readBpaRules, runBpa, SLOW_REGEX } from './bpa.js';
 
 export const SETTINGS_FILE = 'measure-sieve.json';
 export const isSettingsPath = p => /(^|[\\/])measure-sieve\.json$/i.test(String(p));
@@ -25,8 +26,6 @@ export const RULE_FIELDS = {
   report: ['name', 'pages', 'visuals']
 };
 const OPS = ['matches', 'equals', 'in', 'empty', 'min', 'max'];
-// Yinelemenin içinde yineleme ("(a+)+") uzun adda dakikalarca sürebilir; sayfayı ve CI'ı kilitlemesin diye kabul edilmez
-const SLOW = /\((?:[^()\\]|\\.)*(?:[+*]|\{\d+,\d*\})(?:[^()\\]|\\.)*\)(?:[+*]|\{\d+,\d*\})/;
 function readCond(c, on) {
   if (!c || typeof c !== 'object') return ['cond'];
   if (!RULE_FIELDS[on].includes(c.field)) return ['field', String(c.field), RULE_FIELDS[on].join(', ')];
@@ -35,7 +34,7 @@ function readCond(c, on) {
   const op = ops[0], v = c[op];
   if (op === 'matches') {
     if (typeof v !== 'string' || v.length > 300) return ['regex', String(v).slice(0, 60)];
-    if (SLOW.test(v)) return ['slow', v];
+    if (SLOW_REGEX.test(v)) return ['slow', v];
     try { return { field: c.field, op, not: c.not === true, v: new RegExp(v, 'iu') }; } catch { return ['regex', v]; }
   }
   if (op === 'in' && !Array.isArray(v)) return ['value', c.field]; if (op === 'empty' && typeof v !== 'boolean') return ['value', c.field];
@@ -68,22 +67,39 @@ function subjects(R, on) {
 }
 /** "when" hepsi doğru olan öğede "must" koşullarından biri tutmuyorsa bulgudur. "must" yoksa "when" bulgunun kendisidir. */
 function customFindings(R, rules) {
-  return rules.map(r => {
+  return rules.filter(r => !r.bpa).map(r => {
     const hit = subjects(R, r.on).filter(s => r.when.every(c => holds(c, s.o)) && (!r.must.length || !r.must.every(c => holds(c, s.o))));
     return { code: r.id, group: 'custom', n: hit.length, items: hit.map(h => h.key), nodes: hit.some(h => h.id == null) ? [] : hit.map(h => h.id), custom: { title: r.title, why: r.why, sev: r.sev } };
   }).filter(f => f.n);
 }
 
+/** Hazır kural dosyasının (BPARules.json) bulguları. Sonuç model ve dosya başına saklanır: ekran her çizimde yeniden hesaplamaz. */
+const BPA_DONE = new WeakMap();
+function bpaFindings(R, s) {
+  const rules = s.rules.filter(r => r.bpa && !s.off.includes(r.id)); if (!rules.length || !R.raw) return { found: [], skipped: [] };
+  const sig = rules.map(r => r.id).join('\n') + (s.bpaSig || ''), eski = BPA_DONE.get(R.raw); if (eski && eski.sig === sig) return eski;
+  const o = runBpa(R.raw, rules), ids = new Map(R.nodes.filter(n => n.origin === 'model').map(n => [n.kind + '|' + n.table + '|' + n.name, n.id]));
+  const nodeOf = x => ids.get((x.kind === 'Measure' ? 'measure' : /Column$/.test(x.kind) ? 'column' : x.kind) + '|' + x.table + '|' + x.name) ?? -1;
+  const r = { sig, skipped: o.skipped, found: o.hits.map(h => ({ code: h.rule.id, group: 'bpa', n: h.items.length, items: h.items.map(x => x.key), nodes: h.items.map(nodeOf), ignored: h.items.map(x => x.ignored), custom: { title: h.rule.title, why: h.rule.why, sev: h.rule.sev } })) };
+  BPA_DONE.set(R.raw, r); return r;
+}
+
 /* ---------------------------------------------------------------- Dosyayı okuma ve yazma */
 
 /** Ayar dosyasının metni → { settings, problems }. Yanlış yazılmış satır öteki satırları düşürmez, ama söylenir. */
-export function parseSettings(text, name = SETTINGS_FILE) {
+/** files: "bpaFiles" içinde adı geçen kural dosyaları [{ name, text|null }] */
+export function parseSettings(text, name = SETTINGS_FILE, files = []) {
   const s = emptySettings(), problems = [], sorun = (code, ...a) => problems.push({ code, name, args: a.map(x => String(x).slice(0, 200)) });
   let j; try { j = JSON.parse(String(text).replace(/^\uFEFF/, '')); } catch (e) { sorun('json', e.message); return { settings: s, problems, failed: true }; }
   if (!j || typeof j !== 'object' || Array.isArray(j)) { sorun('json', '{ … }'); return { settings: s, problems, failed: true }; }
-  Object.keys(j).filter(k => !['$schema', 'version', 'off', 'severity', 'accepted', 'rules'].includes(k)).forEach(k => sorun('topKey', k));
+  Object.keys(j).filter(k => !['$schema', 'version', 'off', 'severity', 'accepted', 'rules', 'bpaFiles'].includes(k)).forEach(k => sorun('topKey', k));
   const dizi = k => { if (j[k] == null) return []; if (Array.isArray(j[k])) return j[k]; sorun('list', k); return []; };
   const ids = new Set(); dizi('rules').forEach(r => { const x = readRule(r, ids); if (x.bad) sorun(...x.bad); else { ids.add(x.rule.id); s.rules.push(x.rule); } });
+  const ad = x => String(x).replace(/\\/g, '/').replace(/^\.\//, '');
+  dizi('bpaFiles').forEach(b => {
+    const f = files.find(x => x.text != null && norm(ad(x.name)) === norm(ad(b))); if (!f) return sorun('bpaMissing', b); const l = bpaList(f.text); if (!l) return sorun('bpaBad', b);
+    s.bpaSig = (s.bpaSig || '') + f.text; return readBpaRules(l).forEach(r => { if (BUILTIN.has(r.id) || ids.has(r.id)) return sorun('taken', r.id); ids.add(r.id); return s.rules.push(r); });
+  });
   const known = c => BUILTIN.has(c) || ids.has(c);
   dizi('off').forEach(c => (known(c) ? s.off.push(c) : sorun('unknown', c)));
   if (j.severity && typeof j.severity === 'object') Object.entries(j.severity).forEach(([c, v]) => { const l = LEVEL[norm(v)]; if (!known(c)) sorun('unknown', c); else if (l === undefined) sorun('severity', c); else s.severity[c] = l; });
@@ -96,8 +112,8 @@ export function parseSettings(text, name = SETTINGS_FILE) {
 }
 /** Birden çok dosya (alt klasörlerde) birlikte geçerlidir. */
 export function mergeSettings(list) {
-  const out = emptySettings(); list.forEach(s => { out.off.push(...s.off); Object.assign(out.severity, s.severity); out.accepted.push(...s.accepted); s.rules.forEach(r => { if (!out.rules.some(x => x.id === r.id)) out.rules.push(r); }); if (s.raw) out.raw = { ...(out.raw || {}), ...s.raw, rules: [...((out.raw || {}).rules || []), ...(Array.isArray(s.raw.rules) ? s.raw.rules : [])] }; });
-  if (out.raw && !out.raw.rules.length) delete out.raw.rules; return out;
+  const out = emptySettings(); list.forEach(s => { out.off.push(...s.off); Object.assign(out.severity, s.severity); out.accepted.push(...s.accepted); s.rules.forEach(r => { if (!out.rules.some(x => x.id === r.id)) out.rules.push(r); }); if (s.bpaSig) out.bpaSig = (out.bpaSig || '') + s.bpaSig; if (s.raw) out.raw = { ...(out.raw || {}), ...s.raw, rules: [...((out.raw || {}).rules || []), ...(Array.isArray(s.raw.rules) ? s.raw.rules : [])], bpaFiles: [...new Set([...((out.raw || {}).bpaFiles || []), ...(Array.isArray(s.raw.bpaFiles) ? s.raw.bpaFiles : [])])] }; });
+  if (out.raw && !out.raw.rules.length) delete out.raw.rules; if (out.raw && !out.raw.bpaFiles.length) delete out.raw.bpaFiles; return out;
 }
 /** Ekrandaki kararları dosyaya çevirir. Kullanıcının elle yazdığı öteki alanlar (kurallar, önem) olduğu gibi kalır. */
 export function settingsText(s) {
@@ -118,19 +134,24 @@ export const acceptedFor = (s, rule, key, model, today = bugun()) => (s ? allFor
 /** Öğenin kabul satırında yazılabilecek adları: ölçü "Ciro", "[Ciro]" ya da "Satış[Ciro]"; sütun "Satış[Tutar]"; tablo adıyla */
 export const nodeKeys = n => (!n ? [] : Array.isArray(n.nodes) ? [n.name] : n.kind === 'measure' ? [n.name, nodeLabel(n)] : [nodeLabel(n)]);
 
+/** Modelin içinde Tabular Editor'le yok sayılmış bulgu (BestPracticeAnalyzer_IgnoreRules açıklaması) */
+const TE_IGNORED = { rule: '', item: '', model: '', reason: 'Tabular Editor', until: '' };
+/** Çalıştırılamayan kuralın nedeni, ekrandaki dille */
+export const skipText = (t, k) => t('bpa.' + k.code, { a: k.arg, n: k.n });
 /** Sağlık bulguları + kuruma özel kurallar, ayarlar uygulanmış: { found, accepted: [{ f, i, by }], stale: [{ …kabul, why }] } */
 export function checkedHealth(R, s = R && R.settings, today = bugun()) {
-  const raw = [...(R && R.hasModel && s ? customFindings(R, s.rules) : []), ...modelHealth(R)]; if (!s) return { found: raw, accepted: [], stale: [] };
+  const bpa = R && R.hasModel && s ? bpaFindings(R, s) : { found: [], skipped: [] };
+  const raw = [...(R && R.hasModel && s ? customFindings(R, s.rules) : []), ...modelHealth(R), ...bpa.found]; if (!s) return { found: raw, accepted: [], stale: [], skipped: [] };
   const off = new Set(s.off), found = [], accepted = [], hit = new Set();
   for (const f of raw) {
     if (off.has(f.code)) continue;
     const list = f.items.length ? f.items : [''], paired = f.items.length === f.nodes.length, keep = [];   // tek satırlık bulgunun (otomatik tarih tabloları) öğesi yoktur: '*'
-    list.forEach((x, i) => { const hepsi = allFor(s, f.code, [itemKey(x), ...(paired ? nodeKeys(R.nodes[f.nodes[i]]) : [])], R.label, today); if (hepsi.length) { accepted.push({ f, i, by: hepsi[0] }); hepsi.forEach(a => hit.add(a)); } else keep.push(i); });
+    list.forEach((x, i) => { if (f.ignored && f.ignored[i]) { accepted.push({ f, i, by: TE_IGNORED }); return; } const hepsi = allFor(s, f.code, [itemKey(x), ...(paired ? nodeKeys(R.nodes[f.nodes[i]]) : [])], R.label, today); if (hepsi.length) { accepted.push({ f, i, by: hepsi[0] }); hepsi.forEach(a => hit.add(a)); } else keep.push(i); });
     if (keep.length === list.length) found.push(f); else if (keep.length) found.push({ ...f, n: keep.length, items: keep.map(i => f.items[i]), nodes: paired ? keep.map(i => f.nodes[i]) : f.nodes });
   }
   // Süresi dolan ve artık hiçbir bulguya uymayan kabul söylenir; başka modele ya da komut satırı kuralına ait olan söylenmez
   const stale = s.accepted.filter(a => !hit.has(a) && !EXTRA.includes(a.rule) && !off.has(a.rule) && (!a.model || norm(a.model) === norm(R.label))).map(a => ({ ...a, why: a.until && a.until < today ? 'expired' : 'gone' }));
-  return { found, accepted, stale };
+  return { found, accepted, stale, skipped: bpa.skipped };
 }
 /** Kuralın ekrandaki adı ve açıklaması: kuruma özel kuralda dosyada yazan metin. */
 export const ruleTitle = (t, f) => (f.custom ? f.custom.title : t('hl.' + f.code));

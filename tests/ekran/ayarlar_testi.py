@@ -96,6 +96,29 @@ def tarayici(br, adres, dil, en, goruntu):
     p.wait_for_selector('#setMsg .warn')
     kontrol('Bozuk dosya söylenir, eski ayar durur', sayi() == '1' and p.locator('[data-rule=alt]').count() == 1)
 
+    print(' hazır kural dosyası')
+    bpa = [{'ID': 'ACIKLAMA', 'Name': 'Açıklaması olmayan ölçü', 'Severity': 2, 'Scope': 'Measure', 'Expression': 'string.IsNullOrWhitespace(Description)'}, {'ID': 'BOZUK', 'Name': 'Bilinmeyen özellik', 'Severity': 1, 'Scope': 'Measure', 'Expression': 'Yok = 1'}]
+    p.set_input_files('#setInput', dosya('BPARules.json', bpa))
+    p.wait_for_selector('[data-rule=ACIKLAMA]')
+    kontrol('Kural dosyası ayarın yanına eklendi, en altta', p.evaluate("[...document.querySelectorAll('.hrule[data-rule]')].pop().dataset.rule") == 'ACIKLAMA' and p.locator('[data-rule=alt]').count() == 1)
+    kontrol('Çalıştırılamayan kural nedeniyle yazar', 'Yok' in p.evaluate("document.querySelector('#bpaSkip').textContent"))
+    p.click('[data-rule=ACIKLAMA] summary')
+    p.click('[data-ok=ACIKLAMA][data-i="0"]')
+    p.keyboard.press('Enter')
+    with p.expect_download() as d:
+        p.click('#setDown')
+    yeni = json.loads(Path(d.value.path()).read_text('utf8'))
+    kontrol('Kaydedilen dosya kural dosyasının adını ve kabulü taşır', yeni.get('bpaFiles') == ['BPARules.json'] and any(a['rule'] == 'ACIKLAMA' for a in yeni['accepted']) and yeni['rules'][0]['id'] == 'alt', yeni)
+    if goruntu:
+        p.locator('[data-rule=ACIKLAMA]').scroll_into_view_if_needed()
+        p.screenshot(path=f'{goruntu}/bpa-{dil}-{en}.png')
+    kontrol('Kural dosyasıyla da yana kayma yok', p.evaluate('document.documentElement.scrollWidth <= innerWidth + 1'))
+    ac()
+    p.set_input_files('#fileInput', dosya('ekip-kurallari.json', bpa))
+    p.wait_for_function("() => window.__sieve.state.setBpa.length === 1")
+    saglik()
+    kontrol('Ana ekrandan bırakılan kural dosyası modelin yerine geçmez', p.locator('[data-rule=ACIKLAMA]').count() == 1 and p.evaluate("window.__sieve.state.res.items.some(n => n.name === 'Yedek')"))
+
     print(' bilerek tut')
     p.click('#mode-clean')
     kontrol('Ana ekranda da dosya seçiciyle yüklenir', True)

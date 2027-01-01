@@ -229,10 +229,13 @@ export function scanM(expr) {
 
 const AUTO_DATE = /^(LocalDateTable|DateTableTemplate)_/i;
 // unread: aracın tanımadığı nesne ya da ifade (K5: varken hiçbir öğe aday olmaz). split: nesneler olağan dosyaların dışına dağılmış (temiz kopya üretilmez).
-function emptyModel() { return { tables: [], relationships: [], roles: [], roleDefs: [], functions: [], expressions: [], dataSources: [], unread: [], unreadWhy: {}, split: false }; }
+function emptyModel() { return { tables: [], relationships: [], roles: [], roleDefs: [], functions: [], expressions: [], dataSources: [], perspectives: [], cultures: [], culture: '', ann: {}, unread: [], unreadWhy: {}, split: false }; }
 function newTable(name) {
-  return { name, hidden: false, system: AUTO_DATE.test(name), dataCategory: '', calculated: false, expr: '', calcGroup: false, calcItems: [], columns: [], measures: [], hierarchies: [], queries: [], parts: [], calendars: [], selectionExprs: [], others: [], refresh: '', description: '' };
+  return { name, hidden: false, system: AUTO_DATE.test(name), dataCategory: '', calculated: false, expr: '', calcGroup: false, calcItems: [], columns: [], measures: [], hierarchies: [], queries: [], parts: [], calendars: [], selectionExprs: [], others: [], refresh: '', description: '', calcParts: [], ann: {} };
 }
+/** Model dosyasındaki ek açıklamalar { ad: değer } (BPA kuralları ve yok sayma listesi için) */
+const bimAnn = o => Object.fromEntries((o.annotations || []).filter(a => a && a.name).map(a => [a.name, joinExpr(a.value)]));
+const tmdlAnn = (lines, lv) => { const o = {}; lines.forEach(l => { const m = /^(\s*)annotation\s+('(?:[^']|'')*'|[^\s=]+)\s*=\s*(.*)$/.exec(l); if (m && indentOf(l) === lv) o[tmdlName(m[2]).name] = m[3].trim(); }); return o; };
 
 /** Toplama tablosu sütununun ayrıntı karşılığı: { table, column|null } */
 const baseOf = a => { if (!a) return null; const c = a.baseColumn; return c && typeof c === 'object' ? { table: c.table, column: c.column } : { table: a.baseTable || null, column: c || null }; };
@@ -244,9 +247,11 @@ export function dataSourceOf(d) {
   const cs = String(d.connectionString || ''), get = re => { const m = re.exec(cs); return m ? m[1].trim() : null; };
   const loc = a.server || a.url || a.path || get(/(?:^|;)\s*(?:data source|server|address|dsn)\s*=\s*([^;]+)/i);
   const type = proto === 'tds' || /SQLNCLI|SQLOLEDB|MSOLEDBSQL|SqlClient/i.test(cs + (d.provider || '')) ? 'sql' : proto === 'file' ? 'file' : /^https?$/.test(proto) ? 'web' : 'oledb';
-  return { name: d.name, type, location: loc || null, database: a.database || get(/(?:^|;)\s*(?:initial catalog|database)\s*=\s*([^;]+)/i) };
+  return { name: d.name, structured: d.type === 'structured' || !!d.connectionDetails, type, location: loc || null, database: a.database || get(/(?:^|;)\s*(?:initial catalog|database)\s*=\s*([^;]+)/i) };
 }
 
+/** Ayar dosyasındaki "bpaFiles": aynı klasöre göre yazılmış kural dosyası adları. Üst klasöre ve tam yola çıkılmaz. */
+export function ruleFileNames(text) { try { const a = JSON.parse(String(text).replace(/^\uFEFF/, '')).bpaFiles; return (Array.isArray(a) ? a : []).filter(x => typeof x === 'string').map(x => x.trim().replace(/\\/g, '/').replace(/^\.\//, '')).filter(x => x && !/^\/|^[a-z]+:|(^|\/)\.\.(\/|$)/i.test(x)).slice(0, 10); } catch { return []; } }
 /** Ölçünün formülü dışındaki ifadeleri: { target, status, trend, format, detail }; yalnız dolu olanlar. */
 const measureMore = o => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, joinExpr(v).trim()]).filter(([, v]) => v));
 
@@ -284,7 +289,7 @@ export function modelFromBim(json) {
     tbl.hidden = !!t.isHidden;
     if (t.showAsVariationsOnly) tbl.system = true;
     tbl.dataCategory = t.dataCategory || '';
-    tbl.description = joinExpr(t.description);
+    tbl.description = joinExpr(t.description); tbl.ann = bimAnn(t);
     // Tablonun varsayılan ayrıntı satırları ifadesi: yalnız burada geçen sütun ve ölçü silinirse ifade bozulur
     if (t.defaultDetailRowsDefinition && t.defaultDetailRowsDefinition.expression) tbl.others.push({ what: 'detailRows', label: t.name + ' › defaultDetailRowsDefinition', expr: joinExpr(t.defaultDetailRowsDefinition.expression) });
     (t.columns || []).forEach(c => {
@@ -294,24 +299,25 @@ export function modelFromBim(json) {
         sortBy: c.sortByColumn || null, isKey: !!c.isKey, source: c.type === 'calculated' ? '' : (c.sourceColumn || ''),
         variationTables: (c.variations || []).map(v => v.defaultHierarchy && v.defaultHierarchy.table).filter(Boolean), description: joinExpr(c.description), dataType: c.dataType || '', summarizeBy: c.summarizeBy || '', dataCategory: c.dataCategory || '',
         groupBy: ((c.relatedColumnDetails && c.relatedColumnDetails.groupByColumns) || []).map(g => (typeof g === 'string' ? g : g && g.groupingColumn)).filter(Boolean),
-        paramMeta: (c.extendedProperties || []).some(x => x.name === 'ParameterMetadata'), alternateOf: baseOf(c.alternateOf)
+        paramMeta: (c.extendedProperties || []).some(x => x.name === 'ParameterMetadata'), alternateOf: baseOf(c.alternateOf),
+        mdx: c.isAvailableInMdx !== false, format: c.formatString || '', folder: c.displayFolder || '', ann: bimAnn(c)
       });
     });
     (t.measures || []).forEach(me => {
       const extras = [me.formatStringDefinition && me.formatStringDefinition.expression, me.detailRowsDefinition && me.detailRowsDefinition.expression,
         me.kpi && me.kpi.targetExpression, me.kpi && me.kpi.statusExpression, me.kpi && me.kpi.trendExpression].filter(Boolean).map(joinExpr).join('\n');
-      tbl.measures.push({ name: me.name, expr: joinExpr(me.expression), extras, format: me.formatString || '', hidden: !!me.isHidden, folder: me.displayFolder || '', description: joinExpr(me.description),
+      tbl.measures.push({ name: me.name, expr: joinExpr(me.expression), extras, format: me.formatString || '', hidden: !!me.isHidden, folder: me.displayFolder || '', description: joinExpr(me.description), ann: bimAnn(me),
         more: measureMore({ target: me.kpi && me.kpi.targetExpression, status: me.kpi && me.kpi.statusExpression, trend: me.kpi && me.kpi.trendExpression, format: me.formatStringDefinition && me.formatStringDefinition.expression, detail: me.detailRowsDefinition && me.detailRowsDefinition.expression }) });
     });
     (t.calendars || []).forEach(k => tbl.calendars.push({ name: k.name, columns: (k.calendarColumnGroups || []).flatMap(g => [g.primaryColumn, ...(g.associatedColumns || []), ...(g.columns || [])])
       .map(x => (typeof x === 'string' ? x : x && (x.column || x.name))).filter(Boolean) }));
     if (t.refreshPolicy) tbl.refresh = [t.refreshPolicy.sourceExpression, t.refreshPolicy.pollingExpression].filter(Boolean).map(joinExpr).join('\n');
-    (t.hierarchies || []).forEach(h => tbl.hierarchies.push({ name: h.name, levels: (h.levels || []).map(l => ({ name: l.name, column: l.column })) }));
+    (t.hierarchies || []).forEach(h => tbl.hierarchies.push({ name: h.name, hidden: !!h.isHidden, folder: h.displayFolder || '', description: joinExpr(h.description), levels: (h.levels || []).map(l => ({ name: l.name, column: l.column, description: joinExpr(l.description) })) }));
     (t.partitions || []).forEach(p => {
       // Karma tabloda DirectQuery bölümünün kapsadığı veri (DAX)
       if (p.dataCoverageDefinition && p.dataCoverageDefinition.expression) tbl.others.push({ what: 'coverage', label: `${t.name} › ${p.name || t.name} › dataCoverageDefinition`, expr: joinExpr(p.dataCoverageDefinition.expression) });
       if (p.source && p.source.expression && p.source.type !== 'calculated' && p.source.type !== 'm') out.unread.push(`tables.partitions.source.expression (${t.name} › ${p.name || t.name}, ${p.source.type || '?'})`);
-      if (p.source && p.source.type === 'calculated') { tbl.calculated = true; tbl.expr += joinExpr(p.source.expression) + '\n'; }
+      if (p.source && p.source.type === 'calculated') { tbl.calculated = true; tbl.expr += joinExpr(p.source.expression) + '\n'; tbl.calcParts.push({ name: p.name || t.name, expr: joinExpr(p.source.expression) }); }
       else if (p.source && p.source.type === 'm') tbl.queries.push({ name: p.name || t.name, expr: joinExpr(p.source.expression), mode: p.mode || 'import' });
       else if (p.source && p.source.type === 'entity') tbl.parts.push({ name: p.name || t.name, kind: 'entity', source: p.source.expressionSource || p.source.dataSource || '', entity: p.source.entityName || '', mode: p.mode || 'import' });
       else if (p.source && (p.source.type === 'query' || p.source.dataSource)) tbl.parts.push({ name: p.name || t.name, kind: 'query', source: p.source.dataSource || '', entity: '', mode: p.mode || 'import' });
@@ -324,13 +330,14 @@ export function modelFromBim(json) {
     out.tables.push(tbl);
   });
   if (m.dataAccessOptions && m.dataAccessOptions.fastCombine) out.fastCombine = true;
+  out.ann = bimAnn(m); out.culture = m.culture || ''; out.perspectives = (m.perspectives || []).map(p => p.name); out.cultures = (m.cultures || []).map(c => ({ name: c.name, translated: !!(c.translations && Object.keys((c.translations.model) || {}).some(k => k !== 'name')) }));
   (m.relationships || []).forEach(r => out.relationships.push({ fromTable: r.fromTable, fromColumn: r.fromColumn, toTable: r.toTable, toColumn: r.toColumn, active: r.isActive !== false,
-    crossFilter: r.crossFilteringBehavior === 'bothDirections' ? 'both' : 'single', fromCard: r.fromCardinality || 'many', toCard: r.toCardinality || 'one' }));
+    crossFilter: r.crossFilteringBehavior === 'bothDirections' ? 'both' : 'single', fromCard: r.fromCardinality || 'many', toCard: r.toCardinality || 'one', name: r.name || '', ann: bimAnn(r) }));
   (m.expressions || []).forEach(e => { if (!(e.kind === undefined || e.kind === 'm') && e.expression) out.unread.push(`expressions (${e.name}, ${e.kind})`); });
   (m.expressions || []).forEach(e => { if (e.kind === undefined || e.kind === 'm') out.expressions.push({ name: e.name, expr: joinExpr(e.expression), description: joinExpr(e.description), valuesColumn: paramColumn(e.parameterValuesColumn) }); });
   (m.dataSources || []).forEach(d => out.dataSources.push(dataSourceOf(d)));
   (m.roles || []).forEach(r => (r.tablePermissions || []).forEach(tp => { if (tp.filterExpression) out.roles.push({ name: r.name + ' › ' + tp.name, table: tp.name, expr: joinExpr(tp.filterExpression) }); }));
-  (m.roles || []).forEach(r => out.roleDefs.push({ name: r.name, permission: r.modelPermission || 'read',
+  (m.roles || []).forEach(r => out.roleDefs.push({ name: r.name, permission: r.modelPermission || 'read', members: (r.members || []).length, description: joinExpr(r.description),
     tables: (r.tablePermissions || []).map(tp => ({ table: tp.name, expr: joinExpr(tp.filterExpression), ols: !!(tp.metadataPermission && tp.metadataPermission !== 'default') || (tp.columnPermissions || []).length > 0,
       olsTable: tp.metadataPermission && tp.metadataPermission !== 'default' ? tp.metadataPermission : '', olsColumns: (tp.columnPermissions || []).map(cp => ({ column: cp.name, permission: cp.metadataPermission || 'default' })) })) }));
   (m.functions || []).forEach(f => { if (f.expression) out.functions.push({ name: f.name, expr: joinExpr(f.expression) }); });
@@ -619,7 +626,7 @@ export function modelFromTmdl(files) {
     const top = tmdlTop(lines), hasBody = b => b.slice(1).some(l => l.trim() && !l.trim().startsWith('///'));
     const roleBlocks = top.filter(b => /^role\s/.test(b[0]) || (/^ref\s+role\s/.test(b[0]) && hasBody(b))), alone = roleBlocks.length === 1 && top.length === 1;
     const readRole = b => {
-      const file = base.replace(/\.tmdl$/i, ''), def = { name: file, permission: 'read', tables: [] };
+      const file = base.replace(/\.tmdl$/i, ''), def = { name: file, permission: 'read', tables: [], members: b.filter(l => indentOf(l) === 1 && /^member\s/.test(l.trim())).length };
       const isRef = /^ref\s/.test(b[0]);
       if (isRef || /^role\s/.test(b[0])) def.name = tmdlName(b[0].trim().replace(/^(ref\s+)?role\s+/, '')).name;
       const from = !isRef && (alone || !roleBlocks.length) ? file : def.name, rp = tmdlProps(b, 1); if (typeof rp.modelPermission === 'string') def.permission = rp.modelPermission;
@@ -637,7 +644,7 @@ export function modelFromTmdl(files) {
       // "ref role R": başka yerde tanımlı role eklenen izinler. Hangi sırayla okunursa okunsun tek rol olarak birleşir (olcu-elegi-4-01).
       const k = norm(def.name), old = isRef || refRoles.has(k) ? out.roleDefs.find(x => norm(x.name) === k) : null; if (isRef) refRoles.add(k);
       if (!old) { out.roleDefs.push(def); return; }
-      old.tables.push(...def.tables); if (typeof rp.modelPermission === 'string') old.permission = def.permission;
+      old.tables.push(...def.tables); old.members += def.members; if (typeof rp.modelPermission === 'string') old.permission = def.permission;
     };
     if (!top.length && /(^|\/)roles\//.test(lp)) { readRole(lines); return; }   // "role" başlığı silinmiş rol dosyası
     if (roleBlocks.some(b => /^ref\s/.test(b[0])) || (roleBlocks.length && top.length > roleBlocks.length)) out.split = true;          // rol, başka nesneyle aynı dosyada: temiz kopya üretilmez
@@ -647,6 +654,10 @@ export function modelFromTmdl(files) {
     top.forEach(b => {
       const h = b[0].trim(), kw = h.split(/\s/)[0];
       if (kw === 'role') { readRole(b); return; }
+      if (kw === 'model') { out.ann = { ...out.ann, ...tmdlAnn(b, 1) }; const mp = tmdlProps(b.slice(1), 1); if (typeof mp.culture === 'string') out.culture = mp.culture; }
+      if (kw === 'annotation') out.ann = { ...out.ann, ...tmdlAnn([b[0]], 0) };
+      if (kw === 'perspective') out.perspectives.push(tmdlName(h.slice(12)).name);
+      if (kw === 'cultureInfo') out.cultures.push({ name: tmdlName(h.slice(12)).name, translated: b.some(l => /^(?:translations?|translated\w+|caption)\b/.test(l.trim())) });
       if (kw === 'model' && b.some(l => /^fastCombine(?:\s*:\s*true)?$/.test(l.trim()))) out.fastCombine = true;
       if (kw === 'ref' && hasBody(b)) {
         if (roleBlocks.includes(b)) { readRole(b); return; }
@@ -662,7 +673,7 @@ export function modelFromTmdl(files) {
       }
       if (kw === 'dataSource') {
         const o = tmdlObject(b, 0), dp = tmdlProps(o.rest, 1), str = v => (typeof v === 'string' ? v.replace(/^"(.*)"$/, '$1') : null);
-        out.dataSources.push(dataSourceOf({ name: o.name, provider: str(dp.provider), connectionString: str(dp.connectionString) || o.rest.map(l => l.trim()).filter(l => /^(server|database)\s*[:=]/.test(l)).map(l => l.replace(/\s*[:=]\s*/, '=')).join(';') }));
+        out.dataSources.push(dataSourceOf({ name: o.name, type: str(dp.type), provider: str(dp.provider), connectionString: str(dp.connectionString) || o.rest.map(l => l.trim()).filter(l => /^(server|database)\s*[:=]/.test(l)).map(l => l.replace(/\s*[:=]\s*/, '=')).join(';') }));
         return;
       }
       if (kw === 'relationship') {
@@ -670,7 +681,7 @@ export function modelFromTmdl(files) {
         const p = tmdlProps(b.slice(1), 1); if (typeof p.fromColumn !== 'string' || typeof p.toColumn !== 'string') { miss('relationship'); return; }
         const [ft, fc] = tmdlDotted(p.fromColumn), [tt, tc] = tmdlDotted(p.toColumn);
         out.relationships.push({ fromTable: ft, fromColumn: fc, toTable: tt, toColumn: tc, active: p.isActive !== 'false',
-          crossFilter: p.crossFilteringBehavior === 'bothDirections' ? 'both' : 'single', fromCard: typeof p.fromCardinality === 'string' ? p.fromCardinality : 'many', toCard: typeof p.toCardinality === 'string' ? p.toCardinality : 'one' });
+          crossFilter: p.crossFilteringBehavior === 'bothDirections' ? 'both' : 'single', fromCard: typeof p.fromCardinality === 'string' ? p.fromCardinality : 'many', toCard: typeof p.toCardinality === 'string' ? p.toCardinality : 'one', name: tmdlName(h.slice(13)).name, ann: tmdlAnn(b.slice(1), 1) });
         return;
       }
       const tm = /^(?:createOrReplace\s+)?(ref\s+)?table\s+(.*)$/.exec(h);
@@ -686,7 +697,7 @@ export function modelFromTmdl(files) {
       tbl.hidden = !!tp.isHidden && tp.isHidden !== 'false';
       if (tp.showAsVariationsOnly) tbl.system = true;
       tbl.dataCategory = typeof tp.dataCategory === 'string' ? tp.dataCategory : '';
-      tbl.description = tmdlDesc(lines, b[0]);
+      tbl.description = tmdlDesc(lines, b[0]); tbl.ann = tmdlAnn(body, 1);
     }
     tmdlBlocks(body, 1).forEach(block => {
       const kw = block[0].trim().split(/\s/)[0], bh = block[0].trim();
@@ -695,7 +706,7 @@ export function modelFromTmdl(files) {
         tbl.others.push({ what: 'detailRows', label: tname + ' › defaultDetailRowsDefinition', expr: tmdlLoose(block) });
       } else if (kw === 'measure') {
         const o = tmdlObject(block, 1), p = tmdlProps(o.rest, 2);
-        tbl.measures.push({ name: o.name, expr: o.expr, extras: tmdlDaxLines(o.rest), format: typeof p.formatString === 'string' ? p.formatString : '', hidden: !!p.isHidden && p.isHidden !== 'false', folder: typeof p.displayFolder === 'string' ? p.displayFolder : '', description: tmdlDesc(lines, block[0]), more: tmdlMeasureMore(o.rest) });
+        tbl.measures.push({ name: o.name, expr: o.expr, extras: tmdlDaxLines(o.rest), format: typeof p.formatString === 'string' ? p.formatString : '', hidden: !!p.isHidden && p.isHidden !== 'false', folder: typeof p.displayFolder === 'string' ? p.displayFolder : '', description: tmdlDesc(lines, block[0]), ann: tmdlAnn(o.rest, 2), more: tmdlMeasureMore(o.rest) });
       } else if (kw === 'column') {
         const o = tmdlObject(block, 1), p = tmdlProps(o.rest, 2);
         const vt = [], groupBy = []; let paramMeta = false, alternateOf = null;
@@ -716,7 +727,8 @@ export function modelFromTmdl(files) {
           name: o.name, hidden: !!p.isHidden && p.isHidden !== 'false', calculated: o.hasExpr && !!o.expr, expr: o.hasExpr ? o.expr : '',
           sortBy: typeof p.sortByColumn === 'string' ? tmdlName(p.sortByColumn).name : null, isKey: !!p.isKey && p.isKey !== 'false', variationTables: vt, groupBy, paramMeta, alternateOf,
           source: typeof p.sourceColumn === 'string' ? p.sourceColumn.trim().replace(/^'((?:[^']|'')*)'$/, (m, v) => v.replace(/''/g, "'")).replace(/^\[(.*)\]$/, '$1') : '',
-          description: tmdlDesc(lines, block[0]), dataType: typeof p.dataType === 'string' ? p.dataType : '', summarizeBy: typeof p.summarizeBy === 'string' ? p.summarizeBy : '', dataCategory: typeof p.dataCategory === 'string' ? p.dataCategory : ''
+          description: tmdlDesc(lines, block[0]), dataType: typeof p.dataType === 'string' ? p.dataType : '', summarizeBy: typeof p.summarizeBy === 'string' ? p.summarizeBy : '', dataCategory: typeof p.dataCategory === 'string' ? p.dataCategory : '',
+          mdx: p.isAvailableInMdx !== 'false', format: typeof p.formatString === 'string' ? p.formatString : '', folder: typeof p.displayFolder === 'string' ? p.displayFolder : '', ann: tmdlAnn(o.rest, 2)
         });
       } else if (kw === 'partition') {
         const o = tmdlObject(block, 1);
@@ -728,7 +740,7 @@ export function modelFromTmdl(files) {
         });
         if (/^calculated/i.test(o.expr)) {
           const txt = stripFence(o.rest.join('\n')), m = /source\s*=\s*([\s\S]*)$/.exec(txt);
-          if (m) { tbl.calculated = true; tbl.expr += m[1].split('\n').filter(l => !TMDL_SKIP.test(l.trim())).join('\n') + '\n'; }
+          if (m) { tbl.calculated = true; tbl.expr += m[1].split('\n').filter(l => !TMDL_SKIP.test(l.trim())).join('\n') + '\n'; tbl.calcParts.push({ name: o.name, expr: m[1] }); }
         } else if (/^m\b/i.test(o.expr)) {
           const src = tmdlSource(o.rest), mp = tmdlProps(o.rest, 2);
           if (src) tbl.queries.push({ name: o.name, expr: src, mode: typeof mp.mode === 'string' ? mp.mode : 'import' });
@@ -738,8 +750,8 @@ export function modelFromTmdl(files) {
         }
       } else if (kw === 'hierarchy') {
         const o = tmdlObject(block, 1), levels = [];
-        tmdlBlocks(o.rest, 2).forEach(lb => { if (!/^level\b/.test(lb[0].trim())) return; const lo = tmdlObject(lb, 2), lp2 = tmdlProps(lo.rest, 3); levels.push({ name: lo.name, column: typeof lp2.column === 'string' ? tmdlName(lp2.column).name : lo.name }); });
-        tbl.hierarchies.push({ name: o.name, levels });
+        tmdlBlocks(o.rest, 2).forEach(lb => { if (!/^level\b/.test(lb[0].trim())) return; const lo = tmdlObject(lb, 2), lp2 = tmdlProps(lo.rest, 3); levels.push({ name: lo.name, column: typeof lp2.column === 'string' ? tmdlName(lp2.column).name : lo.name, description: tmdlDesc(lines, lb[0]) }); });
+        const hp = tmdlProps(o.rest, 2); tbl.hierarchies.push({ name: o.name, hidden: !!hp.isHidden && hp.isHidden !== 'false', folder: typeof hp.displayFolder === 'string' ? hp.displayFolder : '', description: tmdlDesc(lines, block[0]), levels });
       } else if (kw === 'calendar') {
         const o = tmdlObject(block, 1);
         tbl.calendars.push({ name: o.name, columns: o.rest.map(l => /^\s*(?:primaryColumn|associatedColumns?|columns?)\s*[:=]\s*(.+)$/.exec(l)).filter(Boolean).map(m => tmdlName(m[1]).name) });
@@ -1041,7 +1053,7 @@ export async function extractGroup(g) {
   const res = { label: g.label, kind: g.kind || 'folder', models: [], reports: [], lostReports: [], notes: [], binaryModel: false, live: false, source: g, settings: [] };
   const es = g.entries.filter(e => !SKIP_DIR.test(e.path));
   const base = e => e.path.split('/').pop().toLowerCase();
-  for (const e of es.filter(e => base(e) === 'measure-sieve.json')) { try { res.settings.push({ name: e.path, text: decode(await e.read()) }); } catch { res.settings.push({ name: e.path, text: '' }); } }   // ekip ayarları (settings.js)
+  for (const e of es.filter(e => base(e) === 'measure-sieve.json')) { try { const text = decode(await e.read()), dir = e.path.slice(0, -base(e).length), files = []; for (const n of ruleFileNames(text)) { const k = es.find(x => norm(x.path) === norm(dir + n)); files.push({ name: n, text: k ? decode(await k.read()) : null }); } res.settings.push({ name: e.path, text, files }); } catch { res.settings.push({ name: e.path, text: '' }); } }   // ekip ayarları (settings.js)
   res.binaryModel = es.some(e => base(e) === 'datamodel');
   res.live = es.some(e => base(e) === 'connections');
 
@@ -1696,7 +1708,7 @@ export function analyze(project) {
   const roleFindings = roleAudit(model);
   return {
     label: project.label, source: project.source || null, hasModel, hasReport, modelUnread, reportUnread: unread, splitLayout, bareTail, nodes, items, tables, tableItems, duplicates, sameExpr, broken, autoDate,
-    reports: reports.map(r => ({ name: r.name, pages: r.pages, visuals: r.visuals, pageOrder: r.pageOrder || [], offPage: r.offPage || [], pageVisuals: r.pageVisuals || {}, custom: r.custom || [], types: r.types || [], popups: r.popups || [], noData: r.noData || [], navBad: r.navBad || [], pinned: r.pinned || [], bare: r.bare || [], cut: r.cut || [], alt: r.alt || {} })), fastCombine: !!(model && model.fastCombine), functions: model ? (model.functions || []) : [],
+    reports: reports.map(r => ({ name: r.name, pages: r.pages, visuals: r.visuals, pageOrder: r.pageOrder || [], offPage: r.offPage || [], pageVisuals: r.pageVisuals || {}, custom: r.custom || [], types: r.types || [], popups: r.popups || [], noData: r.noData || [], navBad: r.navBad || [], pinned: r.pinned || [], bare: r.bare || [], cut: r.cut || [], alt: r.alt || {} })), fastCombine: !!(model && model.fastCombine), raw: model || null, functions: model ? (model.functions || []) : [],
     missing: [...missing.values()], notes: [...(project.notes || []), ...(unread.length ? [{ code: 'reportPartUnreadable', err: true, args: { name: unread.join(', ') } }] : []), ...(modelUnread.length ? [{ code: 'modelPartUnreadable', err: true, args: { name: modelUnread.join(', '), items: modelUnread, why: modelUnread.map(x => (model.unreadWhy || {})[x] || 'unknown') } }] : []), ...(bareTail && !modelUnread.length ? [{ code: 'bareTail', args: {} }] : []), ...(splitLayout ? [{ code: 'splitLayout', args: { name: project.label } }] : []), ...roleFindings.map(roleNote)], binary: !!project.binary, live: !!project.live, roleFindings,
     relationships: model ? model.relationships : [], roles: model ? model.roles : [], roleDefs: model ? (model.roleDefs || []) : [], expressions: model ? (model.expressions || []) : [], dataSources: model ? (model.dataSources || []).map(d => (d.type ? d : dataSourceOf(d))) : []
   };
