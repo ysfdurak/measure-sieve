@@ -33,6 +33,6 @@ test('işlevin içinde tablo adı yazılmadan kullanılan sütun kullanılıyor 
 test('perspektif ve çeviri dosyası modelin okunurluğunu değiştirmez (kesik ya da satır sonsuz olsa da)', async () => {
   const kirp = d => Object.fromEntries(Object.entries(d).map(([p, v]) => [p, v.trimEnd()])), yan = { 'definition/cultures/tr-TR.tmdl': 'cultureInfo tr-TR\n\n\tlinguisticMetadata =\n\t\t\t{}\n', 'definition/perspectives/K.tmdl': 'perspective K\n\n\tperspectiveTable Sat' };
   for (const d of [taban, kirp(taban)]) { const [a, b] = [await oku(d), await oku({ ...d, ...yan })]; assert.deepEqual([b.unread, b.bareTail], [a.unread, a.bareTail]); }
-  const biten = kirp({ ...taban, 'definition/tables/Satış.tmdl': T + '\n\tpartition Satış = m\n\t\tmode: import\n\t\tsource = 1\n\n\tannotation PBI_ResultType = Table\n' }), m = await oku({ ...biten, ...yan });
+  const SON = '\n\tpartition Satış = m\n\t\tmode: import\n\t\tsource = 1\n\n\tannotation PBI_ResultType = Table\n', biten = kirp({ ...taban, 'definition/tables/Satış.tmdl': T + SON, 'definition/tables/İade.tmdl': T.replaceAll('Satış', 'İade').replace('Ciro', 'İade Tutarı') + SON.replace('Satış', 'İade') }), m = await oku({ ...biten, ...yan });
   assert.deepEqual([m.unread, m.bareTail], [[], true]);
 });
