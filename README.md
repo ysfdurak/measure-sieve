@@ -185,7 +185,7 @@ Measure Sieve looks at a Power BI model in two ways. **Clean up** finds which me
 - **Numeric verification (MCP, Windows):** computes visual values in an open Power BI Desktop before and after cleanup and compares them.
 - **Power BI Desktop button (Windows):** a button on the External Tools tab opens the current report in its own window without picking a file. Unsaved model changes are included; it never goes online. Unused measures can be deleted from the open model after you confirm, with undo and a backup. Setup: [desktop-dugmesi/README.md](desktop-dugmesi/README.md)
 - PBIX files are never written; save as PBIP (File › Save as › Power BI project) or run the generated script in Tabular Editor.
-- **Command line and GitHub Action:** `uses: ysfdurak/measure-sieve@v1.10.0` checks a PBIP folder in every pull request and shows findings next to the `.tmdl` line ([setup](docs/MCP.md#komut-satırı-ve-github-eylemi)).
+- **Command line and GitHub Action:** `uses: ysfdurak/measure-sieve@v1.10.1` checks a PBIP folder in every pull request and shows findings next to the `.tmdl` line ([setup](docs/MCP.md#komut-satırı-ve-github-eylemi)).
 - The same core runs as an MCP server for Claude.
 
 ### Licence
