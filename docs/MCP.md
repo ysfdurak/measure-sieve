@@ -98,7 +98,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: ysfdurak/measure-sieve@v1.8.0
+      - uses: ysfdurak/measure-sieve@v1.9.0
         with: { path: ., fail-on: medium, lang: tr }
 ```
 

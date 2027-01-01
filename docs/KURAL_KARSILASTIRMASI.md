@@ -40,6 +40,24 @@ Açık kaynak bir Power BI denetim aracının depodaki örnek modelleri bizim ko
 | Power Query örnekleri | 15 | 1 | 10 |
 | Microsoft listesinin örnekleri (sonuçlar Tabular Editor'dan) | 46 | 21 | 22 |
 
-- **Power Query'de kalan 5:** sunucu adının koda yazılması, varsayılan adım adları, gizlilik düzeylerinin yok sayılması, başlıkların `Excel.Workbook` içinde açılması, hazır bağlayıcısı varken ODBC. İlk ikisi tercih; öteki üçü yapılabilir.
+- **Power Query'de kalan 5:** sunucu adının koda yazılması, varsayılan adım adları, gizlilik düzeylerinin yok sayılması, başlıkların `Excel.Workbook` içinde açılması, hazır bağlayıcısı varken ODBC. İlk ikisi tercih; öteki üçü yapılabilir (gizlilik düzeyleri 1.9.0'da eklendi).
 - **Microsoft örneklerinde kalan 24:** yukarıdaki "eksik kalan" nedenlerle aynı.
 - **Gürültü:** yeni kurallar 1.795 farklı gerçek modelde denendi. "Yanlış satırı tutan sorgu" 22, "sınırı iki kez alan yenileme" 13, "sabit bitiş tarihi" 6 modelde çıktı; okunan örneklerin hepsi yerindeydi. Parola kuralı ilk hâliyle 43 modelde çıkıyordu ve çoğu gömülü veriydi; daraltılınca kalanlar gerçek anahtar ya da deneme değeri.
+
+## Aynı araçla yan yana, gerçek projelerde (1 Ocak 2027)
+
+Bu kez aracı da çalıştırdık (0.3.4, 123 kural; yalnız olağan kullanım, koduna bakmadık). İkisine de raporu olan 296 farklı açık PBIP projesi verildi. Projeleri biz seçmedik: elimizdeki bütün raporlu PBIP projeleri.
+
+| | Öteki araç | Measure Sieve |
+|---|---|---|
+| Proje başına bulgu (ortanca) | 286 | 2 (bilgi düzeyi hariç) |
+| Proje başına süre (ortanca) | 0,65 sn | 0,66 sn |
+| En uzun proje | 6,6 sn | 200 sn'de bitmiyordu; 1.9.0'da 1,7 sn |
+
+- **İki sayı aynı şeyi ölçmez.** Onların bulgularının çoğu alternatif metin, tema rengi, açıklama ve biçim gibi düzen kurallarıdır; bizde bunların bir kısmı yok, bir kısmı bilgi düzeyindedir.
+- **Kullanılmayan alan:** 14.581 alanda iki araç aynı kararı verdi. 1.748 alanı yalnız onlar işaretledi; bizde bunların çoğu hiyerarşi, ilişki ya da dolaylı kullanım nedeniyle "yapısal" veya "kontrol et" sayılır. Bir projede eski biçimli raporu okumadıkları için kullanılan yaklaşık 140 alanı kullanılmıyor gösterdiler. Yalnız bizim işaretlediğimiz 104 sütun ve ölçü tek tek arandı; yanlış karar çıkmadı.
+- **Pasif ilişki:** beş projede yalnız onlar uyardı; beşinde de ilişkiyi bir formül açıyor, yalnız sütunları ters sırayla yazmış.
+- **Bizde eksik çıkıp 1.9.0'da eklenenler:** hedefsiz düğme, kopuk yer imi, gizli açılış sayfası, sabit yıl süzgeci, alansız görsel, kenardan taşan görsel, gizlilik düzeyi. Hedefsiz düğmede iki araç aynı 12 projede aynı 134 bulguyu, gizlilik düzeyinde aynı 14 projeyi buldu.
+- **Bilerek dar tutulanlar:** sabit yılda yalnız son iki yıla kadar seçilenler yazılır (2011–2013 verisiyle yapılmış örnekte süzgeç doğaldır); taşmada %10'un altı ve süs şekilleri yazılmaz; seçili görsellerinden yalnız biri silinmiş yer imi çalıştığı için yazılmaz.
+- **Hâlâ onlarda olup bizde olmayan:** kuruma özel kural yazma, tek nesnede kuralı susturma, erişilebilirlik (alternatif metin, sekme sırası) ve tema rengi kuralları.
+- **Gürültü:** yeni kurallar 2.004 gerçek modelde denendi. En sık çıkan gizlilik düzeyi 53, hedefsiz düğme 32, kopuk yer imi 18, sabit yıl 13, gizli açılış sayfası 12, taşan görsel 9, alansız görsel 4 modelde çıktı. Gizli açılış sayfası ilk hâliyle 11 projenin 6'sında yanlıştı: görünen detaya inme sayfasını gizli sayıyordu; düzeltildi.

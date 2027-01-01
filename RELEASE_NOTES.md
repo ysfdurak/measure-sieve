@@ -1,5 +1,22 @@
 # Sürüm notları
 
+## 1.9.0 · 1 Ocak 2027
+
+**Raporun kendisi de denetleniyor: yedi yeni sağlık kuralı (77 → 84) ve büyük modelde hızlı komut satırı.**
+
+- **Basınca bir yere gitmeyen düğme.** Sayfa, yer imi ya da web adresi eylemi açık ama hedefi boş ya da silinmiş.
+- **Silinmiş sayfayı ya da görselleri arayan yer imi.**
+- **Gizli ya da silinmiş sayfayla açılan rapor.**
+- **Yılı elle sabitlenmiş süzgeç.** Yeni yıl başlayınca rapor eski yılda kalır. Dilimleyicideki seçim sayılmaz.
+- **Alanı olmayan görsel** ve **sayfanın kenarından taşan görsel.** Birkaç piksellik taşma söylenmez.
+- **Gizlilik düzeylerinin yok sayılması.** Bilgisayarda çalışan yenileme hizmette hata verebilir.
+- **Değişen kaynak adresi** yalnız web adresinde değil, dosya, klasör ve OData kaynağında da bulunur.
+- **Komut satırı.** 3.000 ölçülü gerçek bir projede 200 saniyede bitmiyordu, şimdi 2 saniyenin altında. Bulgular aynı.
+
+Paket: `measure-sieve-1.9.0-desktop.zip` → çıkar, `Kur.cmd`.
+
+- **English.** The report itself is now checked too: seven new health rules (77 to 84). Buttons that go nowhere, bookmarks that look for a deleted page or visuals, reports that open on a hidden or deleted page, filters with a year picked by hand, visuals with no fields, visuals running over the page edge, and ignored privacy levels. Changing source addresses are found for files, folders and OData as well as web addresses. The command line finishes in under 2 seconds on a real 3,000-measure project that did not finish in 200 seconds before, with the same findings. Package: `measure-sieve-1.9.0-desktop.zip`, unzip and run `Kur.cmd`.
+
 ## 1.8.0 · 1 Ocak 2027
 
 **Düzenle sekmesi: açık modelde ad değiştirme, tekrarları birleştirme, toplu özellik.** Power BI Desktop düğmesinin penceresinde, Belgele modunda. Her değişiklik önce satır satır yazar, onaydan sonra yapılır, Geri al ile döner.

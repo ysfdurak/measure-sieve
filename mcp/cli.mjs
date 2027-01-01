@@ -46,12 +46,19 @@ const tmdl = []; // { yol, tablolar, satirlar }
 async function tmdlTara(d) { for (const e of await fs.readdir(d, { withFileTypes: true })) { const p = path.join(d, e.name); if (e.isDirectory()) { if (!/^(\.git|node_modules|\.pbi)$/.test(e.name)) await tmdlTara(p); } else if (/\.tmdl$/i.test(e.name)) tmdl.push({ yol: p, satirlar: (await fs.readFile(p, 'utf8')).split(/\r\n|\r|\n/) }); } }
 for (const g of girdi) if ((await fs.stat(g)).isDirectory()) await tmdlTara(path.resolve(g));
 const ciplak = s => s.trim().replace(/^'((?:[^']|'')*)'$/, (_, x) => x.replace(/''/g, "'")).toLowerCase();
-const basligi = (tur, ad) => l => { const m = new RegExp('^\\s*(?:createOrReplace\\s+|ref\\s+)?' + tur + "\\s+('(?:[^']|'')*'|[^=\\s]+(?:\\s+[^=\\s]+)*)", 'i').exec(l); return !!m && ciplak(m[1]) === ad.toLowerCase(); };
+// Başlıklar bir kez okunur: her bulguda bütün satırları taramak 3.000 ölçülü modelde dakikalar sürüyordu (1 Ocak 2027)
+const BASLIK = /^\s*(?:createOrReplace\s+|ref\s+)?(table|measure|column)\s+('(?:[^']|'')*'|[^=\s]+(?:\s+[^=\s]+)*)/i;
+for (const f of tmdl) {
+  f.tablo = new Map(); f.oge = new Map(); // ad → ilk satır · tür + ad → satırlar
+  f.satirlar.forEach((l, i) => { const m = BASLIK.exec(l); if (!m) return; const tur = m[1].toLowerCase(), ad = ciplak(m[2]); if (tur === 'table') { if (!f.tablo.has(ad)) f.tablo.set(ad, i); } else { const k = tur + ' ' + ad; f.oge.has(k) ? f.oge.get(k).push(i) : f.oge.set(k, [i]); } });
+  f.satirlar = null;
+}
+const tabloDosyalari = new Map(); for (const f of tmdl) for (const ad of f.tablo.keys()) tabloDosyalari.has(ad) ? tabloDosyalari.get(ad).push(f) : tabloDosyalari.set(ad, [f]);
 function yer(n) {
-  if (n) for (const f of tmdl) {
-    const b = f.satirlar.findIndex(basligi('table', n.table || n.name)); if (b < 0) continue;
-    if (n.kind === 'table') return { file: goreli(f.yol), line: b + 1 };
-    const k = f.satirlar.findIndex((l, i) => i > b && basligi(n.kind === 'measure' ? 'measure' : 'column', n.name)(l)); if (k >= 0) return { file: goreli(f.yol), line: k + 1 };
+  const ad = n && (n.table || n.name || '').toLowerCase();
+  if (n) for (const f of tabloDosyalari.get(ad) || []) {
+    const b = f.tablo.get(ad); if (n.kind === 'table') return { file: goreli(f.yol), line: b + 1 };
+    const k = (f.oge.get((n.kind === 'measure' ? 'measure' : 'column') + ' ' + n.name.toLowerCase()) || []).find(i => i > b); if (k !== undefined) return { file: goreli(f.yol), line: k + 1 };
   }
   return { file: goreli(path.resolve(girdi[0])), line: 1 };
 }

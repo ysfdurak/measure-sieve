@@ -323,6 +323,7 @@ export function modelFromBim(json) {
     }
     out.tables.push(tbl);
   });
+  if (m.dataAccessOptions && m.dataAccessOptions.fastCombine) out.fastCombine = true;
   (m.relationships || []).forEach(r => out.relationships.push({ fromTable: r.fromTable, fromColumn: r.fromColumn, toTable: r.toTable, toColumn: r.toColumn, active: r.isActive !== false,
     crossFilter: r.crossFilteringBehavior === 'bothDirections' ? 'both' : 'single', fromCard: r.fromCardinality || 'many', toCard: r.toCardinality || 'one' }));
   (m.expressions || []).forEach(e => { if (!(e.kind === undefined || e.kind === 'm') && e.expression) out.unread.push(`expressions (${e.name}, ${e.kind})`); });
@@ -646,6 +647,7 @@ export function modelFromTmdl(files) {
     top.forEach(b => {
       const h = b[0].trim(), kw = h.split(/\s/)[0];
       if (kw === 'role') { readRole(b); return; }
+      if (kw === 'model' && b.some(l => /^fastCombine(?:\s*:\s*true)?$/.test(l.trim()))) out.fastCombine = true;
       if (kw === 'ref' && hasBody(b)) {
         if (roleBlocks.includes(b)) { readRole(b); return; }
         // Çocuğu olan başka "ref <tür>" bloğu (ref relationship, ref function …) okunmuyor: bildirilir. Öğe kullanmayan türler sayılmaz.
@@ -777,7 +779,24 @@ function pageStateOf(cfg, sec) {
   const v = cfg && cfg.visibility; if (v === 1 || v === 'HiddenInViewMode') return 'hidden';
   return 'normal';
 }
-function newReport(name) { return { name, refs: [], ext: [], pages: 0, visuals: 0, modelRef: null, pageOrder: [], unread: [], offPage: [], pageVisuals: {}, custom: [], types: [], popups: [], noData: [] }; }
+function newReport(name) { return { name, refs: [], ext: [], pages: 0, visuals: 0, modelRef: null, pageOrder: [], unread: [], offPage: [], pageVisuals: {}, custom: [], types: [], popups: [], noData: [], nav: { secs: new Map(), names: new Set(), marks: [], buttons: [], active: null }, navBad: [], pinned: [], bare: [], cut: [] }; }
+const DECOR = /^(?:visual|textbox|shape|basicShape|image|actionButton|group|bookmarkNavigator|pageNavigator|)$/i;
+/** Yerleşik veri görselinde hiç alan yok: okuyucu boş çerçeve görür. Özel görsel ve düğme türleri alan istemeyebilir, sayılmaz. */
+const NEEDS_FIELD = /^(?:card|multiRowCard|kpi|gauge|tableEx|pivotTable|slicer|listSlicer|textSlicer|advancedSlicerVisual|cardVisual|pieChart|donutChart|funnel|treemap|map|filledMap|azureMap|ribbonChart|waterfallChart|scatterChart|lineChart|areaChart|stackedAreaChart|barChart|columnChart|(?:clustered|stacked|hundredPercentStacked)(?:Bar|Column)Chart|line(?:Clustered|Stacked)ColumnComboChart)$/;
+const bare = (rep, page, visual, n0) => { if (NEEDS_FIELD.test(visual.type || '') && rep.refs.length === n0) rep.bare.push({ page, type: visual.type, title: visual.title }); };
+/** Süzgeç bölmesinde elle seçilmiş yıl: { ad, yıllar }. Dilimleyicideki seçim okuyucunundur, sayılmaz. */
+const YEAR_COL = /^(?:(?:calendar|fiscal|order|sales|takvim|mali)[ _]?)?(?:year|yıl|yil|année|annee|ano|año|anio|jahr|anno)$/i;
+function pinnedYear(cond, ctx, rep) {
+  const lits = [], adlar = new Set(), col = e => { const p = e && (e.Column || e.HierarchyLevel); const n = p && (p.Property || p.Level); if (n) adlar.add(n); return n; };
+  const lit = v => { const m = /^'?(\d{4})(?:L|D|M)?'?$/.exec(String((v && v.Literal && v.Literal.Value) || '')); lits.push(m ? +m[1] : NaN); };
+  const gez = c => {
+    if (!c) return; if (c.And) { gez(c.And.Left); gez(c.And.Right); return; }
+    if (c.In) { if ((c.In.Expressions || []).length === 1 && col(c.In.Expressions[0])) (c.In.Values || []).forEach(v => lit(v[0])); return; }
+    if (c.Comparison && [0, 3, 4].includes(c.Comparison.ComparisonKind) && col(c.Comparison.Left)) lit(c.Comparison.Right);
+  };
+  gez(cond); const ad = [...adlar]; if (ad.length !== 1 || !YEAR_COL.test(ad[0].trim()) || !lits.length || lits.some(Number.isNaN)) return;
+  const son = Math.max(...lits); if (!rep.pinned.some(o => o.page === ctx.page && o.col === ad[0] && o.year === son)) rep.pinned.push({ page: ctx.page || '', col: ad[0], year: son });
+}
 /** Sayfadaki veri görseli sayısı; metin kutusu, şekil, resim ve düğme veri sorgulamaz. */
 const countVisual = (rep, page, type) => { rep.visuals++; if (type && !rep.types.includes(type)) rep.types.push(type); if (!/^(?:textbox|shape|basicShape|image|actionButton|group|bookmarkNavigator|pageNavigator|)$/i.test(type || '')) rep.pageVisuals[page] = (rep.pageVisuals[page] || 0) + 1; };
 /** Sayfa alanının tamamen dışında kalan görsel: okuyucu göremez ama rapor onu yükler. Gruptaki görselin konumu gruba göredir, bakılmaz. */
@@ -785,6 +804,8 @@ function offPage(rep, page, w, h, v, visual) {
   const x = +v.x, y = +v.y, vw = +v.width, vh = +v.height;
   if (![x, y, vw, vh, w, h].every(Number.isFinite) || !(w > 0) || !(h > 0)) return;
   if (x >= w || y >= h || x + vw <= 0 || y + vh <= 0) rep.offPage.push({ page, type: visual.type, title: visual.title });
+  // Kenardan taşan veri görseli: genişliğinin ya da yüksekliğinin onda birinden çoğu sayfada yok
+  else if (!DECOR.test(visual.type || '')) { const pay = Math.max((Math.max(0, -x) + Math.max(0, x + vw - w)) / vw, (Math.max(0, -y) + Math.max(0, y + vh - h)) / vh); if (pay >= 0.1) rep.cut.push({ page, type: visual.type, title: visual.title, pct: Math.round(pay * 100) }); }
 }
 /** Araç ipucu ya da detaya inme sayfası okuyucunun sekmelerinde duruyor: tek başına açılınca süzgeçsiz görünür. */
 const popup = (rep, page, state, cfg) => { const v = cfg && cfg.visibility; if ((state === 'tooltip' || state === 'drill') && v !== 1 && v !== 'HiddenInViewMode') rep.popups.push({ page, state }); };
@@ -809,6 +830,24 @@ function pageLinks(node, ctx, links) {
   each(node.visualLink, p => { const s = literalOf(p.navigationSection) || literalOf(p.drillthroughSection); if (s) links.push({ section: s, state: 'linked', from: ctx.sec }); });
   each(node.visualTooltip, p => { const s = literalOf(p.section); if (s) links.push({ section: s, state: 'tooltip', from: ctx.sec }); });
 }
+/** Düğmenin eylemi: sayfaya git, yer imi, web adresi. hedef: yazılı değer · '' boş · null ölçüye bağlı, bilinmez */
+function buttonAction(node, ctx, rep) {
+  (Array.isArray(node.visualLink) ? node.visualLink : [node.visualLink]).forEach(x => {
+    const p = x && x.properties, type = p && literalOf(p.type); if (!type || literalOf(p.show) !== 'true') return;
+    const key = { PageNavigation: 'navigationSection', Bookmark: 'bookmark', WebUrl: 'webUrl' }[type]; if (!key) return;
+    const v = p[key], lit = v == null ? '' : literalOf(v); rep.nav.buttons.push({ page: ctx.page, visual: ctx.visual, type, target: lit == null ? null : lit.trim() });
+  });
+}
+const isHid = cfg => { const v = cfg && cfg.visibility; return v === 1 || v === 'HiddenInViewMode'; };
+function noteBookmark(rep, b) { const e = b.explorationState || {}, o = b.options || {}; rep.nav.marks.push({ name: b.name, title: b.displayName || b.name || '', section: o.suppressActiveSection ? null : e.activeSection || null, targets: o.applyOnlyToTargetVisuals && Array.isArray(o.targetVisualNames) ? o.targetVisualNames : [] }); }
+/** Hedefi olmayan düğme, silinmiş sayfayı ya da görseli arayan yer imi, gizli açılış sayfası. Raporun bir parçası okunamadıysa "yok" denmez. */
+function navProblems(rep) {
+  const { secs, names, marks, buttons, active } = rep.nav, tam = !rep.unread.length && secs.size > 0, ids = new Set(marks.map(m => m.name));
+  buttons.forEach(b => { if (b.target === null) return; const yok = b.target && tam && (b.type === 'PageNavigation' ? !secs.has(b.target) : b.type === 'Bookmark' && !ids.has(b.target)); if (!b.target || yok) rep.navBad.push({ code: 'deadButton', page: b.page, visual: b.visual, type: b.type, why: b.target ? 'gone' : 'empty' }); });
+  if (!tam) return;
+  marks.forEach(m => { if (m.section && !secs.has(m.section)) rep.navBad.push({ code: 'deadBookmark', title: m.title, why: 'page' }); else if (m.targets.length && !m.targets.some(t => names.has(t))) rep.navBad.push({ code: 'deadBookmark', title: m.title, why: 'visuals' }); });
+  if (active && !secs.has(active)) rep.navBad.push({ code: 'openPage', why: 'gone', page: '' }); else if (active && secs.size > 1 && secs.get(active).hid) rep.navBad.push({ code: 'openPage', why: 'hidden', page: secs.get(active).name });
+}
 /** Gizli sayfalardan, görünen bir sayfadan (dolaylı da olsa) ulaşılanların durumunu düzeltir. */
 function reachPages(rep, links, hidden) {
   const open = new Map();
@@ -821,7 +860,7 @@ function reachPages(rep, links, hidden) {
 }
 function childCtx(ctx, key) {
   if (ctx.locked) return ctx;
-  if (key === 'filters' || key === 'filterConfig' || key === 'Where') return ctx.kind === 'filter' ? ctx : { ...ctx, kind: 'filter' };
+  if (key === 'filters' || key === 'filterConfig' || key === 'Where') return ctx.kind === 'filter' ? ctx : { ...ctx, kind: 'filter', sel: key === 'Where' };
   if (key === 'objects' || key === 'vcObjects' || key === 'visualContainerObjects') return { ...ctx, kind: 'format' };
   if (ctx.kind === 'format' && (key === 'title' || key === 'subTitle')) return { ...ctx, kind: 'title' };
   return ctx;
@@ -840,6 +879,8 @@ function walk(node, ctx, rep, aliases) {
   const entity = x => { const sr = x && x.Expression && x.Expression.SourceRef; return sr ? (sr.Entity || al[sr.Source] || null) : null; };
   const push = r => rep.refs.push({ ...r, kind: ctx.kind || 'field', page: ctx.page, state: ctx.state, visual: ctx.visual, report: rep.name, ...(ctx.sec ? { sec: ctx.sec } : {}) });
   if (ctx.links && (node.visualLink || node.visualTooltip)) pageLinks(node, ctx, ctx.links);
+  if (ctx.links && node.visualLink) buttonAction(node, ctx, rep);
+  if (ctx.kind === 'filter' && !ctx.sel && node.Condition) pinnedYear(node.Condition, ctx, rep);
   if (node.Measure && typeof node.Measure === 'object' && node.Measure.Property) push({ type: 'measure', name: node.Measure.Property, table: entity(node.Measure) });
   if (node.Column && typeof node.Column === 'object' && node.Column.Property) push({ type: 'column', name: node.Column.Property, table: entity(node.Column) });
   // GroupRef: gruplar ve kümeler (ör. "Ay adı (kümeler)") hesaplanmış bir sütuna başvurur
@@ -863,7 +904,7 @@ function walk(node, ctx, rep, aliases) {
     if (typeof val === 'string' && JSON_KEY.test(key) && /^\s*[{[]/.test(val)) val = embedded(val, rep, [ctx.page || rep.name, ctx.visual && (typeof ctx.visual === 'string' ? ctx.visual : ctx.visual.id), key].filter(Boolean).join(' › '));
     if (key === 'modelExtensions') { readExtensions(embedded(val, rep, `${rep.name} › modelExtensions`), rep); continue; }
     if (key === 'bookmarks' && Array.isArray(val)) {
-      const bm = arr => arr.forEach(b => { if (!b) return; const at = `${rep.name} › ${b.displayName || b.name || 'bookmark'}`; walk(embedded(b.explorationState, rep, at) || embedded(b.options, rep, at) || b, { page: null, state: 'normal', visual: b.displayName || b.name || '', kind: 'bookmark', locked: true }, rep, al); if (Array.isArray(b.children)) bm(b.children); });
+      const bm = arr => arr.forEach(b => { if (!b) return; const at = `${rep.name} › ${b.displayName || b.name || 'bookmark'}`; if (!Array.isArray(b.children)) noteBookmark(rep, { ...b, explorationState: typeof b.explorationState === 'string' ? tryParse(b.explorationState) : b.explorationState, options: typeof b.options === 'string' ? tryParse(b.options) : b.options }); walk(embedded(b.explorationState, rep, at) || embedded(b.options, rep, at) || b, { page: null, state: 'normal', visual: b.displayName || b.name || '', kind: 'bookmark', locked: true }, rep, al); if (Array.isArray(b.children)) bm(b.children); });
       bm(val); continue;
     }
     walk(val, childCtx(ctx, key), rep, al);
@@ -889,20 +930,21 @@ export function readLegacyReport(json, name) {
   walk(embedded(json.filters, rep, `${name} › filters`), { ...root, kind: 'filter', visual: { type: 'reportFilter' } }, rep, {});
   walk(embedded(json.config, rep, `${name} › config`), root, rep, {});
   rep.custom = (json.publicCustomVisuals || []).filter(x => typeof x === 'string');
-  const secs = json.sections || [], at = s => (typeof s.ordinal === 'number' ? s.ordinal : secs.indexOf(s));
+  const kok = typeof json.config === 'string' ? tryParse(json.config) : json.config, secs = json.sections || [], at = s => (typeof s.ordinal === 'number' ? s.ordinal : secs.indexOf(s));
   rep.pageOrder = [...secs].sort((a, b) => at(a) - at(b)).map(s => s.displayName || s.name);
+  const acik = kok && Number.isInteger(kok.activeSectionIndex) ? [...secs].sort((a, b) => at(a) - at(b))[kok.activeSectionIndex] : null; if (acik) rep.nav.active = acik.name;
   secs.forEach(sec => {
     rep.pages++;
     const page = sec.displayName || sec.name, cfg = embedded(sec.config, rep, page) || {}, state = pageStateOf(cfg, sec), pc = { page, state, visual: null, kind: null, sec: sec.name, links };
-    if (state === 'hidden') hidden.add(sec.name); popup(rep, page, state, cfg);
+    rep.nav.secs.set(sec.name, { name: page, hid: isHid(cfg) }); if (state === 'hidden') hidden.add(sec.name); popup(rep, page, state, cfg);
     walk(embedded(sec.filters, rep, `${page} › filters`), { ...pc, kind: 'filter', visual: { type: 'pageFilter' } }, rep, {}); walk(cfg, pc, rep, {}); walk(sec.pageBinding, { ...pc, kind: 'filter' }, rep, {});
     (sec.visualContainers || []).forEach(v => {
       const at = `${page} › #${(sec.visualContainers || []).indexOf(v) + 1}`, vc0 = embedded(v.config, rep, at);
-      const vc = vc0 || {}, sv = vc.singleVisual || (vc.singleVisualGroup ? { visualType: 'group' } : {}), visual = visualInfo(sv.visualType, sv.vcObjects, vc.name), c = { ...pc, visual };
+      const vc = vc0 || {}, sv = vc.singleVisual || (vc.singleVisualGroup ? { visualType: 'group' } : {}), visual = visualInfo(sv.visualType, sv.vcObjects, vc.name), c = { ...pc, visual }; if (vc.name) rep.nav.names.add(vc.name); const n0 = rep.refs.length;
       if (!vc.singleVisualGroup && !vc.parentGroupName) offPage(rep, page, sec.width, sec.height, v, visual);
       if (!vc.singleVisualGroup) { countVisual(rep, page, sv.visualType); noData(rep, page, visual, sv); } // grup bir görsel değil, içindekileri toplayan çerçevedir
       if (sv.projections && !sv.prototypeQuery) queryRefs(sv.projections, c, rep);
-      walk(vc, c, rep, {}); walk(embedded(v.filters, rep, `${at} › filters`), { ...c, kind: 'filter' }, rep, {}); walk(embedded(v.query, rep, `${at} › query`), c, rep, {}); walk(embedded(v.dataTransforms, rep, `${at} › dataTransforms`), c, rep, {});
+      walk(vc, c, rep, {}); walk(embedded(v.filters, rep, `${at} › filters`), { ...c, kind: 'filter' }, rep, {}); walk(embedded(v.query, rep, `${at} › query`), c, rep, {}); walk(embedded(v.dataTransforms, rep, `${at} › dataTransforms`), c, rep, {}); if (!sv.projections || !Object.values(sv.projections).some(x => x && x.length)) bare(rep, page, visual, n0);
     });
   });
   // Detaya inme (drillthrough) ve araç ipucu parametreleri: alan çoğunlukla sayfa süzgecinde de yazar; yalnız burada geçen de kullanılıyordur
@@ -913,7 +955,7 @@ export function readLegacyReport(json, name) {
     tmp.unread.forEach(x => unreadable(rep, x));
     rep.refs.push(...tmp.refs.filter(x => !rep.refs.some(y => y.type === x.type && y.name === x.name && y.table === x.table)));
   });
-  reachPages(rep, links, hidden);
+  navProblems(rep); reachPages(rep, links, hidden);
   return rep;
 }
 /** Yeni rapor biçimi (PBIR): definition/pages/<sayfa>/visuals/<görsel>/visual.json
@@ -927,32 +969,33 @@ export function readPbirTexts(files, name) {
     const j = get(f); if (!j) continue; rep.pages++;
     const dir = f.path.replace(/page\.json$/i, '').toLowerCase(), st = pageStateOf(j, null);
     const sec = j.name || dir.split('/').filter(Boolean).pop();
-    pages[dir] = { name: j.displayName || j.name, state: st, sec, w: j.width, h: j.height }; if (st === 'hidden') hidden.add(sec); popup(rep, j.displayName || j.name, st, j);
+    pages[dir] = { name: j.displayName || j.name, state: st, sec, w: j.width, h: j.height }; rep.nav.secs.set(sec, { name: j.displayName || j.name, hid: isHid(j) }); if (st === 'hidden') hidden.add(sec); popup(rep, j.displayName || j.name, st, j);
     const pc = { page: j.displayName || j.name, state: st, visual: null, kind: null, sec, links };
     walk(j.filterConfig, { ...pc, kind: 'filter', visual: { type: 'pageFilter' } }, rep, {}); walk(j.objects, pc, rep, {}); walk(j.visualInteractions, pc, rep, {}); walk(j.pageBinding, { ...pc, kind: 'filter' }, rep, {});
   }
   // Raporun sayfa sırası klasör adında değil pages.json'dadır; orada geçmeyen sayfa sona kalır
-  const idx = files.find(f => /\/pages\/pages\.json$/.test('/' + lp(f))), order = (idx && (get(idx) || {}).pageOrder) || [], rank = p => { const i = order.indexOf(p.sec); return i < 0 ? order.length : i; };
+  const idx = files.find(f => /\/pages\/pages\.json$/.test('/' + lp(f))), sira = (idx && get(idx)) || {}, order = sira.pageOrder || [], rank = p => { const i = order.indexOf(p.sec); return i < 0 ? order.length : i; };
   rep.pageOrder = Object.values(pages).sort((a, b) => rank(a) - rank(b)).map(p => p.name);
   for (const f of files.filter(f => /\/visuals\/[^/]+\/visual\.json$/.test('/' + lp(f)))) {
-    const j = get(f); if (!j) continue;
+    const j = get(f); if (!j) continue; if (j.name) rep.nav.names.add(j.name);
     const pdir = f.path.replace(/visuals\/[^/]+\/visual\.json$/i, '').toLowerCase(), p = pages[pdir] || { name: '?', state: 'normal' }, v = j.visual || {};
     const visual = visualInfo(v.visualType || (j.visualGroup ? 'group' : ''), v.visualContainerObjects, j.name); if (!j.visualGroup) { countVisual(rep, p.name, v.visualType); noData(rep, p.name, visual, v); }
     const ctx = { page: p.name, state: p.state, visual, kind: null, sec: p.sec, links };
     if (!j.visualGroup && !j.parentGroupName && j.position) offPage(rep, p.name, p.w, p.h, j.position, visual);
-    walk(j, ctx, rep, {});
+    const n0 = rep.refs.length; walk(j, ctx, rep, {}); bare(rep, p.name, visual, n0);
     // Telefon düzeni kendi biçimlendirmesini ayrı dosyada tutar (renk, başlık bir ölçüye bağlı olabilir)
     const mob = files.find(x => lp(x) === lp(f).replace(/visual\.json$/, 'mobile.json')), mj = mob && get(mob);
     if (mj) walk(mj, ctx, rep, {});
   }
   for (const f of files.filter(f => /\/bookmarks\/[^/]+\.bookmark\.json$/.test('/' + lp(f)))) {
-    const j = get(f); if (!j) continue;
+    const j = get(f); if (!j) continue; noteBookmark(rep, j);
     walk(j.explorationState || j, { page: null, state: 'normal', visual: j.displayName || j.name || '', kind: 'bookmark', locked: true }, rep, {});
   }
   const main = files.find(f => /(^|\/)definition\/report\.json$/.test(lp(f)));
   if (main) { const j = get(main); if (j) { rep.custom = (j.publicCustomVisuals || []).filter(x => typeof x === 'string'); walk(j.filterConfig, { page: null, state: 'normal', visual: { type: 'reportFilter' }, kind: 'filter' }, rep, {}); walk(j.objects, { page: null, state: 'normal', visual: null, kind: 'format' }, rep, {}); } }
   const ext = files.find(f => /(^|\/)reportextensions\.json$/.test(lp(f)));
   if (ext) { const j = get(ext); if (j) readExtensions(j, rep); }
+  rep.nav.active = sira.activePageName || null; navProblems(rep);
   reachPages(rep, links, hidden);
   return rep;
 }
@@ -1650,7 +1693,7 @@ export function analyze(project) {
   const roleFindings = roleAudit(model);
   return {
     label: project.label, source: project.source || null, hasModel, hasReport, modelUnread, reportUnread: unread, splitLayout, bareTail, nodes, items, tables, tableItems, duplicates, sameExpr, broken, autoDate,
-    reports: reports.map(r => ({ name: r.name, pages: r.pages, visuals: r.visuals, pageOrder: r.pageOrder || [], offPage: r.offPage || [], pageVisuals: r.pageVisuals || {}, custom: r.custom || [], types: r.types || [], popups: r.popups || [], noData: r.noData || [] })), functions: model ? (model.functions || []) : [],
+    reports: reports.map(r => ({ name: r.name, pages: r.pages, visuals: r.visuals, pageOrder: r.pageOrder || [], offPage: r.offPage || [], pageVisuals: r.pageVisuals || {}, custom: r.custom || [], types: r.types || [], popups: r.popups || [], noData: r.noData || [], navBad: r.navBad || [], pinned: r.pinned || [], bare: r.bare || [], cut: r.cut || [] })), fastCombine: !!(model && model.fastCombine), functions: model ? (model.functions || []) : [],
     missing: [...missing.values()], notes: [...(project.notes || []), ...(unread.length ? [{ code: 'reportPartUnreadable', err: true, args: { name: unread.join(', ') } }] : []), ...(modelUnread.length ? [{ code: 'modelPartUnreadable', err: true, args: { name: modelUnread.join(', '), items: modelUnread, why: modelUnread.map(x => (model.unreadWhy || {})[x] || 'unknown') } }] : []), ...(bareTail && !modelUnread.length ? [{ code: 'bareTail', args: {} }] : []), ...(splitLayout ? [{ code: 'splitLayout', args: { name: project.label } }] : []), ...roleFindings.map(roleNote)], binary: !!project.binary, live: !!project.live, roleFindings,
     relationships: model ? model.relationships : [], roles: model ? model.roles : [], roleDefs: model ? (model.roleDefs || []) : [], expressions: model ? (model.expressions || []) : [], dataSources: model ? (model.dataSources || []).map(d => (d.type ? d : dataSourceOf(d))) : []
   };
