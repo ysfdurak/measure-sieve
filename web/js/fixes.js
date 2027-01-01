@@ -1,7 +1,7 @@
 // Measure Sieve · Tek adımda düzeltme: sağlık bulgusunun modelde neyi neye çevireceği.
 // Yalnız sonucu belli olan dört düzeltme. Formül düzeltmesi, formülün tamamı tek bir bölmeden oluşuyorsa önerilir;
 // değişken, toplama ya da koşul varsa susar (yarım anlaşılan formül yeniden yazılmaz).
-import { modelHealth } from './health.js';
+import { checkedHealth } from './settings.js';
 import { tokenizeDax } from './core.js';
 
 export const FIXABLE = ['divide', 'sumId', 'noFormat', 'visibleKey'];
@@ -43,7 +43,7 @@ function soy(x) {
 }
 
 /** Bulunan sorunların modelde yapılacak karşılığı: { code, tur, tablo, ad, eski, yeni }. Kaynak: maskelenmemiş analiz sonucu. */
-export function proposeFixes(R, found = modelHealth(R)) {
+export function proposeFixes(R, found = checkedHealth(R).found) {
   const out = [];
   for (const f of found) {
     if (!FIXABLE.includes(f.code)) continue;

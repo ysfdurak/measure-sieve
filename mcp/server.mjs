@@ -11,7 +11,7 @@ import { promises as fs } from 'node:fs';
 import { McpServer } from '@modelcontextprotocol/server';
 import { StdioServerTransport } from '@modelcontextprotocol/server/stdio';
 import { z } from 'zod';
-import { analyzePaths, readPath } from './files.mjs';
+import { analyzePaths, readPath, stampOf } from './files.mjs';
 import { cleanupPlan, buildCleanFiles, verifyCopy, packCopy } from '../web/js/clean.js';
 import { buildQueries, runQueries, findDesktopPorts, pickPort, compareSnapshots, saveSnapshot, loadSnapshot } from './desktop.mjs';
 import { buildProjects, analyze } from '../web/js/core.js';
@@ -22,7 +22,8 @@ import { makeT, reasonText, noteText, usageText } from '../web/js/i18n.js';
 import { buildLineage } from '../web/js/lineage.js';
 import { explainAll } from '../web/js/explain.js';
 import { chainFor, sourceLabel, visualLabel, queryLabel, missingNames, scriptWarning, healthItems, sizeLine } from '../web/js/docview.js';
-import { modelHealth, modelSize } from '../web/js/health.js';
+import { modelSize } from '../web/js/health.js';
+import { checkedHealth, ruleTitle, ruleWhy, itemKey, problemNote } from '../web/js/settings.js';
 import { proposeFixes, fixText } from '../web/js/fixes.js';
 import { redactedView, redactSecrets } from '../web/js/redact.js';
 import { handoverMarkdown } from '../web/js/docgen.js';
@@ -38,6 +39,7 @@ const KLASORSUZ = 'Dosya erişimi kapalı: sunucu izinli klasör verilmeden baş
 if (!ROOTS.length) console.error(KLASORSUZ);
 
 
+const izinli = k => ROOTS.some(r => k === r || k.startsWith(r.endsWith(path.sep) ? r : r + path.sep));
 async function checkPath(p) {
   const abs = path.resolve(p);
   let real; try { real = await fs.realpath(abs); } catch (e) { throw new Error(`Yol bulunamadı / path not found: ${abs}`); }
@@ -51,9 +53,9 @@ async function checkPath(p) {
 const cache = new Map();
 async function load(paths) {
   const real = []; for (const p of paths) real.push(await checkPath(p));
-  const stamp = (await Promise.all(real.map(async r => { const s = await fs.stat(r); return r + ':' + s.mtimeMs; }))).join('|');
+  const stamp = (await Promise.all(real.map(r => stampOf(r, izinli)))).join('|');
   if (cache.has(stamp)) return cache.get(stamp);
-  const r = await analyzePaths(real);
+  const r = await analyzePaths(real, { allow: izinli });
   cache.set(stamp, r); if (cache.size > 8) cache.delete(cache.keys().next().value);
   return r;
 }
@@ -72,7 +74,7 @@ const MODEL = z.string().optional().describe('Which model to read when the given
 const PATHS = z.array(z.string()).min(1).describe('Paths of PBIT/PBIX/ZIP files, a PBIP folder, model.bim or .tmdl. Several reports connected to the same model can be given.');
 
 function errorNotes(t, r) {
-  return [...r.errors.map(e => noteText(t, { code: e.error, err: true, args: { name: e.label } })), ...r.notes.map(n => noteText(t, n))]
+  return [...(r.settingsProblems || []).map(p => noteText(t, problemNote(p))), ...r.errors.map(e => noteText(t, { code: e.error, err: true, args: { name: e.label } })), ...r.notes.map(n => noteText(t, n))]
     .map(n => `! ${n.title}: ${n.text}`);
 }
 function summary(t, x) {
@@ -117,9 +119,11 @@ server.registerTool('modeli_tara', {
   if (x.broken.length) { out.push('', `### ${t('brk.title', { n: x.broken.length })}`); x.broken.forEach(b => out.push(`- ${b.from} → ${b.refs.join(', ')}`)); }
   if (x.missing.length) { out.push('', `### ${t('miss.title', { n: x.missing.length })}`); missingNames(t, x).forEach(m => out.push(`- ${m}`)); }
   if (x.autoDate) out.push('', `${t('auto.title', { n: x.autoDate })}. ${t('auto.text')}`);
-  const saglik = modelHealth(x), boyut = modelSize(x);
-  if (saglik.length) { out.push('', `### ${t('doc.tab.health')}`); saglik.forEach(f => out.push(`- ${t('hl.' + f.code)} (${f.n}): ${listNames(t, healthItems(t, f), tumu ? 50 : 5)}. ${t('hl.' + f.code + '.why')}`));
+  const { found: saglik, accepted: kabul, stale: bos } = checkedHealth(x), boyut = modelSize(x);
+  if (saglik.length) { out.push('', `### ${t('doc.tab.health')}`); saglik.forEach(f => out.push(`- ${safe(ruleTitle(t, f))} [${f.code}] (${f.n}): ${listNames(t, healthItems(t, f), tumu ? 50 : 5)}. ${safe(ruleWhy(t, f))}`));
     const duz = proposeFixes(x, saglik); if (duz.length) out.push('', `### ${dil === 'en' ? 'Suggested fixes (not applied)' : 'Düzeltme önerileri (uygulanmadı)'} (${duz.length})`, ...duz.slice(0, tumu ? 200 : 15).map(d => `- ${fixText(t, d)}`)); }
+  if (kabul.length) out.push('', `### ${t('set.done', { n: kabul.length })}`, ...kabul.slice(0, tumu ? 200 : 15).map(k => `- ${safe(ruleTitle(t, k.f))}: ${safe(itemKey(k.f.items[k.i] ?? ''))}${k.by.reason ? ' · ' + safe(k.by.reason) : ''}`));
+  bos.forEach(a => out.push(`! ${t('set.' + a.why, { rule: a.rule, item: safe(a.item), until: a.until })}`));
   if (boyut) out.push('', sizeLine(t, boyut));
   return text(out.join('\n'));
 });

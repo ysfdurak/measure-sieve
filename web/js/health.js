@@ -1,4 +1,4 @@
-// Measure Sieve · Model sağlığı: modelin tanımından kesin anlaşılan ve ne yapılacağı belli olan 84 kural.
+// Measure Sieve · Model sağlığı: modelin tanımından kesin anlaşılan ve ne yapılacağı belli olan 85 kural.
 // Kural eklerken: yargı isteyen (ad biçimi, sayı biçimi) kural girmez; bulgu "şu öğede şunu yap" diye bitmelidir.
 // Veri satırı okunmaz. Metinler i18n.js'de: hl.<kod> (ne), hl.<kod>.why (neden, ne yapmalı).
 import { norm, tokenizeDax, scanM, stripM } from './core.js';
@@ -15,7 +15,7 @@ export const HEALTH_RULES = [
   ['autoDate', 'size'], ['relatedCol', 'size'], ['calcColMeasure', 'size'], ['sameColumn', 'size'], ['bidiLarge', 'size'], ['longText', 'size'], ['dateAndTime', 'size'], ['wildDate', 'size'], ['bigTable', 'size'], ['textKey', 'size'], ['manyCalcCols', 'size'], ['dqNoAgg', 'size'],
   ['deadButton', 'report'], ['deadBookmark', 'report'], ['openPage', 'report'], ['pinnedYear', 'report'], ['emptyVisual', 'report'], ['cutVisual', 'report'], ['manyVisuals', 'report'], ['offPage', 'report'], ['popupPage', 'report'], ['noData', 'report'], ['unusedVisual', 'report'], ['noFormat', 'report'], ['noCalendar', 'report'],
   // Düzen: önceliği düşük, en sona yazılır (1.217 gerçek modelde bulguların çoğu buradaydı ve asıl riski gizliyordu)
-  ['doubleCol', 'tidy'], ['wrapper', 'tidy'], ['plusZero', 'tidy'], ['visibleKey', 'tidy'], ['hiddenSpace', 'tidy'], ['sameFormula', 'tidy'], ['extCase', 'tidy'], ['snowflake', 'tidy'], ['emptyCalcGroup', 'tidy'], ['noDesc', 'tidy']
+  ['doubleCol', 'tidy'], ['wrapper', 'tidy'], ['plusZero', 'tidy'], ['visibleKey', 'tidy'], ['hiddenSpace', 'tidy'], ['sameFormula', 'tidy'], ['extCase', 'tidy'], ['snowflake', 'tidy'], ['emptyCalcGroup', 'tidy'], ['noDesc', 'tidy'], ['noAlt', 'tidy']
 ];
 const NUMERIC = new Set(['int64', 'double', 'decimal']);
 // Son sözcüğü bunlardan biri olan sayı bir kimlik ya da dönemdir: toplamı anlamsızdır
@@ -375,6 +375,8 @@ export function modelHealth(R) {
     { const Y = new Date().getFullYear(); (r.pinned || []).filter(o => o.year <= Y && o.year >= Y - 2).forEach(o => add('pinnedYear', { page: o.page, col: o.col, year: String(o.year), why: o.page ? 'page' : 'report' })); }
     (r.bare || []).forEach(o => add('emptyVisual', { page: o.page, type: o.type, title: o.title }));
     (r.cut || []).forEach(o => add('cutVisual', { page: o.page, type: o.type, title: o.title, pct: o.pct }));
+    // Alternatif metin: hiç yazılmamış raporda tek satır, yazılmaya başlanmış raporda eksik kalan sayfalar
+    { const s = Object.entries(r.alt || {}), n = s.reduce((a, [, x]) => a + x.n, 0), ok = s.reduce((a, [, x]) => a + x.ok, 0); if (n && !ok) add('noAlt', { why: 'none', report: r.name, n }); else s.filter(([, x]) => x.ok < x.n).forEach(([page, x]) => add('noAlt', { why: 'page', page, n: x.n - x.ok })); }
     (r.popups || []).forEach(o => add('popupPage', { page: o.page }));
     (r.noData || []).forEach(o => add('noData', { page: o.page, type: o.type, title: o.title }));
     const used = new Set((r.types || []).map(norm)); (r.custom || []).forEach(v => { if (!used.has(norm(v))) add('unusedVisual', v.replace(/[0-9A-F]{16,}$/i, '').replace(/_CV_[0-9A-F_]+$/i, '') || v); });

@@ -411,7 +411,10 @@ Web ve MCP aynı modülleri kullanır; bu yüzden MCP'nin `devir_belgesi` aracı
 
 ### Değişiklik günlüğü
 
-- **1 Ocak 2027 · 1.9.0:** Rapor bağlantıları denetleniyor (`web/js/core.js` → `navProblems`, `pinnedYear`; `web/js/health.js`).
+- **1 Ocak 2027 · 1.9.0:** Ekip ayarları (`web/js/settings.js`) ve rapor bağlantıları denetleniyor (`web/js/core.js` → `navProblems`, `pinnedYear`; `web/js/health.js`).
+  - **Neden kabul edilen bulgu silinmiyor da ayrı listede duruyor?** Sessizce kaybolan uyarı bir süre sonra kimsenin bilmediği bir risk olur. Neden, tarih ve "karşılığı kalmadı" notu listeyi canlı tutar.
+  - **Neden karar tarayıcıda saklanmıyor?** Ölçü adları şirketin bilgisidir ve sayfa "hiçbir şey saklanmaz" der. Karar dosyada durursa ekip ve GitHub da aynı kararı görür.
+  - **Neden özel kural kod değil, koşul?** Başkasının projesindeki kod sayfada çalışmamalı. Yavaşlatabilecek kalıplar (iç içe yineleme) da kabul edilmez.
   - **Neden "silinmiş" demeden önce raporun tamamı aranıyor?** Okunamayan bir sayfa dosyası varsa hedef orada olabilir; o durumda düğme ve yer imi için "yok" denmez.
   - **Neden dilimleyicideki yıl sayılmıyor?** Onu okuyucu değiştirir. Süzgeç bölmesindeki yıl ise çoğu raporda gizlidir ve kimse fark etmeden eski kalır.
   - **Komut satırı neden takılıyordu?** Her bulgu için bütün dosyanın bütün satırları yeniden aranıyordu: 3.000 ölçü × 500.000 satır. Başlıklar artık bir kez okunup dizine yazılıyor.

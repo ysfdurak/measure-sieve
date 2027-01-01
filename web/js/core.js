@@ -779,7 +779,7 @@ function pageStateOf(cfg, sec) {
   const v = cfg && cfg.visibility; if (v === 1 || v === 'HiddenInViewMode') return 'hidden';
   return 'normal';
 }
-function newReport(name) { return { name, refs: [], ext: [], pages: 0, visuals: 0, modelRef: null, pageOrder: [], unread: [], offPage: [], pageVisuals: {}, custom: [], types: [], popups: [], noData: [], nav: { secs: new Map(), names: new Set(), marks: [], buttons: [], active: null }, navBad: [], pinned: [], bare: [], cut: [] }; }
+function newReport(name) { return { name, refs: [], ext: [], pages: 0, visuals: 0, modelRef: null, pageOrder: [], unread: [], offPage: [], pageVisuals: {}, custom: [], types: [], popups: [], noData: [], nav: { secs: new Map(), names: new Set(), marks: [], buttons: [], active: null }, navBad: [], pinned: [], bare: [], cut: [], alt: {} }; }
 const DECOR = /^(?:visual|textbox|shape|basicShape|image|actionButton|group|bookmarkNavigator|pageNavigator|)$/i;
 /** Yerleşik veri görselinde hiç alan yok: okuyucu boş çerçeve görür. Özel görsel ve düğme türleri alan istemeyebilir, sayılmaz. */
 const NEEDS_FIELD = /^(?:card|multiRowCard|kpi|gauge|tableEx|pivotTable|slicer|listSlicer|textSlicer|advancedSlicerVisual|cardVisual|pieChart|donutChart|funnel|treemap|map|filledMap|azureMap|ribbonChart|waterfallChart|scatterChart|lineChart|areaChart|stackedAreaChart|barChart|columnChart|(?:clustered|stacked|hundredPercentStacked)(?:Bar|Column)Chart|line(?:Clustered|Stacked)ColumnComboChart)$/;
@@ -797,6 +797,8 @@ function pinnedYear(cond, ctx, rep) {
   gez(cond); const ad = [...adlar]; if (ad.length !== 1 || !YEAR_COL.test(ad[0].trim()) || !lits.length || lits.some(Number.isNaN)) return;
   const son = Math.max(...lits); if (!rep.pinned.some(o => o.page === ctx.page && o.col === ad[0] && o.year === son)) rep.pinned.push({ page: ctx.page || '', col: ad[0], year: son });
 }
+/** Veri görselinin alternatif metni (ekran okuyucunun okuduğu açıklama): sayfa başına { n, yazılı } */
+const noteAlt = (rep, page, type, objs) => { if (DECOR.test(type || '')) return; const s = rep.alt[page] || (rep.alt[page] = { n: 0, ok: 0 }); s.n++; if ((Array.isArray(objs && objs.general) ? objs.general : []).some(g => { const a = g && g.properties && g.properties.altText; if (!a) return false; const l = literalOf(a); return l == null || !!l.trim(); })) s.ok++; };
 /** Sayfadaki veri görseli sayısı; metin kutusu, şekil, resim ve düğme veri sorgulamaz. */
 const countVisual = (rep, page, type) => { rep.visuals++; if (type && !rep.types.includes(type)) rep.types.push(type); if (!/^(?:textbox|shape|basicShape|image|actionButton|group|bookmarkNavigator|pageNavigator|)$/i.test(type || '')) rep.pageVisuals[page] = (rep.pageVisuals[page] || 0) + 1; };
 /** Sayfa alanının tamamen dışında kalan görsel: okuyucu göremez ama rapor onu yükler. Gruptaki görselin konumu gruba göredir, bakılmaz. */
@@ -942,7 +944,7 @@ export function readLegacyReport(json, name) {
       const at = `${page} › #${(sec.visualContainers || []).indexOf(v) + 1}`, vc0 = embedded(v.config, rep, at);
       const vc = vc0 || {}, sv = vc.singleVisual || (vc.singleVisualGroup ? { visualType: 'group' } : {}), visual = visualInfo(sv.visualType, sv.vcObjects, vc.name), c = { ...pc, visual }; if (vc.name) rep.nav.names.add(vc.name); const n0 = rep.refs.length;
       if (!vc.singleVisualGroup && !vc.parentGroupName) offPage(rep, page, sec.width, sec.height, v, visual);
-      if (!vc.singleVisualGroup) { countVisual(rep, page, sv.visualType); noData(rep, page, visual, sv); } // grup bir görsel değil, içindekileri toplayan çerçevedir
+      if (!vc.singleVisualGroup) { countVisual(rep, page, sv.visualType); noData(rep, page, visual, sv); noteAlt(rep, page, sv.visualType, sv.vcObjects); } // grup bir görsel değil, içindekileri toplayan çerçevedir
       if (sv.projections && !sv.prototypeQuery) queryRefs(sv.projections, c, rep);
       walk(vc, c, rep, {}); walk(embedded(v.filters, rep, `${at} › filters`), { ...c, kind: 'filter' }, rep, {}); walk(embedded(v.query, rep, `${at} › query`), c, rep, {}); walk(embedded(v.dataTransforms, rep, `${at} › dataTransforms`), c, rep, {}); if (!sv.projections || !Object.values(sv.projections).some(x => x && x.length)) bare(rep, page, visual, n0);
     });
@@ -979,7 +981,7 @@ export function readPbirTexts(files, name) {
   for (const f of files.filter(f => /\/visuals\/[^/]+\/visual\.json$/.test('/' + lp(f)))) {
     const j = get(f); if (!j) continue; if (j.name) rep.nav.names.add(j.name);
     const pdir = f.path.replace(/visuals\/[^/]+\/visual\.json$/i, '').toLowerCase(), p = pages[pdir] || { name: '?', state: 'normal' }, v = j.visual || {};
-    const visual = visualInfo(v.visualType || (j.visualGroup ? 'group' : ''), v.visualContainerObjects, j.name); if (!j.visualGroup) { countVisual(rep, p.name, v.visualType); noData(rep, p.name, visual, v); }
+    const visual = visualInfo(v.visualType || (j.visualGroup ? 'group' : ''), v.visualContainerObjects, j.name); if (!j.visualGroup) { countVisual(rep, p.name, v.visualType); noData(rep, p.name, visual, v); noteAlt(rep, p.name, v.visualType, v.visualContainerObjects); }
     const ctx = { page: p.name, state: p.state, visual, kind: null, sec: p.sec, links };
     if (!j.visualGroup && !j.parentGroupName && j.position) offPage(rep, p.name, p.w, p.h, j.position, visual);
     const n0 = rep.refs.length; walk(j, ctx, rep, {}); bare(rep, p.name, visual, n0);
@@ -1036,9 +1038,10 @@ async function readCopilot(model, key, es) {
  * definition.pbir içindeki datasetReference.byPath'ten okunur.
  */
 export async function extractGroup(g) {
-  const res = { label: g.label, kind: g.kind || 'folder', models: [], reports: [], lostReports: [], notes: [], binaryModel: false, live: false, source: g };
+  const res = { label: g.label, kind: g.kind || 'folder', models: [], reports: [], lostReports: [], notes: [], binaryModel: false, live: false, source: g, settings: [] };
   const es = g.entries.filter(e => !SKIP_DIR.test(e.path));
   const base = e => e.path.split('/').pop().toLowerCase();
+  for (const e of es.filter(e => base(e) === 'measure-sieve.json')) { try { res.settings.push({ name: e.path, text: decode(await e.read()) }); } catch { res.settings.push({ name: e.path, text: '' }); } }   // ekip ayarları (settings.js)
   res.binaryModel = es.some(e => base(e) === 'datamodel');
   res.live = es.some(e => base(e) === 'connections');
 
@@ -1078,7 +1081,7 @@ export async function extractGroup(g) {
 
   // Raporlar
   // Adı ne olursa olsun kökteki .json dosyasına içeriğinden bakılır: "sections" varsa eski biçim rapordur; yoksa atlandığı söylenir
-  const known = /^(report|layout|version|page|pages|visual|mobile|bookmarks|reportextensions|definition|diagramlayout|.*\.bookmark|localsettings|editorsettings|metadata|settings)(\.json)?$/i, otherReports = [];
+  const known = /^(report|layout|version|page|pages|visual|mobile|bookmarks|reportextensions|definition|diagramlayout|.*\.bookmark|localsettings|editorsettings|metadata|settings|measure-sieve)(\.json)?$/i, otherReports = [];
   for (const e of es.filter(e => !e.path.includes('/') && /\.json$/i.test(e.path) && !known.test(e.path) && !/^\[/.test(e.path))) {
     let j = null, s = ''; try { s = decode(await e.read()); j = parseJson(s); } catch (err) { /* aşağıda bildirilir */ }
     if ((j && Array.isArray(j.sections)) || (!j && /"sections"\s*:/.test(s))) otherReports.push(e); // bozuk ama rapor olduğu belli dosya da aşağıda "okunamadı" sayılır
@@ -1693,7 +1696,7 @@ export function analyze(project) {
   const roleFindings = roleAudit(model);
   return {
     label: project.label, source: project.source || null, hasModel, hasReport, modelUnread, reportUnread: unread, splitLayout, bareTail, nodes, items, tables, tableItems, duplicates, sameExpr, broken, autoDate,
-    reports: reports.map(r => ({ name: r.name, pages: r.pages, visuals: r.visuals, pageOrder: r.pageOrder || [], offPage: r.offPage || [], pageVisuals: r.pageVisuals || {}, custom: r.custom || [], types: r.types || [], popups: r.popups || [], noData: r.noData || [], navBad: r.navBad || [], pinned: r.pinned || [], bare: r.bare || [], cut: r.cut || [] })), fastCombine: !!(model && model.fastCombine), functions: model ? (model.functions || []) : [],
+    reports: reports.map(r => ({ name: r.name, pages: r.pages, visuals: r.visuals, pageOrder: r.pageOrder || [], offPage: r.offPage || [], pageVisuals: r.pageVisuals || {}, custom: r.custom || [], types: r.types || [], popups: r.popups || [], noData: r.noData || [], navBad: r.navBad || [], pinned: r.pinned || [], bare: r.bare || [], cut: r.cut || [], alt: r.alt || {} })), fastCombine: !!(model && model.fastCombine), functions: model ? (model.functions || []) : [],
     missing: [...missing.values()], notes: [...(project.notes || []), ...(unread.length ? [{ code: 'reportPartUnreadable', err: true, args: { name: unread.join(', ') } }] : []), ...(modelUnread.length ? [{ code: 'modelPartUnreadable', err: true, args: { name: modelUnread.join(', '), items: modelUnread, why: modelUnread.map(x => (model.unreadWhy || {})[x] || 'unknown') } }] : []), ...(bareTail && !modelUnread.length ? [{ code: 'bareTail', args: {} }] : []), ...(splitLayout ? [{ code: 'splitLayout', args: { name: project.label } }] : []), ...roleFindings.map(roleNote)], binary: !!project.binary, live: !!project.live, roleFindings,
     relationships: model ? model.relationships : [], roles: model ? model.roles : [], roleDefs: model ? (model.roleDefs || []) : [], expressions: model ? (model.expressions || []) : [], dataSources: model ? (model.dataSources || []).map(d => (d.type ? d : dataSourceOf(d))) : []
   };

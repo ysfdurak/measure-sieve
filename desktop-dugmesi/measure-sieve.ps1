@@ -216,6 +216,19 @@ function Read-Pbip($list, [string]$path) {
   return "$model/model.bim"
 }
 
+# ---------- Ekip ayarları: raporun yanındaki measure-sieve.json ----------
+function Get-SettingsPath { if ($File) { Join-Path (Split-Path -Parent $File) 'measure-sieve.json' } else { $null } }
+function Read-Settings { $p = Get-SettingsPath; if ($p -and (Test-Path -LiteralPath $p -PathType Leaf)) { [System.IO.File]::ReadAllText($p, $utf8) } else { $null } }
+function JsonOrNull($s) { if ($null -eq $s) { 'null' } else { Json ([string]$s) } }
+# Sayfanın okuduğu metin dosyadakiyle aynıysa yazar: iki pencere ya da iki kişi birbirinin kararını silmesin
+function Save-Settings([string]$text, $was) {
+  $p = Get-SettingsPath; if (-not $p) { return '{"is":"ayar","kod":"dosyaYok","ad":"","metin":null}' }
+  $now = Read-Settings
+  if (($null -eq $now) -ne ($null -eq $was) -or ($null -ne $now -and [string]$now -cne [string]$was)) { return '{"is":"ayar","kod":"degisti","ad":' + (Json $p) + ',"metin":' + (JsonOrNull $now) + '}' }
+  try { [System.IO.File]::WriteAllText($p, $text, $utf8) } catch { return '{"is":"ayar","kod":"hata","hata":' + (Json (Get-Message $_)) + ',"ad":' + (Json $p) + ',"metin":' + (JsonOrNull $now) + '}' }
+  return '{"is":"ayar","ad":' + (Json $p) + ',"metin":' + (Json $text) + '}'
+}
+
 # ---------- Okuma: model + sayfalar → sayfanın anladığı veri ----------
 function Get-Data {
   $proc = Get-DesktopProcess; $script:proc = $proc
@@ -240,7 +253,7 @@ function Get-Data {
   $script:name = if ($File) { Split-Path -Leaf $File } else { 'Power BI Desktop' }
   $saved = if ($File -and -not $why) { (Get-Item -LiteralPath $File).LastWriteTime } else { $null }
   if ($saved -and $File -match '\.pbip$') { $d = Split-Path -Parent $File; $saved = (Get-ChildItem -LiteralPath $d -Recurse -File -Filter '*.json' | Sort-Object LastWriteTime -Descending | Select-Object -First 1).LastWriteTime }
-  return '{"name":' + (Json $name) + ',"savedAt":' + (Json $(if ($saved) { $saved.ToString('yyyy-MM-ddTHH:mm:ss') } else { '' })) + ',"why":' + (Json $why) + $(if ($sizes) { ',"boyut":' + $sizes }) + $(if ($stats) { ',"sayim":' + $stats }) + ',"entries":[' + ($list -join ',') + ']}'
+  return '{"name":' + (Json $name) + ',"savedAt":' + (Json $(if ($saved) { $saved.ToString('yyyy-MM-ddTHH:mm:ss') } else { '' })) + ',"why":' + (Json $why) + $(if ($sizes) { ',"boyut":' + $sizes }) + $(if ($stats) { ',"sayim":' + $stats }) + ',"ayar":' + (JsonOrNull (Read-Settings)) + ',"entries":[' + ($list -join ',') + ']}'
 }
 
 # ---------- Açık modelden ölçü silme ve geri alma ----------
@@ -351,6 +364,7 @@ function Get-Message($err) { $e = $err.Exception; while ($e.InnerException) { $e
 # Sayfadan gelen isteği yapar, sayfaya gidecek yanıtı döndürür
 function Invoke-Request([string]$json) {
   $q = $json | ConvertFrom-Json; $extra = ''
+  if ($q.is -eq 'ayar') { return (Save-Settings ([string]$q.metin) $q.onceki) }   # model yeniden okunmaz
   try {
     switch ($q.is) {
       'sil' { Remove-Measures @($q.olculer); $extra = ',"silinen":' + @($q.olculer).Count }

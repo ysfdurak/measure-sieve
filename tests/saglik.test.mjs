@@ -1,12 +1,14 @@
-// Model sağlığı: 84 kuralın her biri bulduğunda yazar, doğru modelde susar.
+// Model sağlığı: 85 kuralın her biri bulduğunda yazar, doğru modelde susar.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { extractGroup, buildProjects, analyze } from '../web/js/core.js';
-import { modelHealth, modelSize, HEALTH_RULES } from '../web/js/health.js';
+import { modelHealth as tumSaglik, modelSize, HEALTH_RULES } from '../web/js/health.js';
 import { columnSizes } from '../web/js/pbix.js';
 import { healthHtml, healthItems, sizeLine } from '../web/js/docview.js';
 import { makeT } from '../web/js/i18n.js';
 
+// Deneme raporlarında alternatif metin yoktur; noAlt ayrı testte (ayarlar.test.mjs)
+const modelHealth = R => tumSaglik(R).filter(f => f.code !== 'noAlt');
 const enc = s => new TextEncoder().encode(JSON.stringify(s));
 const col = (name, dataType = 'string', o = {}) => ({ name, dataType, sourceColumn: name, summarizeBy: 'none', ...o });
 const m1 = (name, expression, o = {}) => ({ name, expression, description: 'x', formatString: '0.0', ...o });
@@ -138,7 +140,7 @@ test('Susması gereken yerler: sayıya bölme, yorum ve metindeki "/", silme ada
   assert.deepEqual((await run(md => md.expressions.push({ name: 'RangeStart', kind: 'm', expression: '1' }))).codes, []);
 });
 test('Model okunamadıysa boş; her kuralın iki dilde metni var; ekran adları kaçışlar', async () => {
-  assert.deepEqual(modelHealth({ hasModel: false }), []); assert.equal(HEALTH_RULES.length, 84);
+  assert.deepEqual(modelHealth({ hasModel: false }), []); assert.equal(HEALTH_RULES.length, 85);
   for (const l of ['tr', 'en']) { const t = makeT(l); HEALTH_RULES.forEach(([c, g]) => ['hl.' + c, `hl.${c}.why`, 'hl.g.' + g].forEach(k => assert.notEqual(t(k), k))); }
   assert.ok(HEALTH_RULES.every(([c]) => makeT('tr')('hl.' + c) !== makeT('en')('hl.' + c)));
   const { R, H } = await run(...measure('<img src=x>', '[Ciro] / [Ciro]')), html = healthHtml(makeT('en'), R);
@@ -196,7 +198,7 @@ test('Aynı üç kural yeni rapor biçiminde (PBIR); özel görsel definition/re
 });
 test('Düzen önerileri en sonda: önceliği düşük kurallar asıl bulguların önüne geçmez', () => {
   const g = HEALTH_RULES.map(r => r[1]), ilk = g.indexOf('tidy'); assert.ok(ilk > 0 && g.slice(ilk).every(x => x === 'tidy'));
-  assert.deepEqual(HEALTH_RULES.slice(ilk).map(r => r[0]), ['doubleCol', 'wrapper', 'plusZero', 'visibleKey', 'hiddenSpace', 'sameFormula', 'extCase', 'snowflake', 'emptyCalcGroup', 'noDesc']);
+  assert.deepEqual(HEALTH_RULES.slice(ilk).map(r => r[0]), ['doubleCol', 'wrapper', 'plusZero', 'visibleKey', 'hiddenSpace', 'sameFormula', 'extCase', 'snowflake', 'emptyCalcGroup', 'noDesc', 'noAlt']);
 });
 test('Tarih tablosu olarak işaretli tablo okunur: başka tabloya bağlı takvimde tiFactDate susar (31 Aralık 2026)', async () => {
   const kur = isaret => md => { md.tables.push({ name: 'Dönem', columns: [key('Gün', 'dateTime')], partitions: m('#table({}, {})') }); md.relationships.push({ name: 'd', fromTable: 'Takvim', fromColumn: 'Gün', toTable: 'Dönem', toColumn: 'Gün' }); C(md, 'Takvim', 'Gün').isHidden = true; if (isaret) T(md, 'Takvim').dataCategory = 'Time'; measure('YBB', 'TOTALYTD([Ciro], Takvim[Gün])')[0](md); };

@@ -8,6 +8,7 @@ import { buildLineage } from './lineage.js';
 import { explainAll } from './explain.js';
 import { docHeadHtml, docTabsHtml, docBodyHtml, exportHtml, defaultStart, DOC_TABS, sampleByStatus, cleanResultHtml, listed, sieveHtml, mapStep, docFileName, mbText, sameExtraction, missingNames, resultTsv, scriptWarning, pendingEdits } from './docview.js';
 import { proposeFixes } from './fixes.js';
+import { parseSettings, mergeSettings, settingsText, emptySettings, checkedHealth, acceptedFor, nodeKeys, itemKey, problemNote, isSettingsPath, SETTINGS_FILE } from './settings.js';
 import { editable } from './edit.js';
 import { handoverMarkdown, handoverHtml } from './docgen.js';
 import { redactedView, redactSecrets } from './redact.js';
@@ -39,7 +40,7 @@ function applyStatic() {
 }
 
 /* ---------- Durum ---------- */
-const state = { extractions: [], projects: [], pi: 0, res: null, view: null, // res: asıl sonuç (plan, betik, kopya) · view: maskelenmiş hâli (ekrana ve belgeye giden her şey)
+const state = { setOps: [], setLoose: [], setUi: { ask: '', open: '', msg: '', err: '' }, extractions: [], projects: [], pi: 0, res: null, view: null, // res: asıl sonuç (plan, betik, kopya) · view: maskelenmiş hâli (ekrana ve belgeye giden her şey)
   tab: 'measure', filter: 'all', q: '', open: new Set(), selected: new Set(), answered: new Set(), allGroups: new Set(), sample: true, loadNotes: [], busy: false, limit: PAGE, edit: null,
   sort: { k: 'status', dir: 1 }, desk: null, live: { busy: '', ask: false, msg: '', err: '', undo: 0 },
   mode: /^#(belgele|document)$/i.test(location.hash) ? 'doc' : 'clean', doc: { tab: 'lineage', start: null, q: '', by: '', to: '', msg: '' }, lin: null, ex: null };
@@ -55,11 +56,34 @@ const key = (kind, id) => (kind === 'table' ? 't:' : 'n:') + id;
 /** Kurumda bir modele birkaç rapor bağlı olur. Yalnız biri yüklüyse "kullanılmıyor" onun için doğrudur: başka rapor olup olmadığı sorulur,
  *  cevap gelene kadar adaylar kendiliğinden seçilmez ve "bozulan yok" denmez (MSV-02). Örnek model kurgudur, sorulmaz. */
 const askReports = () => !!state.res && state.res.hasModel && !notFullyRead(state.res) && !state.sample && state.res.reports.length < 2 && !state.answered.has(state.pi);
-const selectCandidates = () => state.res.items.filter(n => n.kind === 'measure' && CANDIDATE(n.status) && n.origin !== 'reportOnly').forEach(n => state.selected.add(key('node', n.id)));
+const selectCandidates = () => state.res.items.filter(n => n.kind === 'measure' && CANDIDATE(n.status) && !keptBy(n) && n.origin !== 'reportOnly').forEach(n => state.selected.add(key('node', n.id)));
+/* ---------- Ekip ayarları (measure-sieve.json) ---------- */
+/** Okunan dosyalar + bu sayfada verilen kararlar. Kararlar işlem olarak tutulur: dosya arada değişirse yenisine yeniden uygulanır. */
+function readSettings() {
+  const files = [...state.extractions.flatMap(x => x.settings || []), ...state.setLoose].map(f => ({ name: f.name, ...parseSettings(f.text, f.name) }));
+  state.setProblems = files.flatMap(f => f.problems); state.setNames = files.filter(f => !f.failed).map(f => f.name);
+  const s = files.some(f => !f.failed) || state.setOps.length ? mergeSettings(files.map(f => f.settings)) : null, eq = (a, b) => ['rule', 'item', 'model', 'until'].every(k => (a[k] || '') === (b[k] || ''));
+  if (s) state.setOps.forEach(o => { if (o.add) { if (!s.accepted.some(a => eq(a, o.add))) s.accepted.push(o.add); } else s.accepted = s.accepted.filter(a => !eq(a, o.del)); });
+  state.settings = s;
+}
+function applySettings() { [state.res, state.view].forEach(r => { if (r) r.settings = state.settings; }); }
+const sameOp = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+function decide(op) {
+  const ters = op.add ? { del: op.add } : { add: op.del }, i = state.setOps.findIndex(o => sameOp(o, ters));
+  if (i >= 0) state.setOps.splice(i, 1); else state.setOps.push(op);
+  readSettings(); applySettings(); Object.assign(state.setUi, { ask: '', msg: '', err: '' });
+}
+/** "Kullanılmıyor" denen ama ekibin bilerek tuttuğu öğe */
+const keptBy = n => acceptedFor(state.settings, 'unused', nodeKeys(n), state.res ? state.res.label : '');
+function addSettingsText(name, text) {
+  const p = parseSettings(text, name); if (p.failed) { state.loadNotes = p.problems.map(problemNote); return false; }
+  state.setLoose = [{ name, text }]; readSettings(); applySettings(); Object.assign(state.setUi, { msg: t('set.loaded'), err: '', ask: '' });
+  if (state.res) { state.selected = new Set([...state.selected].filter(k => !keptBy(k[0] === 't' ? state.res.tables[+k.slice(2)] : state.res.nodes[+k.slice(2)]))); } return true;
+}
 /** fresh: az önce yüklenen dosyalar. Sonuç onlara geçer; yoksa yeni dosya yalnız listeye eklenmiş gibi görünürdü. */
 function setProjects(extractions, fresh = []) {
   const { projects, notes } = buildProjects(extractions);
-  state.projects = projects; state.projectNotes = notes; state.answered = new Set();   // dosya listesi değişti: soru yeniden sorulur
+  state.projects = projects; state.projectNotes = notes; readSettings(); state.answered = new Set();   // dosya listesi değişti: soru yeniden sorulur
   const best = projects.reduce((b, p, i) => (p.model && p.reports.length && (b < 0 || !projects[b].reports.length)) ? i : b, -1);
   const pick = newestProject(projects, fresh);
   selectProject(pick >= 0 ? pick : best >= 0 ? best : 0);
@@ -67,7 +91,7 @@ function setProjects(extractions, fresh = []) {
 function selectProject(i) {
   state.pi = i;
   const p = state.projects[i];
-  state.res = p ? analyze(p) : null; state.view = redactedView(state.res); resetClean(); state.lin = null; state.ex = null; state.doc.q = ''; state.doc.msg = '';
+  state.res = p ? analyze(p) : null; state.view = redactedView(state.res); applySettings(); resetClean(); state.lin = null; state.ex = null; state.doc.q = ''; state.doc.msg = '';
   state.selected = new Set(); state.allGroups = new Set(); state.filter = 'all'; state.q = ''; state.limit = PAGE; $('#search').value = '';
   if (state.res) {
     if (!askReports()) selectCandidates();
@@ -93,6 +117,8 @@ async function ingest(items) {
   if (!items.length) return;
   const groups = [], notes = [], loose = [], shut = []; let flat = false;
   if (typeof window.JSZip === 'undefined' && items.some(i => /\.(pbit|pbix|zip)$/i.test(i.file.name))) { state.loadNotes = [{ code: 'zipMissing', err: true }]; render(); return; }
+  // Ayar dosyası tek başına da yüklenebilir; modelin yanına eklenir, modelin yerine geçmez
+  if (items.every(i => isSettingsPath(i.file.name))) { const f = items[items.length - 1].file; if (f.size > 5e6) { state.loadNotes = [{ code: 'tooLarge', err: true, args: { name: f.name } }]; render(); return; } const ok = addSettingsText(f.name, await f.text()); if (ok) state.loadNotes = []; render(); return; }
   setBusy(true);
   try {
     for (const it of items) {
@@ -184,7 +210,7 @@ function renderTop() {
   const items = itemsOfTab(), n = s => items.filter(x => x.status === s).length, cand = n('unused') + n('chain'), rev = n('review');
   // Model ya da rapor tam okunamadıysa ilk söylenen budur; "0 tanesi kullanılmıyor" temiz bir modelin sonucu gibi okunuyordu (olcu-elegi-3-06)
   const isStop = x => x.code === 'modelPartUnreadable' || x.code === 'reportPartUnreadable', stop = R.notes.filter(isStop);
-  const notes = [...state.loadNotes, ...(state.projectNotes || []), ...R.notes.filter(x => !isStop(x))];
+  const notes = [...state.loadNotes, ...(state.setProblems || []).map(problemNote), ...(state.projectNotes || []), ...R.notes.filter(x => !isStop(x))];
   let head;
   if (!R.hasModel && notes.some(x => x.code === 'emptyModel')) head = esc(t('head.emptyModel'));
   else if (!R.hasModel) head = esc(t('head.noModel', { n: R.items.filter(x => x.kind === 'measure').length }));
@@ -312,6 +338,12 @@ async function onHost(m) {
   if (!m || typeof m !== 'object') return;
   const L = state.live;
   if (m.is === 'veri') { L.busy = ''; L.ask = false; L.fix = ''; L.undo = m.geri || 0; L.undoKind = m.geriTur || 'sil'; L.err = ''; state.edit = { ...yeniEdit(), q: state.edit.q }; L.msg = m.silinen ? t('live.done', { n: m.silinen }) : m.duzelen ? t('fix.done', { n: m.duzelen }) : m.dondu ? t(m.donen === 'duzelt' ? 'fix.undone' : 'live.undone', { n: m.dondu }) : ''; await loadDesktop(m.veri); if (m.silinen || m.dondu) $('#panel').focus({ preventScroll: true }); }
+  if (m.is === 'ayar') {
+    L.busy = ''; const U = state.setUi; U.msg = U.err = ''; state.desk.ayar = m.metin == null ? null : m.metin;
+    if (state.deskX) state.deskX.settings = m.metin == null ? [] : [{ name: m.ad, text: m.metin }];
+    if (m.kod === 'degisti') U.err = t('set.changed'); else if (m.kod) U.err = t('set.fail', { why: m.kod === 'dosyaYok' ? t('set.noFile') : m.hata || '' }); else { state.setOps = []; state.setLoose = []; U.msg = t('set.saved', { name: m.ad }); }
+    readSettings(); applySettings(); render(); const b = $('#setSave'); if (b && state.mode === 'doc') b.focus(); return;
+  }
   if (m.is === 'hata') { L.busy = ''; L.ask = false; L.fix = ''; L.err = m.kod === 'degisti' ? t('live.changed') : m.kod === 'baglanti' ? t('live.gone') : t('live.fail', { why: m.metin || '' }); if (m.veri) await loadDesktop(m.veri); else { render(); if (!state.res) { $('#notices').innerHTML = `<div class="notice err"><b>${esc(L.err)}</b></div>`; document.documentElement.classList.add('hazir'); } } }
 }
 /** Yenileme kullanıcının yerini bozmaz: seçim, süzgeç, sıralama ve açık satırlar adla geri konur. */
@@ -355,7 +387,7 @@ function detailHtml(x, R) {
     ${x.sameExpr.length ? `<div><h3>${esc(t('d.sameExpr'))}</h3>${jumpList(x.sameExpr, R)}</div>` : ''}
     ${x.usedBy.size ? `<div><h3>${esc(t('d.usedBy'))}</h3>${jumpList(x.usedBy, R)}</div>` : ''}
     ${x.uses.size ? `<div><h3>${esc(t('d.uses'))}</h3>${jumpList(x.uses, R)}</div>` : ''}
-    ${R.hasModel && x.origin !== 'reportOnly' ? `<div><button class="btn" type="button" data-lin="node:${esc(x.id)}">${esc(t('d.lineage'))}</button></div>` : ''}
+    ${R.hasModel && x.origin !== 'reportOnly' ? `<div class="btns"><button class="btn" type="button" data-lin="node:${esc(x.id)}">${esc(t('d.lineage'))}</button>${CANDIDATE(x.status) ? `<button class="btn" type="button" data-keep="${esc(x.id)}">${esc(t(keptBy(x) ? 'set.unkeep' : 'set.keep'))}</button>` : ''}</div>` : ''}
   </div>`;
 }
 function renderList() {
@@ -372,6 +404,7 @@ function renderList() {
     if (!isTable && x.kind === 'column' && x.calculated) tags.push(`<span class="tag">${esc(t('tag.calc'))}</span>`);
     if (!isTable && x.origin === 'report') tags.push(`<span class="tag">${esc(t('tag.reportMeasure'))}</span>`);
     if (!isTable && x.duplicates && x.duplicates.length) tags.push(`<span class="tag dup">${esc(t('tag.dup'))}</span>`);
+    const kept = CANDIDATE(x.status) && keptBy(x); if (kept) tags.push(`<span class="tag" title="${esc(kept.reason || '')}">${esc(t('set.kept'))}</span>`);
     if (!isTable && x.unresolved.length && R.hasModel) tags.push(`<span class="tag bad">${esc(t('tag.broken'))}</span>`);
     const sub = isTable ? '' : (x.table ? esc(x.table) + ' · ' : '');
     const disabled = (!isTable && x.origin === 'reportOnly') || !R.hasModel;
@@ -501,7 +534,7 @@ function diagramHint() { const w = document.querySelector('.diagramwrap'), h = $
 window.addEventListener('resize', diagramHint);
 const yeniEdit = () => ({ ask: '', id: null, name: '', sel: new Set(), q: '', folder: '', format: '', description: '', hidden: '' });
 state.edit = yeniEdit();
-function docLive() { state.doc.live = host ? { ...state.live, ask: state.live.fix || '' } : null; state.doc.edit = state.edit; state.doc.liveRes = host ? state.res : null; if (!host && state.doc.tab === 'edit') state.doc.tab = 'lineage'; }
+function docLive() { state.doc.live = host ? { ...state.live, ask: state.live.fix || '' } : null; state.doc.edit = state.edit; state.doc.set = { ...state.setUi, dirty: state.setOps.length, names: state.setNames || [], host: !!host }; state.doc.liveRes = host ? state.res : null; if (!host && state.doc.tab === 'edit') state.doc.tab = 'lineage'; }
 // Yazılan değer çizimler arasında durur; alan değişince eski plan ekrandan kalkar (gösterilenden başkası uygulanmasın)
 document.addEventListener('input', e => {
   const el = e.target, ed = state.edit, alan = { edId: 'id', edName: 'name', edFolder: 'folder', edFormat: 'format', edDesc: 'description', edHidden: 'hidden' }[el.id];
@@ -510,7 +543,7 @@ document.addEventListener('input', e => {
   else if (el.id === 'edSearch') { ed.q = el.value; const at = el.selectionStart; renderDocBody(); const y = $('#edSearch'); y.focus(); y.setSelectionRange(at, at); return; } else return;
   if (ed.ask) { ed.ask = ''; const b = $('#edAsk') || document.querySelector('#docBody [role=alert]'); if (b) b.remove(); }
 });
-function renderDocBody() { docLive(); const d = docData(); if (d) $('#docBody').innerHTML = docBodyHtml(t, d.R, d.L, d.EX, state.doc); }
+function renderDocBody() { docLive(); const d = docData(); if (!d) return; const ad = x => x.dataset.rule || x.id, acik = new Set([...document.querySelectorAll('#docBody details[open]')].map(ad)); $('#docBody').innerHTML = docBodyHtml(t, d.R, d.L, d.EX, state.doc); document.querySelectorAll('#docBody details').forEach(x => { if (ad(x) && acik.has(ad(x))) x.open = true; }); }   // kullanıcının açtığı kart kapanmasın
 function render() { renderDesk(); renderMode(); renderTop(); renderList(); renderPanel(); renderDoc(); }
 function setMode(m, opts = {}) {
   state.mode = m; renderMode(); if (m === 'doc') renderDoc(); else { renderTop(); renderList(); renderPanel(); }
@@ -528,6 +561,24 @@ function openLineage(kind, id) {
   const on = document.querySelector('.lchip.on') || $('#linStart'); if (on) on.focus({ preventScroll: true }); // ekran yeniden çizildi: klavye odağı seçilen öğede kalır
   const g = $('#docBody'); if (g) g.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
 }
+document.addEventListener('click', e => {
+  const el = e.target.closest('[data-ok],[data-okundo],[data-keep],#okNo,#setDown,#setLoad,#setSave'); if (!el || !state.view) return;
+  const U = state.setUi, R = state.view, ciz = sec => { renderDocBody(); const b = sec && document.querySelector(sec); if (b) b.focus(); };
+  if (el.dataset.ok) { U.ask = el.dataset.ok + '|' + el.dataset.i; U.open = el.dataset.ok; U.msg = U.err = ''; ciz('#okReason'); return; }
+  if (el.id === 'okNo') { const [c, i] = U.ask.split('|'); U.ask = ''; ciz(`[data-ok="${CSS.escape(c)}"][data-i="${i}"]`); return; }
+  if (el.dataset.okundo) { const a = state.settings && state.settings.accepted[+el.dataset.okundo]; if (!a) return; decide({ del: a }); U.open = 'done'; ciz('#setDown'); renderList(); return; }
+  if (el.dataset.keep) { const n = R.nodes[+el.dataset.keep], a = keptBy(n), k = key('node', n.id); decide(a ? { del: a } : { add: { rule: 'unused', item: nodeKeys(n)[0], model: R.label, reason: '', until: '' } }); if (!a) state.selected.delete(k); resetClean(); renderList(); renderPanel(); renderDoc(); const b = document.querySelector(`[data-keep="${n.id}"]`); if (b) b.focus(); return; }
+  if (el.id === 'setDown') { download(new Blob([settingsText(state.settings || emptySettings())], { type: 'application/json;charset=utf-8' }), SETTINGS_FILE); U.msg = t('set.downed'); U.err = ''; ciz('#setDown'); return; }
+  if (el.id === 'setLoad') { $('#setInput').click(); return; }
+  if (el.id === 'setSave' && host && !state.live.busy) { U.msg = U.err = ''; state.setSent = settingsText(state.settings || emptySettings()); liveBusy('save'); send({ is: 'ayar', metin: state.setSent, onceki: state.desk ? state.desk.ayar : null }); }
+});
+document.addEventListener('submit', e => {
+  const f = e.target.closest('#okForm'); if (!f) return; e.preventDefault();
+  const bul = checkedHealth(state.view).found.find(x => x.code === f.dataset.code); if (!bul) return;
+  decide({ add: { rule: bul.code, item: itemKey(bul.items[+f.dataset.i] ?? ''), model: state.view.label, reason: $('#okReason').value.trim(), until: $('#okUntil').value } });
+  state.setUi.open = bul.code; renderDocBody(); const b = document.querySelector(`[data-ok="${CSS.escape(bul.code)}"]`) || $('#setDone summary'); if (b) b.focus();
+});
+$('#setInput').addEventListener('change', async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; if (f.size > 5e6 || !addSettingsText(f.name, await f.text())) { state.setUi.err = f.size > 5e6 ? noteText(t, { code: 'tooLarge', args: { name: f.name } }).title : noteText(t, state.loadNotes[0]).title; state.loadNotes = []; } render(); renderPanel(); });
 /* ---------- Devir belgesi ---------- */
 function exportDoc(kind) {
   const d = docData(); if (!d || !d.R.hasModel) return;
@@ -696,7 +747,7 @@ async function loadSample() {
 async function loadDesktop(d) {
   const bytes = b => Uint8Array.from(atob(b), c => c.charCodeAt(0));
   const x = await extractGroup({ label: d.name, kind: 'zip', entries: d.entries.map(e => ({ path: e.path, read: async () => bytes(e.b64) })) });
-  const keep = rememberView(); state.desk = { name: d.name, savedAt: d.savedAt };
+  const keep = rememberView(); state.desk = { name: d.name, savedAt: d.savedAt, ayar: d.ayar == null ? null : d.ayar }; if (d.ayar != null) x.settings = [{ name: 'measure-sieve.json', text: d.ayar }];
   if (d.boyut && x.models[0]) { const by = new Map(d.boyut.map(([a, c, b]) => [a + '\u0001' + c, b])); x.models[0].model.tables.forEach(tb => tb.columns.forEach(c => { c.size = by.get(tb.name + '\u0001' + c.name) || 0; })); }
   // Motorun sayımları (farklı değer, satır, karşılığı olmayan anahtar): yalnız sağlık kuralları kullanır
   if (d.sayim && x.models[0]) { const by = new Map((d.sayim.sutun || []).map(([a, c, n, r]) => [a + '\u0001' + c, [n, r]])), ri = new Map(d.sayim.anahtar || []); x.models[0].model.tables.forEach(tb => { tb.missingKeys = ri.get(tb.name) || 0; tb.columns.forEach(c => { const s = by.get(tb.name + '\u0001' + c.name); if (s) { c.distinct = s[0]; tb.rows = Math.max(tb.rows || 0, s[1]); } }); }); }
