@@ -23,7 +23,7 @@ import { buildLineage } from '../web/js/lineage.js';
 import { explainAll } from '../web/js/explain.js';
 import { chainFor, sourceLabel, visualLabel, queryLabel, missingNames, scriptWarning, healthItems, sizeLine } from '../web/js/docview.js';
 import { modelSize } from '../web/js/health.js';
-import { checkedHealth, ruleTitle, ruleWhy, itemKey, problemNote } from '../web/js/settings.js';
+import { checkedHealth, ruleTitle, ruleWhy, problemNote } from '../web/js/settings.js';
 import { proposeFixes, fixText } from '../web/js/fixes.js';
 import { redactedView, redactSecrets } from '../web/js/redact.js';
 import { handoverMarkdown } from '../web/js/docgen.js';
@@ -122,7 +122,7 @@ server.registerTool('modeli_tara', {
   const { found: saglik, accepted: kabul, stale: bos } = checkedHealth(x), boyut = modelSize(x);
   if (saglik.length) { out.push('', `### ${t('doc.tab.health')}`); saglik.forEach(f => out.push(`- ${safe(ruleTitle(t, f))} [${f.code}] (${f.n}): ${listNames(t, healthItems(t, f), tumu ? 50 : 5)}. ${safe(ruleWhy(t, f))}`));
     const duz = proposeFixes(x, saglik); if (duz.length) out.push('', `### ${dil === 'en' ? 'Suggested fixes (not applied)' : 'Düzeltme önerileri (uygulanmadı)'} (${duz.length})`, ...duz.slice(0, tumu ? 200 : 15).map(d => `- ${fixText(t, d)}`)); }
-  if (kabul.length) out.push('', `### ${t('set.done', { n: kabul.length })}`, ...kabul.slice(0, tumu ? 200 : 15).map(k => `- ${safe(ruleTitle(t, k.f))}: ${safe(itemKey(k.f.items[k.i] ?? ''))}${k.by.reason ? ' · ' + safe(k.by.reason) : ''}`));
+  if (kabul.length) out.push('', `### ${t('set.done', { n: kabul.length })}`, ...kabul.slice(0, tumu ? 200 : 15).map(k => `- ${safe(ruleTitle(t, k.f))}: ${safe(healthItems(t, k.f)[k.i] ?? '*')}${k.by.reason ? ' · ' + safe(k.by.reason) : ''}`));
   bos.forEach(a => out.push(`! ${t('set.' + a.why, { rule: a.rule, item: safe(a.item), until: a.until })}`));
   if (boyut) out.push('', sizeLine(t, boyut));
   return text(out.join('\n'));
