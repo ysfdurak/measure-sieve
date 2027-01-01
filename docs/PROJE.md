@@ -411,6 +411,7 @@ Web ve MCP aynı modülleri kullanır; bu yüzden MCP'nin `devir_belgesi` aracı
 
 ### Değişiklik günlüğü
 
+- **1 Ocak 2027 · 1.10.0:** Rakiplerin kendi cevaplarıyla sınama. Tabular Editor'ın 9 modelde verdiği 911 bulgudan 894'ü aynıydı, 3'ü fazlaydı; şimdi 896 aynı, fazla yok. Perspektif ve çeviri dosyaları (`YAN_TMDL`) okunmadığı için hazır kural sessizce temiz görünüyordu. Rapor sınırları (`gorselSinir`, `sayfaBilgi`) PBI Inspector'ın eşikleriyle eklendi; tercih oldukları için düzen başlığında. Ders: "kural çalıştı, bulgu yok" ile "kuralın baktığı dosya okunmadı" ayrı şeydir.
 - **1 Ocak 2027 · 1.9.0:** Ekip ayarları (`web/js/settings.js`) ve rapor bağlantıları denetleniyor (`web/js/core.js` → `navProblems`, `pinnedYear`; `web/js/health.js`).
   - **Neden kabul edilen bulgu silinmiyor da ayrı listede duruyor?** Sessizce kaybolan uyarı bir süre sonra kimsenin bilmediği bir risk olur. Neden, tarih ve "karşılığı kalmadı" notu listeyi canlı tutar.
   - **Neden karar tarayıcıda saklanmıyor?** Ölçü adları şirketin bilgisidir ve sayfa "hiçbir şey saklanmaz" der. Karar dosyada durursa ekip ve GitHub da aynı kararı görür.

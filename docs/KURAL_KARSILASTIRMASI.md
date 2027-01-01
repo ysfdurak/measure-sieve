@@ -1,5 +1,23 @@
 # Kural karşılaştırması: açık kaynak iki listeye göre neyimiz eksik
 
+## Rakibin kendi cevabıyla (1 Ocak 2027, 1.10.0)
+
+Cevap anahtarı onların: açık kaynak bir araç, deposunda Tabular Editor'ın ve PBI Inspector'ın ürettiği sonuçları saklıyor. Aynı dosyalar bizim programdan geçirildi.
+
+| | 1.9.0 | 1.10.0 |
+|---|---|---|
+| Tabular Editor, Microsoft'un 71 kuralı, 9 model: 911 bulgudan aynı olan | 894 | 896 |
+| Tabular Editor'ın söylemediği fazla bulgu | 3 | 0 |
+| PBI Inspector'ın 11 rapor kuralından karşılığı olan | 5 | 11 |
+| Aynı 5 raporda kural kararı aynı | ölçülmedi | 47 / 55 |
+
+- **Tabular Editor'da kalan 15:** 12'si türü yazılmamış sütun ya da yapılandırılmış kaynak; program bunları "denetlenemedi" diye söyler. Üçünde bilerek ayrılıyoruz: alan parametresinin arkasındaki sütun silinirse parametre bozulur, işlev içinde adı geçen sütun da kullanılıyor sayılır.
+- **PBI Inspector'da kalan 8:** hepsi bilerek. Yedi sütunlu tablo, uygulanmamış süzgeç kartı, metin kutusunun alternatif metni, özel görselin kendi tanımındaki renk kodu, gizli sayfa ve ekrana sığdırılan yatay sayfa bizde bulgu değildir.
+
+Aşağısı önceki ölçümlerdir; "eksik" listesindeki rapor sınırları 1.10.0'da eklendi.
+
+## İki açık kaynak liste (31 Aralık 2026)
+
 31 Aralık 2026. Karşılaştırılan listeler: Microsoft'un "Best Practice Rules" dosyası (71 kural) ve PBI Inspector'ın temel rapor kuralları (11 kural). Sorular onların listesinden gelir, bizim seçimimiz değildir. Araçlar aynı modelde çalıştırılıp sonuçları karşılaştırılmadı; yalnız "bu konuyu söylüyor muyuz" sorusuna bakıldı.
 
 | | Kural | 1.6.0 | Şimdi |
