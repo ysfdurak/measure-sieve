@@ -2,9 +2,17 @@
 
 ## Yayınlanmadı
 
-- **Düzeltme: ortak model dosyasında ölçüler "kullanılmıyor" görünmüyor.** Raporunda veri gösteren görsel olmayan dosya (birçok raporun bağlandığı ortak model) artık rapor yok gibi okunur: silme adayı çıkmaz, bağlı raporları eklemeniz istenir. MCP eskiden uyarmadan bütün ölçüleri silinmiş bir kopya yazıyordu. Tek rapor okunduğunda kopya çıktısı da başka rapor olabileceğini söyler.
 - MCP `soyagaci` boş ad verilince rastgele bir tablonun zincirini döndürmez, ad ister.
-- **English.** A file whose report shows no data (a shared model several reports connect to) is now read as "no report": no removal candidates, and you are asked to add the connected reports.
+- **English.** The MCP `soyagaci` tool asks for a name instead of returning the chain of a random table.
+
+## 1.10.1 · 1 Ocak 2027
+
+**Acil düzeltme: birçok raporun bağlandığı ortak model dosyası.**
+
+- **Düzeltme: ortak model dosyasında ölçüler "kullanılmıyor" görünmüyor.** Raporunda veri gösteren görsel olmayan dosya (birçok raporun bağlandığı ortak model) artık rapor yok gibi okunur: silme adayı çıkmaz, bağlı raporları eklemeniz istenir. MCP eskiden uyarmadan bütün ölçüleri silinmiş bir kopya yazıyordu. Tek rapor okunduğunda kopya çıktısı da başka rapor olabileceğini söyler.
+- **English.** A file whose report shows no data (a shared model several reports connect to) is now read as "no report": no removal candidates, and you are asked to add the connected reports. Before this fix, the MCP server could write a copy of such a file with every measure removed.
+
+Paket: `measure-sieve-1.10.1-desktop.zip` → çıkar, `Kur.cmd`.
 
 ## 1.10.0 · 1 Ocak 2027
 
