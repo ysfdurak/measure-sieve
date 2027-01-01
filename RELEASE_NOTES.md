@@ -3,6 +3,7 @@
 ## Yayınlanmadı
 
 - **Düzeltme: ortak model dosyasında ölçüler "kullanılmıyor" görünmüyor.** Raporunda veri gösteren görsel olmayan dosya (birçok raporun bağlandığı ortak model) artık rapor yok gibi okunur: silme adayı çıkmaz, bağlı raporları eklemeniz istenir. MCP eskiden uyarmadan bütün ölçüleri silinmiş bir kopya yazıyordu. Tek rapor okunduğunda kopya çıktısı da başka rapor olabileceğini söyler.
+- MCP `soyagaci` boş ad verilince rastgele bir tablonun zincirini döndürmez, ad ister.
 - **English.** A file whose report shows no data (a shared model several reports connect to) is now read as "no report": no removal candidates, and you are asked to add the connected reports.
 
 ## 1.8.0 · 1 Ocak 2027
