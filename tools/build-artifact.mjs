@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 const DESKTOP = process.argv.includes('--desktop');
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const web = p => readFile(path.join(root, 'web', p), 'utf8');
-const ORDER = ['ortak-zaman.js', 'xpress9.js', 'pbix.js', 'redact.js', 'core.js', 'i18n.js', 'lineage.js', 'explain.js', 'diagram.js', 'health.js', 'fixes.js', 'docview.js', 'docgen.js', 'sample.js', 'clean.js', 'app.js'];
+const ORDER = ['ortak-zaman.js', 'xpress9.js', 'pbix.js', 'redact.js', 'core.js', 'i18n.js', 'lineage.js', 'explain.js', 'diagram.js', 'health.js', 'fixes.js', 'edit.js', 'docview.js', 'docgen.js', 'sample.js', 'clean.js', 'app.js'];
 const ns = f => '__m_' + f.replace(/\W/g, '_');
 
 function wrap(file, src) {

@@ -411,6 +411,10 @@ Web ve MCP aynı modülleri kullanır; bu yüzden MCP'nin `devir_belgesi` aracı
 
 ### Değişiklik günlüğü
 
+- **1 Ocak 2027 · 1.8.0:** Düzenle sekmesi (`web/js/edit.js` plan çıkarır, `desktop-dugmesi/measure-sieve.ps1` → `Update-Model` uygular).
+  - **Neden görselde kullanılan ölçünün adı değişmiyor?** Ad değişikliğini Power BI'ın kendi ekranı görsellere taşır; dışarıdan modele yazılan ad taşınmaz ve görsel kırılır. Bu yüzden iş yapılmaz, neden yazılır.
+  - **Neden önce plan, sonra uygulama?** Ekrandaki liste ile gönderilen liste aynı işlevden (`pendingEdits`) gelir; kullanıcı ne gördüyse o yapılır.
+  - **Sınamanın bulduğu:** 1.501 gerçek modelde ad değişip model yeniden çözümlenince, kendi dinamik biçiminde ya da KPI hedefinde adı geçen ölçüde biçimin bozulduğu görüldü; bu ölçülerin adı artık buradan değişmiyor.
 - **28 Aralık 2026 · 1.5.0:** Okunmayan model yerleri okunuyor; tam okunamayan modelde ve raporda aday, betik, kopya yok; silme betiği kalan formülü bozmuyor; sürekli kontrol (670 model); uygulama olarak yükleme ve internetsiz çalışma.
 - **24 Aralık 2026 · 1.4.4:** Tek raporla silme sorusu; aynı formül gruplarının ilk 5'i. Belge `PROJE_REHBERI.md` adından `PROJE.md`'ye geçti; bakış tablosu, veri modeli, değişiklik haritası, sorun giderme ve sözlük eklendi.
 

@@ -1,4 +1,4 @@
-// Model sağlığı: 68 kuralın her biri bulduğunda yazar, doğru modelde susar.
+// Model sağlığı: 77 kuralın her biri bulduğunda yazar, doğru modelde susar.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { extractGroup, buildProjects, analyze } from '../web/js/core.js';
@@ -138,7 +138,7 @@ test('Susması gereken yerler: sayıya bölme, yorum ve metindeki "/", silme ada
   assert.deepEqual((await run(md => md.expressions.push({ name: 'RangeStart', kind: 'm', expression: '1' }))).codes, []);
 });
 test('Model okunamadıysa boş; her kuralın iki dilde metni var; ekran adları kaçışlar', async () => {
-  assert.deepEqual(modelHealth({ hasModel: false }), []); assert.equal(HEALTH_RULES.length, 68);
+  assert.deepEqual(modelHealth({ hasModel: false }), []); assert.equal(HEALTH_RULES.length, 77);
   for (const l of ['tr', 'en']) { const t = makeT(l); HEALTH_RULES.forEach(([c, g]) => ['hl.' + c, `hl.${c}.why`, 'hl.g.' + g].forEach(k => assert.notEqual(t(k), k))); }
   assert.ok(HEALTH_RULES.every(([c]) => makeT('tr')('hl.' + c) !== makeT('en')('hl.' + c)));
   const { R, H } = await run(...measure('<img src=x>', '[Ciro] / [Ciro]')), html = healthHtml(makeT('en'), R);
@@ -196,7 +196,7 @@ test('Aynı üç kural yeni rapor biçiminde (PBIR); özel görsel definition/re
 });
 test('Düzen önerileri en sonda: önceliği düşük kurallar asıl bulguların önüne geçmez', () => {
   const g = HEALTH_RULES.map(r => r[1]), ilk = g.indexOf('tidy'); assert.ok(ilk > 0 && g.slice(ilk).every(x => x === 'tidy'));
-  assert.deepEqual(HEALTH_RULES.slice(ilk).map(r => r[0]), ['doubleCol', 'wrapper', 'plusZero', 'visibleKey', 'hiddenSpace', 'snowflake', 'emptyCalcGroup', 'noDesc']);
+  assert.deepEqual(HEALTH_RULES.slice(ilk).map(r => r[0]), ['doubleCol', 'wrapper', 'plusZero', 'visibleKey', 'hiddenSpace', 'sameFormula', 'extCase', 'snowflake', 'emptyCalcGroup', 'noDesc']);
 });
 test('Tarih tablosu olarak işaretli tablo okunur: başka tabloya bağlı takvimde tiFactDate susar (31 Aralık 2026)', async () => {
   const kur = isaret => md => { md.tables.push({ name: 'Dönem', columns: [key('Gün', 'dateTime')], partitions: m('#table({}, {})') }); md.relationships.push({ name: 'd', fromTable: 'Takvim', fromColumn: 'Gün', toTable: 'Dönem', toColumn: 'Gün' }); C(md, 'Takvim', 'Gün').isHidden = true; if (isaret) T(md, 'Takvim').dataCategory = 'Time'; measure('YBB', 'TOTALYTD([Ciro], Takvim[Gün])')[0](md); };
@@ -239,4 +239,37 @@ test('Dördüncü grup, sayımdan anlaşılanlar: eşiğin iki yanı; sayım yok
   assert.deepEqual(await kodlar(({ c }) => { c('Ürün', 'Kod').distinct = 10001; }, metin), ['textKey']); assert.deepEqual(await kodlar(() => {}, metin), []);
   const oto = md => { md.tables.push({ name: 'LocalDateTable_1', columns: [col('Date', 'dateTime')], partitions: [{ source: { type: 'calculated', expression: 'CALENDAR(1,2)' } }] }); md.relationships.push({ name: 'z', fromTable: 'Takvim', fromColumn: 'Gün', toTable: 'LocalDateTable_1', toColumn: 'Date' }); };
   assert.deepEqual(await kodlar(({ t }) => { t('LocalDateTable_1').rows = 369260; }, oto), ['autoDate', 'wildDate']); assert.deepEqual(await kodlar(({ t }) => { t('LocalDateTable_1').rows = 7300; }, oto), ['autoDate']);
+});
+
+// Dördüncü grup (1 Ocak 2027): başka bir denetim aracının açık örnek modellerinde çıkıp bizde olmayan Power Query riskleri
+const sorgu = async (src, ad = 'Satış') => (await run(md => { if (ad === 'Satış') T(md, 'Satış').partitions = m(src); else md.expressions.push({ name: ad, kind: 'm', expression: src }); })).codes;
+test('Power Query: yanlış satırı tutan, sınırı iki kez alan ve sabit tarihte duran sorgu', async () => {
+  const L = (...x) => `let\n  K = Kaynak,\n  ${x.join(',\n  ')}\nin\n  Son`, S = 'Table.Sort(K, {{"Tarih", Order.Descending}})';
+  const D = [
+    ['sortDistinct', L(`Sıra = ${S}`, 'Son = Table.Distinct(Sıra, {"Kod"})')], ['sortDistinct', L(`#"Sorted Rows" = ${S}`, 'T = Table.TransformColumnTypes(#"Sorted Rows", {{"Tarih", type date}})', 'Son = Table.Distinct(T, {"Kod"})')], ['sortDistinct', L(`Son = Table.Distinct(${S}, "Kod")`)],
+    ['', L(`Sıra = Table.Buffer(${S})`, 'Son = Table.Distinct(Sıra, {"Kod"})')], ['', L(`Sıra = ${S}`, 'Son = Table.Distinct(Sıra)')], ['', L('Son = Table.Distinct(K, {"Kod"})')], ['', L(`Sıra = ${S}`, 'G = Table.Group(Sıra, {"Kod"}, {})', 'Son = Table.Distinct(G, {"Kod"})')], ['', L('Son = Table.Distinct(Son, {"Kod"})')],
+    ['refreshRange', L('Son = Table.SelectRows(K, each [Tarih] >= RangeStart and [Tarih] <= RangeEnd)')], ['refreshRange', L('Son = Table.SelectRows(K, each RangeStart < [Tarih] and RangeEnd > [Tarih])')],
+    ['', L('Son = Table.SelectRows(K, each [Tarih] >= RangeStart and [Tarih] < RangeEnd)')], ['', L('Son = Table.SelectRows(K, each [Tarih] > RangeStart and [Tarih] <= RangeEnd)')], ['', L('Son = Table.SelectRows(K, each [Gün] >= Gun(RangeStart) and [Gün] < Gun(RangeEnd))')], ['', L('RangeEnd = #date(2099, 1, 1)', 'Son = Table.SelectRows(K, each [Tarih] >= RangeStart and [Tarih] <= RangeEnd)')],
+    ['fixedDate', L('Son = Table.SelectRows(K, each [Tarih] <= #date(2025, 12, 31))')], ['fixedDate', L('Son = Table.SelectRows(K, each #datetime(2025, 1, 1, 0, 0, 0) > [Tarih])')],
+    ['', L('Son = Table.SelectRows(K, each not ([Tarih] < #date(2020, 1, 1)))')], ['', L('Son = Table.SelectRows(K, each [Tarih] >= #date(2020, 1, 1))')], ['', L('Son = Table.SelectRows(K, each [Tarih] < #date(2099, 12, 31))')], ['', L('Son = Table.AddColumn(K, "x", each [Tarih] < #date(2025, 1, 1))')]];
+  for (const [k, src] of D) assert.deepEqual((await sorgu(src)).filter(c => /^(sortDistinct|refreshRange|fixedDate)$/.test(c)), k ? [k] : [], src);
+});
+test('Power Query: gizli bilgi, hizmette yenilenmeyen kaynak, eski Excel, uzantı süzgeci, sürücü harfi', async () => {
+  const YENI = /^(mSecret|dynSource|scriptQuery|oldExcel|extCase|localPath)$/, D = [
+    ['mSecret', 'Web.Contents("https://a.ornek.com/x", [Headers = [Authorization = "Bearer ornek-anahtar-0001"]])'], ['mSecret', 'Web.Contents("https://a.ornek.com/x?api_key=ornekanahtar0001")'], ['mSecret', '"ornek-anahtar-0001" meta [IsParameterQuery=true, Type="Text"]', 'ApiAnahtarı'],
+    ['mSecret', 'Odbc.DataSource("dsn=Stok;uid=rapor;pwd=Yaz2024!", [HierarchicalNavigation=true])'], ['mSecret', 'Web.Contents("https://a.ornek.com/x", [Headers = [#"x-api-key" = "***"]])'],
+    ['', 'Table.FromRows(Json.Document(Binary.Decompress(Binary.FromText("i45WMlTSUTJUitWJVjICsoyALGMgyxjIMgGyTJRiYwE=", BinaryEncoding.Base64), Compression.Deflate)))'], ['', 'Sql.Database("ra6uvi3ttf5e5kzvtpixiyxumu-5pgdmplbuqqu5iuftzacs77jay.ornek.com", "depo")'],
+    ['', 'Web.Contents("https://a.ornek.com/x", [Headers = [Authorization = "Bearer " & Anahtar]])'], ['', '#table(type table [#"Service Key" = Int64.Type, Token = text], {{1, "a"}})'], ['', 'Kaynak{[Key="GetGroups"]}[Data]'], ['', '"" meta [IsParameterQuery=true, Type="Text"]', 'ApiAnahtarı'],
+    ['dynSource', 'let K = Kaynak, S = Table.AddColumn(K, "B", each Web.Contents([adres])) in S'], ['dynSource', '(sayfa as text) => Json.Document(Web.Contents("https://a.ornek.com/" & sayfa))', 'SayfaAl'],
+    ['', '(sayfa as text) => Json.Document(Web.Contents("https://a.ornek.com", [RelativePath = sayfa]))', 'SayfaAl'], ['', 'Json.Document(Web.Contents("https://a.ornek.com/" & Kaynak))'],
+    ['scriptQuery', 'Python.Execute("dataset = 1", [dataset = Kaynak])'], ['oldExcel', 'Excel.Workbook(Web.Contents("https://a.ornek.com/Butce.xls"), null, true)'], ['', 'Excel.Workbook(Web.Contents("https://a.ornek.com/Butce.xlsx"), null, true)'],
+    ['extCase', 'Table.SelectRows(Kaynak, each [Extension] = ".csv")'], ['', 'Table.SelectRows(Kaynak, each Text.Lower([Extension]) = ".csv")'], ['localPath', 'Csv.Document(File.Contents("D:\\Veri\\satis.csv"))'], ['', 'Csv.Document(File.Contents("\\\\sunucu\\ortak\\satis.csv"))'], ['', 'Kaynak /* "C:\\\\x" */']];
+  for (const [k, src, ad] of D) assert.deepEqual((await sorgu(src, ad)).filter(c => YENI.test(c)), k ? [k] : [], src);
+});
+test('Aynı formüllü ölçüler sağlıkta da çıkar; rapor yüklenmemişken ay adı sıralaması söylenir', async () => {
+  const cift = o => md => { T(md, 'Satış').measures.push(m1('Ciro 2', 'SUM( Satış[Tutar] )', o)); };
+  const f = (await run(cift())).H.find(x => x.code === 'sameFormula'); assert.deepEqual(f.items, ['Ciro = Ciro 2']); assert.ok(!(await run(cift({ formatString: '0%' }))).codes.includes('sameFormula'));
+  const b = { model: { tables: [{ name: 'Takvim', columns: [col('Ay'), col('AyNo', 'int64')], partitions: m('#table({}, {})') }] } };
+  const R = analyze(buildProjects([await extractGroup({ label: 'x', kind: 'folder', entries: [{ path: 'model.bim', read: async () => enc(b) }] })]).projects[0]); assert.deepEqual(modelHealth(R).find(x => x.code === 'monthSort').items, ['Takvim[Ay]']);
+  for (const d of ['tr', 'en']) for (const [c] of HEALTH_RULES) for (const k of ['', '.why']) assert.ok(!/^hl\./.test(makeT(d)(`hl.${c}${k}`)), c + d);
 });

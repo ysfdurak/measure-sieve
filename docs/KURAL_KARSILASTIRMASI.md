@@ -30,3 +30,16 @@ Bu listenin ilk hâlinde 43 eksik vardı; "yapılabilir" dediğimiz 9 ve "canlı
 - Listelerde olmayan bir kural bu sırada bulundu: otomatik tarih tablosu 369.260 gün, çünkü sütunda çok uzak bir tarih var.
 - Bulguların %83'ü altı düzen kuralından geliyordu (açıklaması olmayan ölçü, double sütun, görünen anahtar …) ve asıl riskleri aşağı itiyordu. Artık ayrı başlıkta, en sonda.
 - `dateMark` ilk hâliyle 61 modelde çıktı. Test, tarih tablosu işaretinin sonuç nesnesine hiç taşınmadığını gösterdi; düzeltince 8 modele indi. Aynı eksik `tiFactDate` kuralını da etkiliyordu.
+
+## Başka bir aracın kendi örnek modellerinde (1 Ocak 2027)
+
+Açık kaynak bir Power BI denetim aracının depodaki örnek modelleri bizim komut satırımızla okundu; beklenen sonuçlar da onlarındır. Araçları çalıştırmadık, kodlarına bakmadık.
+
+| Örnek model | Onlarda beklenen kural türü | 1.7.0 | 1.8.0 |
+|---|---|---|---|
+| Power Query örnekleri | 15 | 1 | 10 |
+| Microsoft listesinin örnekleri (sonuçlar Tabular Editor'dan) | 46 | 21 | 22 |
+
+- **Power Query'de kalan 5:** sunucu adının koda yazılması, varsayılan adım adları, gizlilik düzeylerinin yok sayılması, başlıkların `Excel.Workbook` içinde açılması, hazır bağlayıcısı varken ODBC. İlk ikisi tercih; öteki üçü yapılabilir.
+- **Microsoft örneklerinde kalan 24:** yukarıdaki "eksik kalan" nedenlerle aynı.
+- **Gürültü:** yeni kurallar 1.795 farklı gerçek modelde denendi. "Yanlış satırı tutan sorgu" 22, "sınırı iki kez alan yenileme" 13, "sabit bitiş tarihi" 6 modelde çıktı; okunan örneklerin hepsi yerindeydi. Parola kuralı ilk hâliyle 43 modelde çıkıyordu ve çoğu gömülü veriydi; daraltılınca kalanlar gerçek anahtar ya da deneme değeri.

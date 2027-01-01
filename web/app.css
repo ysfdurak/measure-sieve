@@ -364,3 +364,12 @@ html.pencere:not(.hazir) .work, html.pencere:not(.hazir) .vhead, html.pencere:no
   html.pencere .cols, html.pencere .rowhead { grid-template-columns: 20px minmax(110px, 1.5fr) minmax(70px, 1fr) 50px 126px 62px }
   html.pencere.boyutlu .cols, html.pencere.boyutlu .rowhead { grid-template-columns: 20px minmax(110px, 1.5fr) minmax(70px, 1fr) 50px 126px 62px 58px }
 }
+/* Düzenle sekmesi (Desktop penceresi) */
+.edform { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; align-items: end; margin: 8px 0 12px }
+.edform > .btn { justify-self: start; min-height: 38px }
+.edform label { display: grid; gap: 4px; font-size: 13px }
+.edform input, .edform select { width: 100%; min-width: 0; min-height: 38px; padding: 6px 10px; font: inherit; color: inherit; background: var(--surface, transparent); border: 1px solid var(--line, #8886); border-radius: 8px }
+.edlist { list-style: none; margin: 0 0 10px; padding: 0; max-height: 320px; overflow: auto; border: 1px solid var(--line, #8886); border-radius: 8px }
+.edlist label { display: block; padding: 7px 10px; cursor: pointer }
+.edlist li + li { border-top: 1px solid var(--line, #8886) }
+.edgroup { margin: 0 0 14px }
