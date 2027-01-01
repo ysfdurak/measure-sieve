@@ -59,6 +59,8 @@ async function load(paths) {
   cache.set(stamp, r); if (cache.size > 8) cache.delete(cache.keys().next().value);
   return r;
 }
+/** Rapor yoksa ya da görselsizse neden silme adayı çıkmadığı. */
+const noReportLine = (t, x) => { const k = noteText(t, { code: x.blankReport ? 'blankReport' : 'noReport' }); return `! ${k.title}: ${k.text}`; };
 /** Gösterilecek sonuç (maskelenmiş). Yalnız silme planı asıl sonucu kullanır: betik çalışabilmelidir. */
 const pickView = (r, model) => redactedView(pickProject(r, model));
 function pickProject(r, model) {
@@ -103,7 +105,7 @@ server.registerTool('modeli_tara', {
   out.push(...summary(t, x));
   x.notes.forEach(n => { const k = noteText(t, n); out.push(`! ${k.title}: ${k.text}`); });
   if (!x.hasModel && x.binary) { const k = noteText(t, { code: 'binary' }); out.push(`! ${k.title}: ${k.text}`); }
-  if (!x.hasReport && x.hasModel) { const k = noteText(t, { code: 'noReport' }); out.push(`! ${k.title}: ${k.text}`); }
+  if (!x.hasReport && x.hasModel) out.push(noReportLine(t, x));
   const show = n => tumu || n.status !== 'used' && n.status !== 'indirect';
   ['measure', 'column'].forEach(k => {
     const rows = x.items.filter(n => n.kind === k && show(n));
@@ -262,7 +264,7 @@ server.registerTool('silme_plani', {
     if (k.has('tablo')) x.tableItems.filter(tb => CANDIDATE(tb.status)).forEach(tb => sel.push({ kind: 'table', id: tb.id }));
     x.items.filter(n => CANDIDATE(n.status) && n.origin !== 'reportOnly' && ((n.kind === 'measure' && k.has('measure')) || (n.kind === 'column' && k.has('sutun')))).forEach(n => sel.push({ kind: 'node', id: n.id }));
   }
-  if (!sel.length) return text('Silinecek öğe yok. / Nothing to remove.' + (notFound.length ? ` Bulunamayan: ${notFound.join(', ')}` : ''));
+  if (!sel.length) return text('Silinecek öğe yok. / Nothing to remove.' + (notFound.length ? ` Bulunamayan: ${notFound.join(', ')}` : '') + (x.hasReport ? '' : '\n' + noReportLine(t, x)));
   const plan = removalPlan(x, sel), sc = teScript(x, plan, t);
   const lines = [`${t('panel.count', { n: plan.units.length })}`, ...plan.labels.map((l, i) => `${i + 1}. ${l}`)];
   if (notFound.length) lines.push('', `Bulunamayan / not found: ${notFound.join(', ')}`);
@@ -341,6 +343,7 @@ server.registerTool('temiz_kopya_olustur', {
   if (notFound.length) lines.push(`Bulunamayan / not found: ${notFound.join(', ')}`);
   if (!plan.removedUnits.length) {
     lines.push(t('c.none'));
+    if (!x.hasReport) lines.push(noReportLine(t, x));
     plan.skipped.forEach(s => lines.push(`- ${s.label}: ${t('sk.' + s.code, { detail: s.code === 'structural' ? t('what.' + s.detail) : s.detail })}`));
     return text(lines.join('\n'));
   }
@@ -365,6 +368,7 @@ server.registerTool('temiz_kopya_olustur', {
   lines.push(`${!v.ok ? t('c.fail') : plan.skipped.length ? t('c.partial', { r: plan.removed.length, s: plan.skipped.length }) : t('c.ok')} → ${target}`, t('c.counts', { mb: k.before.measure, ma: k.after.measure, cb: k.before.column, ca: k.after.column, tb: k.before.table, ta: k.after.table }));
   v.checks.forEach(c => lines.push(`${c.ok ? '✓' : '✗'} ${t('chk.' + c.code, { n: c.n })}${c.ok ? '' : ': ' + c.items.join(', ')}${c.already && c.already.length ? ` (${t('chk.already', { names: listNames(t, c.already, 6) })})` : ''}`));
   if (!v.ok) lines.push(v.suspects.length ? t('c.failHelp', { names: v.suspects.join(', ') }) : t('c.failHelpAny'));
+  if (x.reports.length < 2) lines.push(t(x.reports.length ? 'ask.mcp' : 'ask.none', { n: x.reports.length }));
   lines.push(t('c.downloadNote'), '', `Kaldırılan / removed (${plan.removed.length}): ${plan.removed.join(', ')}`);
   if (plan.skipped.length) { lines.push('', t('c.skippedTitle', { n: plan.skipped.length }) + ':'); plan.skipped.slice(0, 60).forEach(s => lines.push(`- ${s.label}: ${t('sk.' + s.code, { detail: s.code === 'structural' ? t('what.' + s.detail) : s.detail })}`)); }
   if (v.ok) lines.push('', t('c.next'));

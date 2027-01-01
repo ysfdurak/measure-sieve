@@ -1566,7 +1566,10 @@ export function analyze(project) {
   // Görselde kullanılan bir hiyerarşinin öbür düzeyleri: okuyucu oraya inebilir
   tables.forEach(t => (t.hierarchies || []).forEach(h => h.levels.forEach(l => colsOf(t, l.column).forEach(n => n.hierarchies.push({ name: h.name, used: !!h.used })))));
 
-  const hasReport = reports.length > 0, hasModel = !!model;
+  // Veri gösteren görseli olmayan rapor, raporların bağlandığı ortak model dosyasıdır (boş ya da yalnız açıklama yazılı sayfa): ölçüleri başka raporlar
+  // kullanır. Rapor yok sayılır, silme adayı çıkmaz. Okunamayan parçası olan rapor buraya girmez; onu reportPartUnread kuralı kapatır.
+  const blankReport = reports.length > 0 && reports.every(r => !(r.unread || []).length && (!r.visuals || !(r.refs || []).length && !(r.ext || []).length));
+  const hasReport = reports.length > 0 && !blankReport, hasModel = !!model;
   const liveUsage = u => u.kind !== 'bookmark' && u.state !== 'hidden' && !u.moved;
   const directLive = n => n.usages.some(liveUsage);
   const items = nodes.filter(n => !(n.tableId != null && tables[n.tableId].system));
@@ -1727,7 +1730,7 @@ export function analyze(project) {
   const autoDate = tables.filter(t => t.system).length;
   const roleFindings = roleAudit(model);
   return {
-    label: project.label, source: project.source || null, hasModel, hasReport, modelUnread, reportUnread: unread, splitLayout, bareTail, nodes, items, tables, tableItems, duplicates, sameExpr, broken, autoDate,
+    label: project.label, source: project.source || null, hasModel, hasReport, blankReport, modelUnread, reportUnread: unread, splitLayout, bareTail, nodes, items, tables, tableItems, duplicates, sameExpr, broken, autoDate,
     reports: reports.map(r => ({ name: r.name, pages: r.pages, visuals: r.visuals, pageOrder: r.pageOrder || [], offPage: r.offPage || [], pageVisuals: r.pageVisuals || {}, custom: r.custom || [], types: r.types || [], popups: r.popups || [], noData: r.noData || [], navBad: r.navBad || [], pinned: r.pinned || [], bare: r.bare || [], cut: r.cut || [], alt: r.alt || {}, lim: r.lim || {} })), fastCombine: !!(model && model.fastCombine), raw: model || null, functions: model ? (model.functions || []) : [],
     missing: [...missing.values()], notes: [...(project.notes || []), ...(unread.length ? [{ code: 'reportPartUnreadable', err: true, args: { name: unread.join(', ') } }] : []), ...(modelUnread.length ? [{ code: 'modelPartUnreadable', err: true, args: { name: modelUnread.join(', '), items: modelUnread, why: modelUnread.map(x => (model.unreadWhy || {})[x] || 'unknown') } }] : []), ...(bareTail && !modelUnread.length ? [{ code: 'bareTail', args: {} }] : []), ...(splitLayout ? [{ code: 'splitLayout', args: { name: project.label } }] : []), ...roleFindings.map(roleNote)], binary: !!project.binary, live: !!project.live, roleFindings,
     relationships: model ? model.relationships : [], roles: model ? model.roles : [], roleDefs: model ? (model.roleDefs || []) : [], expressions: model ? (model.expressions || []) : [], dataSources: model ? (model.dataSources || []).map(d => (d.type ? d : dataSourceOf(d))) : []

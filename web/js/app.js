@@ -221,7 +221,7 @@ function renderTop() {
   let head;
   if (!R.hasModel && notes.some(x => x.code === 'emptyModel')) head = esc(t('head.emptyModel'));
   else if (!R.hasModel) head = esc(t('head.noModel', { n: R.items.filter(x => x.kind === 'measure').length }));
-  else if (!R.hasReport) head = esc(t('head.noReport', { n: R.items.filter(x => x.kind === 'measure').length }));
+  else if (!R.hasReport) head = esc(t(R.blankReport ? 'head.blankReport' : 'head.noReport', { n: R.items.filter(x => x.kind === 'measure').length }));
   else if (stop.length) head = esc(noteText(t, stop[0]).title) + '.';
   else if (!cand && !rev) head = esc(t('head.allUsed.' + state.tab, { n: items.length }));
   else head = t('head.cand.' + state.tab, { n: items.length, c: cand }) + (rev ? esc(t('head.review', { r: rev })) : '');
@@ -231,7 +231,7 @@ function renderTop() {
   $('#scope').hidden = !$('#scope').textContent;
   if (!R.hasModel && R.binary) notes.push({ code: 'binary' });
   else if (!R.hasModel && R.live) notes.push({ code: 'live' });
-  if (!R.hasReport && R.hasModel) notes.push({ code: 'noReport' });
+  if (!R.hasReport && R.hasModel) notes.push({ code: R.blankReport ? 'blankReport' : 'noReport' });
   // Başlıkta söylenen not yinelenmez: altında yalnız nedeni ve ne yapılacağı yazar
   const headed = R.hasModel && R.hasReport ? 1 : 0;
   let html = notesHtml(stop.slice(0, headed), true) + notesHtml([...stop.slice(headed), ...notes]);
