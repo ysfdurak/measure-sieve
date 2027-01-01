@@ -7,7 +7,8 @@ import { relationshipLayout, relationshipSvg, tableCounts } from './diagram.js';
 import { visualName, listNames, reasonText, usageText } from './i18n.js';
 import { norm, foldName, tokenizeDax, tsvCell, notFullyRead } from './core.js';
 import { redactedView, carriesSecret } from './redact.js';
-import { modelHealth, modelSize, HEALTH_GROUPS, HEALTH_RULES } from './health.js';
+import { modelSize, HEALTH_GROUPS, HEALTH_RULES } from './health.js';
+import { checkedHealth, itemKey, ruleTitle, ruleWhy, skipText } from './settings.js';
 import { proposeFixes, fixText, FIXABLE } from './fixes.js';
 import { editable, renamePlan, mergePlans, propPlan, editText, blockText } from './edit.js';
 
@@ -275,18 +276,24 @@ const HEALTH_CAP = 50;
 export const mbText = (t, b) => { const v = b / 1048576, s = v >= 10 ? v.toFixed(0) : v >= 0.1 ? v.toFixed(1) : v.toFixed(2); return (t('doc.tab.health') === 'Sağlık' ? s.replace('.', ',') : s) + ' MB'; };
 /** Bulgunun ekrandaki satırları; ekran, MCP ve test aynı metni kullanır. */
 export function healthItems(t, f) {
+  if (f.code === 'privacyOff') return [t('hl.privacyOff.one')];
+  const gorsel = new Set(['offPage', 'noData', 'emptyVisual', 'cutVisual']);
   if (f.code === 'autoDate') return [t('hl.autoDate.one', { n: f.n })];
+  if (f.custom) return f.items;
   return f.items.map(x => (typeof x === 'string' ? x : f.code === 'relType' ? t('hl.relType.item', { rel: x.rel, from: t('ty.' + x.from), to: t('ty.' + x.to) })
-    : f.code !== 'offPage' && f.code !== 'noData' ? t(`hl.${f.code}.item`, typeof x.n === 'number' && x.n > 999 ? { ...x, n: x.n.toLocaleString(t('doc.tab.health') === 'Sağlık' ? 'tr-TR' : 'en-US') } : x)
-    : t('hl.offPage.item', { page: x.page, name: x.title ? `${x.title} (${visualName(t, x.type)})` : visualName(t, x.type) })));
+    : x.why ? t(`hl.${f.code}.${x.why}`, { ...x, name: x.title || t('hl.button'), act: x.type ? t('hl.act.' + x.type) : '' })
+    : !gorsel.has(f.code) ? t(`hl.${f.code}.item`, typeof x.n === 'number' && x.n > 999 ? { ...x, n: x.n.toLocaleString(t('doc.tab.health') === 'Sağlık' ? 'tr-TR' : 'en-US') } : x)
+    : t(f.code === 'cutVisual' ? 'hl.cutVisual.item' : 'hl.offPage.item', { page: x.page, pct: x.pct, name: x.title ? `${x.title} (${visualName(t, x.type)})` : visualName(t, x.type) })));
 }
 export function sizeLine(t, z) {
   const p = z.removable / z.total * 100, tr = t('doc.tab.health') === 'Sağlık', n = p > 0 && p < 1 ? '<1' : String(Math.round(p));
   return t('hl.sizeLead', { total: mbText(t, z.total), n: z.removableN, rem: mbText(t, z.removable), p: tr ? '%' + n : n + '%' }) + (z.auto ? ' ' + t('hl.sizeAuto', { a: mbText(t, z.auto) }) : '');
 }
 /** live: Power BI Desktop penceresindeki durum ({ ask, busy, undo, undoKind, msg, err }); tarayıcıda yoktur, düğme çıkmaz. */
-export function healthHtml(t, R, live = null) {
-  const found = modelHealth(R), z = modelSize(R), fixes = live && !notFullyRead(R) ? proposeFixes(R, found) : [];
+/** set: ekip ayarlarının ekrandaki durumu ({ ask, open, dirty, names, msg, err, host }). Yoksa (test, belge) düğmeler çıkmaz. */
+export function healthHtml(t, R, live = null, set = null) {
+  const { found, accepted, stale, skipped } = checkedHealth(R), z = modelSize(R), fixes = live && !notFullyRead(R) ? proposeFixes(R, found) : [];
+  const kural = R.settings ? R.settings.rules.length : 0;
   const fixBox = f => {
     const list = fixes.filter(x => x.code === f.code); if (!live || !FIXABLE.includes(f.code)) return '';
     const rest = new Set(f.nodes).size - list.length, partial = f.code === 'divide' && rest > 0 ? `<p class="muted fs13">${esc(t('fix.partial', { n: rest }))}</p>` : '';
@@ -295,17 +302,30 @@ export function healthHtml(t, R, live = null) {
     return `<div class="impact part" id="fixAsk"><b>${esc(t('fix.askTitle', { n: list.length }))}</b><span>${esc(t('fix.askText'))}</span><ul class="warnlist fixlist">${list.map(x => `<li>${esc(fixText(t, x))}</li>`).join('')}</ul>
       <div class="btns two"><button class="btn primary" type="button" id="fixYes" data-code="${esc(f.code)}">${esc(t('fix.yes'))}</button><button class="btn" type="button" id="fixNo">${esc(t('live.no'))}</button></div></div>${partial}`;
   };
+  const why = (f, i) => `<form class="okform" id="okForm" data-code="${esc(f.code)}" data-i="${i}"><label>${esc(t('set.reason'))}<input id="okReason" type="text" maxlength="300" autocomplete="off"></label><label>${esc(t('set.until'))}<input id="okUntil" type="date"></label>
+      <div class="btns"><button class="btn primary" type="submit">${esc(t('set.ok'))}</button><button class="btn" type="button" id="okNo">${esc(t('set.no'))}</button></div></form>`;
+  const satir = (f, x, i) => (!set ? `<li>${esc(x)}</li>` : `<li>${esc(x)} <button class="okbtn" type="button" data-ok="${esc(f.code)}" data-i="${i}" aria-label="${esc(t('set.btn') + ': ' + x)}">${esc(t('set.btn'))}</button>${set.ask === f.code + '|' + i ? why(f, i) : ''}</li>`);
   const card = f => {
     const list = healthItems(t, f), shown = list.slice(0, HEALTH_CAP);
-    return `<details class="mcode hrule" data-rule="${esc(f.code)}"${live && live.ask === f.code ? ' open' : ''}><summary><b>${esc(t('hl.' + f.code))}</b> <span class="tag">${esc(f.n)}</span></summary>
-      <p class="fs135">${esc(t('hl.' + f.code + '.why'))}</p><ul class="warnlist">${shown.map(x => `<li>${esc(x)}</li>`).join('')}</ul>${list.length > shown.length ? `<p class="muted fs13">${esc(t('hl.more', { n: list.length - shown.length }))}</p>` : ''}${fixBox(f)}</details>`;
+    return `<details class="mcode hrule" data-rule="${esc(f.code)}"${(live && live.ask === f.code) || (set && set.open === f.code) ? ' open' : ''}><summary><b>${esc(ruleTitle(t, f))}</b> <span class="tag">${esc(f.n)}</span></summary>
+      ${ruleWhy(t, f) ? `<p class="fs135">${esc(ruleWhy(t, f))}</p>` : ''}<ul class="warnlist">${shown.map((x, i) => satir(f, x, i)).join('')}</ul>${list.length > shown.length ? `<p class="muted fs13">${esc(t('hl.more', { n: list.length - shown.length }))}</p>` : ''}${fixBox(f)}</details>`;
   };
-  const groups = HEALTH_GROUPS.map(g => { const fs = found.filter(f => f.group === g); return fs.length ? `<h3>${esc(t('hl.g.' + g))}</h3>${fs.map(card).join('')}` : ''; }).join('');
+  // Kabul edilenler kaybolmaz: nedeniyle burada durur, buradan geri alınır
+  const adOf = a => { const h = accepted.find(k => k.by === a); return h ? ruleTitle(t, h.f) : a.rule; }, byler = [...new Set(accepted.map(k => k.by))];
+  const done = byler.length ? `<details class="mcode hrule" id="setDone"${set && set.open === 'done' ? ' open' : ''}><summary><b>${esc(t('set.done', { n: accepted.length }))}</b></summary><ul class="warnlist">${byler.slice(0, 200).map(a => { const it = accepted.filter(k => k.by === a), ad = [...new Set(it.map(k => healthItems(t, k.f)[k.i]))]; return `<li>${esc(adOf(a))}: ${esc(listNames(t, ad, 3))}${a.reason ? ` <span class="muted">· ${esc(a.reason)}</span>` : ''}${a.until ? ` <span class="muted">· ${esc(t('set.untilShow', { until: a.until }))}</span>` : ''}${set && a.rule ? ` <button class="okbtn" type="button" data-okundo="${esc(R.settings.accepted.indexOf(a))}" aria-label="${esc(t('set.undo') + ': ' + ad[0])}">${esc(t('set.undo'))}</button>` : ''}</li>`; }).join('')}</ul></details>` : '';
+  const bos = stale.length ? `<ul class="warnlist" id="setStale">${stale.slice(0, 50).map(a => `<li>${esc(t('set.' + a.why, a))}${set ? ` <button class="okbtn" type="button" data-okundo="${esc(R.settings.accepted.findIndex(b => b.rule === a.rule && b.item === a.item && b.until === a.until && b.model === a.model))}">${esc(t('set.remove'))}</button>` : ''}</li>`).join('')}</ul>` : '';
+  const tam = skipped.filter(k => k.code !== 'partial'), yari = skipped.length - tam.length;
+  const atla = (tam.length ? `<details class="mcode hrule" id="bpaSkip"><summary><b>${esc(t('bpa.skipped', { n: tam.length }))}</b></summary><ul class="warnlist">${tam.slice(0, 200).map(k => `<li>${esc(k.title)}: ${esc(skipText(t, k))}</li>`).join('')}</ul></details>` : '') + (yari ? `<p class="muted fs13" id="bpaPart">${esc(t('bpa.partials', { n: yari }))}</p>` : '');
+  const team = !set ? '' : `<h3>${esc(t('set.h'))}</h3><p class="muted">${esc(t('set.lead'))} <a href="https://github.com/ysfdurak/measure-sieve/blob/main/docs/EKIP_AYARLARI.md" target="_blank" rel="noopener">${esc(t('set.help'))}</a></p>
+    ${done}${bos}${atla}${set.names.length ? `<p class="muted fs13">${esc(t('set.from', { names: set.names.join(', ') }))}</p>` : ''}${set.dirty ? `<p class="fs135" id="setDirty">${esc(t('set.dirty', { n: set.dirty }))}</p>` : ''}
+    <div id="setMsg" role="status">${set.err ? `<div class="impact warn"><b>${esc(set.err)}</b></div>` : set.msg ? `<div class="impact"><b>${esc(set.msg)}</b></div>` : ''}</div>
+    <div class="btns">${set.host ? `<button class="btn${set.dirty ? ' primary' : ''}" type="button" id="setSave" ${live && live.busy ? 'disabled' : ''}>${esc(t('set.save'))}</button>` : ''}<button class="btn${set.dirty && !set.host ? ' primary' : ''}" type="button" id="setDown">${esc(t('set.down'))}</button><button class="btn" type="button" id="setLoad">${esc(t('set.load'))}</button></div>`;
+  const groups = ['custom', ...HEALTH_GROUPS, 'bpa'].map(g => { const fs = found.filter(f => f.group === g); return fs.length ? `<h3>${esc(t('hl.g.' + g))}</h3>${fs.map(card).join('')}` : ''; }).join('');
   const size = !z ? `<p class="muted">${esc(t('hl.sizeNone'))}</p>` : `<p>${esc(sizeLine(t, z))}</p>
     <div class="tablewrap"><table class="dtable"><thead><tr><th>${esc(t('tab.column'))}</th><th class="num">${esc(t('hl.th.size'))}</th><th>${esc(t('hl.th.state'))}</th></tr></thead><tbody>${z.top.map(i => R.nodes[i]).map(n => `<tr><td>${esc(nodeText(n))}</td><td class="num">${esc(mbText(t, n.size))}</td><td>${esc(t('st.' + n.status))}</td></tr>`).join('')}</tbody></table></div><p class="muted fs13">${esc(t('hl.sizeNote'))}</p>`;
   const undo = live && live.undo && live.undoKind === 'duzelt' ? `<div class="btns"><button class="btn" type="button" id="fixUndo" ${live.busy ? 'disabled' : ''}>${esc(t('fix.undo', { n: live.undo }))}</button></div>` : '';
   const msg = !live ? '' : live.err ? `<div class="impact warn" role="alert"><b>${esc(live.err)}</b></div>` : live.msg ? `<div class="impact" role="status"><b>${esc(live.msg)}</b></div>` : '';
-  return `${msg}${undo}<p class="muted">${esc(found.length ? t('hl.lead', { n: found.length, r: HEALTH_RULES.length }) : t('hl.clean', { r: HEALTH_RULES.length }))}</p>${groups}<h3>${esc(t('hl.size'))}</h3>${size}`;
+  return `${msg}${undo}<p class="muted">${esc(found.length ? t('hl.lead', { n: found.length, r: HEALTH_RULES.length + kural }) : t('hl.clean', { r: HEALTH_RULES.length + kural }))}</p>${groups}${team}<h3>${esc(t('hl.size'))}</h3>${size}`;
 }
 
 /* ---------------------------------------------------------------- Düzenle (yalnız Desktop penceresi) */
@@ -395,7 +415,7 @@ export function docBodyHtml(t, R, L, EX, ds) {
   switch (ds.tab) {
     case 'sources': return sourcesHtml(t, R, L);
     case 'model': return modelHtml(t, R, L);
-    case 'health': return healthHtml(t, R, ds.live || null);
+    case 'health': return healthHtml(t, R, ds.live || null, ds.set || null);
     case 'measures': return measuresHtml(t, R, L, EX, ds);
     case 'pages': return pagesHtml(t, R, L);
     case 'edit': return ds.live ? editHtml(t, ds.liveRes || R, ds.live, ds.edit) : lineageHtml(t, R, L, ds);

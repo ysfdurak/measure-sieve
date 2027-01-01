@@ -1,12 +1,14 @@
-// Model sağlığı: 77 kuralın her biri bulduğunda yazar, doğru modelde susar.
+// Model sağlığı: 85 kuralın her biri bulduğunda yazar, doğru modelde susar.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { extractGroup, buildProjects, analyze } from '../web/js/core.js';
-import { modelHealth, modelSize, HEALTH_RULES } from '../web/js/health.js';
+import { modelHealth as tumSaglik, modelSize, HEALTH_RULES } from '../web/js/health.js';
 import { columnSizes } from '../web/js/pbix.js';
 import { healthHtml, healthItems, sizeLine } from '../web/js/docview.js';
 import { makeT } from '../web/js/i18n.js';
 
+// Deneme raporlarında alternatif metin yoktur; noAlt ayrı testte (ayarlar.test.mjs)
+const modelHealth = R => tumSaglik(R).filter(f => f.code !== 'noAlt');
 const enc = s => new TextEncoder().encode(JSON.stringify(s));
 const col = (name, dataType = 'string', o = {}) => ({ name, dataType, sourceColumn: name, summarizeBy: 'none', ...o });
 const m1 = (name, expression, o = {}) => ({ name, expression, description: 'x', formatString: '0.0', ...o });
@@ -85,7 +87,7 @@ test('Kural manyVisuals: 21 veri görseli yazılır; metin kutusu, düğme ve 20
   const pg = types => { const l = layout([sel('Measure', 'Satış', 'Ciro'), sel('Column', 'Takvim', 'Yıl'), sel('Column', 'Takvim', 'Ay'), sel('Column', 'Ürün', 'Ad')]);
     types.forEach((visualType, i) => l.sections[0].visualContainers.push({ x: 0, y: 0, width: 9, height: 9, config: JSON.stringify({ name: 'g' + i, singleVisual: { visualType } }) })); return l; };
   const h = async types => { const files = { 'model.bim': base(), 'report.json': pg(types) };
-    return modelHealth(analyze(buildProjects([await extractGroup({ label: 'x', kind: 'folder', entries: Object.entries(files).map(([path, v]) => ({ path, read: async () => enc(v) })) })]).projects[0])); };
+    return modelHealth(analyze(buildProjects([await extractGroup({ label: 'x', kind: 'folder', entries: Object.entries(files).map(([path, v]) => ({ path, read: async () => enc(v) })) })]).projects[0])).filter(f => f.code !== 'emptyVisual'); }; // doldurma kutularının alanı yok
   assert.deepEqual(await h([...Array(19).fill('card'), 'textbox', 'actionButton', 'image']), []);
   const H = await h(Array(20).fill('card')); assert.deepEqual(H.map(f => f.code), ['manyVisuals']);
   assert.deepEqual(healthItems(makeT('en'), H[0]), ['Özet: 21 visuals']); assert.deepEqual(healthItems(makeT('tr'), H[0]), ['Özet: 21 görsel']);
@@ -126,9 +128,9 @@ test('Kural autoDate: gizli tarih tablosu sayılır', async () => {
   const { H } = await run(md => md.tables.push({ name: 'LocalDateTable_1', columns: [col('Date', 'dateTime')], partitions: [{ source: { type: 'calculated', expression: 'CALENDAR(1,2)' } }] }));
   assert.deepEqual(H.map(f => [f.code, f.n]), [['autoDate', 1]]);
 });
-test('Kural offPage: tamamen dışarıdaki görsel yazılır, kenardan taşan yazılmaz', async () => {
+test('Kural offPage: tamamen dışarıdaki görsel yazılır, kenardan taşan ayrı kuraldır', async () => {
   assert.deepEqual((await run(() => {}, [], { x: 1300 })).codes, ['offPage']);
-  assert.deepEqual((await run(() => {}, [], { x: 1200 })).codes, []);
+  assert.deepEqual((await run(() => {}, [], { x: 1200 })).codes, ['cutVisual']);
   assert.deepEqual((await run(() => {}, [], { x: -200 })).codes, ['offPage']);
 });
 test('Susması gereken yerler: sayıya bölme, yorum ve metindeki "/", silme adayı ölçü, gizli kimlik, artımlı yenileme', async () => {
@@ -138,7 +140,7 @@ test('Susması gereken yerler: sayıya bölme, yorum ve metindeki "/", silme ada
   assert.deepEqual((await run(md => md.expressions.push({ name: 'RangeStart', kind: 'm', expression: '1' }))).codes, []);
 });
 test('Model okunamadıysa boş; her kuralın iki dilde metni var; ekran adları kaçışlar', async () => {
-  assert.deepEqual(modelHealth({ hasModel: false }), []); assert.equal(HEALTH_RULES.length, 77);
+  assert.deepEqual(modelHealth({ hasModel: false }), []); assert.equal(HEALTH_RULES.length, 85);
   for (const l of ['tr', 'en']) { const t = makeT(l); HEALTH_RULES.forEach(([c, g]) => ['hl.' + c, `hl.${c}.why`, 'hl.g.' + g].forEach(k => assert.notEqual(t(k), k))); }
   assert.ok(HEALTH_RULES.every(([c]) => makeT('tr')('hl.' + c) !== makeT('en')('hl.' + c)));
   const { R, H } = await run(...measure('<img src=x>', '[Ciro] / [Ciro]')), html = healthHtml(makeT('en'), R);
@@ -185,7 +187,7 @@ test('Kural mapCategory: haritadaki şehir; türü yazılmışsa ya da haritada 
 test('Kural unusedVisual, noData, popupPage: eski rapor biçimi', async () => {
   const ozel = 'ChicletSlicer1448559807354', bos = () => {};
   assert.deepEqual(kod(await raporla(bos, [], { publicCustomVisuals: [ozel] })), ['unusedVisual']); assert.deepEqual(kod(await raporla(bos, [{ tur: ozel }], { publicCustomVisuals: [ozel] })), []);
-  assert.deepEqual(kod(await raporla(bos, [{ tur: 'tableEx', ek: { showAllRoles: ['Values'] } }])), ['noData']);
+  assert.deepEqual(kod(await raporla(bos, [{ tur: 'tableEx', ek: { showAllRoles: ['Values'] } }])), ['emptyVisual', 'noData']);
   assert.deepEqual(kod(await raporla(bos, [], {}, { config: JSON.stringify({ type: 1, pageBinding: { type: 'Tooltip' } }) })), ['popupPage']); assert.deepEqual(kod(await raporla(bos, [], {}, { config: JSON.stringify({ visibility: 1, pageBinding: { type: 'Tooltip' } }) })), []);
 });
 test('Aynı üç kural yeni rapor biçiminde (PBIR); özel görsel definition/report.json’dan okunur', async () => {
@@ -196,7 +198,7 @@ test('Aynı üç kural yeni rapor biçiminde (PBIR); özel görsel definition/re
 });
 test('Düzen önerileri en sonda: önceliği düşük kurallar asıl bulguların önüne geçmez', () => {
   const g = HEALTH_RULES.map(r => r[1]), ilk = g.indexOf('tidy'); assert.ok(ilk > 0 && g.slice(ilk).every(x => x === 'tidy'));
-  assert.deepEqual(HEALTH_RULES.slice(ilk).map(r => r[0]), ['doubleCol', 'wrapper', 'plusZero', 'visibleKey', 'hiddenSpace', 'sameFormula', 'extCase', 'snowflake', 'emptyCalcGroup', 'noDesc']);
+  assert.deepEqual(HEALTH_RULES.slice(ilk).map(r => r[0]), ['doubleCol', 'wrapper', 'plusZero', 'visibleKey', 'hiddenSpace', 'sameFormula', 'extCase', 'snowflake', 'emptyCalcGroup', 'noDesc', 'noAlt']);
 });
 test('Tarih tablosu olarak işaretli tablo okunur: başka tabloya bağlı takvimde tiFactDate susar (31 Aralık 2026)', async () => {
   const kur = isaret => md => { md.tables.push({ name: 'Dönem', columns: [key('Gün', 'dateTime')], partitions: m('#table({}, {})') }); md.relationships.push({ name: 'd', fromTable: 'Takvim', fromColumn: 'Gün', toTable: 'Dönem', toColumn: 'Gün' }); C(md, 'Takvim', 'Gün').isHidden = true; if (isaret) T(md, 'Takvim').dataCategory = 'Time'; measure('YBB', 'TOTALYTD([Ciro], Takvim[Gün])')[0](md); };
