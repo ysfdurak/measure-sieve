@@ -373,3 +373,9 @@ html.pencere:not(.hazir) .work, html.pencere:not(.hazir) .vhead, html.pencere:no
 .edlist label { display: block; padding: 7px 10px; cursor: pointer }
 .edlist li + li { border-top: 1px solid var(--line, #8886) }
 .edgroup { margin: 0 0 14px }
+/* Ekip ayarları: bulgunun yanındaki küçük düğme ve neden kutusu */
+.okbtn { padding: 1px 8px; min-height: 24px; font: inherit; font-size: 12.5px; color: var(--muted, inherit); background: none; border: 1px solid var(--line); border-radius: 999px; cursor: pointer }
+.okbtn:hover { color: inherit; border-color: currentColor }
+.okform { display: grid; gap: 8px; margin: 8px 0 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 6px; max-width: 560px }
+.okform label { display: grid; gap: 4px; font-size: 13px }
+.okform input { width: 100%; min-width: 0; min-height: 38px; padding: 6px 10px; font: inherit; color: inherit; background: var(--surface, transparent); border: 1px solid var(--line); border-radius: 4px }

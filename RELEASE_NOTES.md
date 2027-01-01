@@ -1,5 +1,29 @@
 # Sürüm notları
 
+## 1.9.0 · 1 Ocak 2027
+
+**"Bunu bilerek yaptık" diyebilirsin, kendi kuralını yazabilirsin. Raporun kendisi de denetleniyor: sekiz yeni sağlık kuralı (77 → 85).**
+
+- **Bilerek böyle.** Bulgunun yanındaki düğmeye bas, nedenini ve istersen son gününü yaz. Sayımdan çıkar ama listede nedeniyle durur; süresi dolunca geri gelir.
+- **Ekip ayar dosyası.** Kararlar `measure-sieve.json` dosyasında durur. Ekran, komut satırı, GitHub eylemi ve MCP aynı dosyayı okur. Power BI Desktop penceresi raporun yanına kaydeder; dosya arada değiştiyse üzerine yazmaz.
+- **Kuruma özel kural.** Kod yazmadan: "ölçüler şu tabloda durur", "kullanılan ölçünün açıklaması olur" gibi. Örnekler: [docs/EKIP_AYARLARI.md](docs/EKIP_AYARLARI.md)
+- **Hazır kural dosyanı getir.** Tabular Editor için yazılmış `BPARules.json` olduğu gibi okunur; Microsoft'un 71 kuralının hepsi çalışır. Çalıştırılamayan kural temiz sayılmaz, nedeniyle söylenir.
+- **Alternatif metni olmayan görsel.** Ekran okuyucu kullananlar için. Hiç yazılmamış raporda tek satır, yazılmaya başlanmış raporda eksik sayfalar.
+
+- **Basınca bir yere gitmeyen düğme.** Sayfa, yer imi ya da web adresi eylemi açık ama hedefi boş ya da silinmiş.
+- **Silinmiş sayfayı ya da görselleri arayan yer imi.**
+- **Gizli ya da silinmiş sayfayla açılan rapor.**
+- **Yılı elle sabitlenmiş süzgeç.** Yeni yıl başlayınca rapor eski yılda kalır. Dilimleyicideki seçim sayılmaz.
+- **Alanı olmayan görsel** ve **sayfanın kenarından taşan görsel.** Birkaç piksellik taşma söylenmez.
+- **Gizlilik düzeylerinin yok sayılması.** Bilgisayarda çalışan yenileme hizmette hata verebilir.
+- **Değişen kaynak adresi** yalnız web adresinde değil, dosya, klasör ve OData kaynağında da bulunur.
+- **MCP.** Klasördeki bir dosya değişince sonuç yenilenir; önceden sunucu yeniden başlayana kadar eski sonuç gelebiliyordu.
+- **Komut satırı.** 3.000 ölçülü gerçek bir projede 200 saniyede bitmiyordu, şimdi 2 saniyenin altında. Bulgular aynı.
+
+Paket: `measure-sieve-1.9.0-desktop.zip` → çıkar, `Kur.cmd`.
+
+- **English.** You can now mark a finding as "on purpose" with a reason and an optional last day, and write your own team rules without code. An existing Best Practice Analyzer file (`BPARules.json`, Tabular Editor format) runs as it is, including all 71 Microsoft rules; a rule that cannot run is reported, never counted as clean. Everything lives in `measure-sieve.json`, read by the page, the command line, the GitHub Action and the MCP server; the Power BI Desktop window saves it next to the report. The report itself is now checked too: eight new health rules (77 to 85), including visuals without alternative text. Buttons that go nowhere, bookmarks that look for a deleted page or visuals, reports that open on a hidden or deleted page, filters with a year picked by hand, visuals with no fields, visuals running over the page edge, and ignored privacy levels. Changing source addresses are found for files, folders and OData as well as web addresses. The command line finishes in under 2 seconds on a real 3,000-measure project that did not finish in 200 seconds before, with the same findings. Package: `measure-sieve-1.9.0-desktop.zip`, unzip and run `Kur.cmd`.
+
 ## 1.8.0 · 1 Ocak 2027
 
 **Düzenle sekmesi: açık modelde ad değiştirme, tekrarları birleştirme, toplu özellik.** Power BI Desktop düğmesinin penceresinde, Belgele modunda. Her değişiklik önce satır satır yazar, onaydan sonra yapılır, Geri al ile döner.

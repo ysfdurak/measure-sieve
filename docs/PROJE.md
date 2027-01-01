@@ -411,6 +411,14 @@ Web ve MCP aynı modülleri kullanır; bu yüzden MCP'nin `devir_belgesi` aracı
 
 ### Değişiklik günlüğü
 
+- **1 Ocak 2027 · 1.9.0:** Ekip ayarları (`web/js/settings.js`) ve rapor bağlantıları denetleniyor (`web/js/core.js` → `navProblems`, `pinnedYear`; `web/js/health.js`).
+  - **Neden kabul edilen bulgu silinmiyor da ayrı listede duruyor?** Sessizce kaybolan uyarı bir süre sonra kimsenin bilmediği bir risk olur. Neden, tarih ve "karşılığı kalmadı" notu listeyi canlı tutar.
+  - **Neden karar tarayıcıda saklanmıyor?** Ölçü adları şirketin bilgisidir ve sayfa "hiçbir şey saklanmaz" der. Karar dosyada durursa ekip ve GitHub da aynı kararı görür.
+  - **Hazır kural dosyası nasıl çalışıyor?** (`web/js/bpa.js`) Dosyadaki ifade bir sorgu dilidir. Çalıştırmak yerine sözcüklere ayrılır, ağaca çevrilir ve ağaç modelin nesneleri üzerinde yürütülür. Yalnız listedeki özellik ve işlevler vardır; başkasının dosyası sayfada kod çalıştıramaz. "Her ölçüyü her ölçüyle karşılaştır" kuralı eşitlik varsa dizinle aranır, yoksa büyük modelde dakikalar sürerdi.
+  - **Neden özel kural kod değil, koşul?** Başkasının projesindeki kod sayfada çalışmamalı. Yavaşlatabilecek kalıplar (iç içe yineleme) da kabul edilmez.
+  - **Neden "silinmiş" demeden önce raporun tamamı aranıyor?** Okunamayan bir sayfa dosyası varsa hedef orada olabilir; o durumda düğme ve yer imi için "yok" denmez.
+  - **Neden dilimleyicideki yıl sayılmıyor?** Onu okuyucu değiştirir. Süzgeç bölmesindeki yıl ise çoğu raporda gizlidir ve kimse fark etmeden eski kalır.
+  - **Komut satırı neden takılıyordu?** Her bulgu için bütün dosyanın bütün satırları yeniden aranıyordu: 3.000 ölçü × 500.000 satır. Başlıklar artık bir kez okunup dizine yazılıyor.
 - **1 Ocak 2027 · 1.8.0:** Düzenle sekmesi (`web/js/edit.js` plan çıkarır, `desktop-dugmesi/measure-sieve.ps1` → `Update-Model` uygular).
   - **Neden görselde kullanılan ölçünün adı değişmiyor?** Ad değişikliğini Power BI'ın kendi ekranı görsellere taşır; dışarıdan modele yazılan ad taşınmaz ve görsel kırılır. Bu yüzden iş yapılmaz, neden yazılır.
   - **Neden önce plan, sonra uygulama?** Ekrandaki liste ile gönderilen liste aynı işlevden (`pendingEdits`) gelir; kullanıcı ne gördüyse o yapılır.
