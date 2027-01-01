@@ -34,7 +34,7 @@ test('Aynı satır iki kez yazılmışsa ikincisi "karşılığı kalmadı" say�
   const { R } = await coz(), a = { rule: 'divide', item: 'Oran A' }; R.settings = ayar({ accepted: [a, { ...a, reason: 'x' }, { rule: 'divide', item: 'Oran*' }] }).settings; assert.deepEqual(checkedHealth(R).stale, []);
 });
 test('Belgedeki örneklerin hepsi hatasız okunur', async () => {
-  const b = [...(await fs.readFile(new URL('../docs/EKIP_AYARLARI.md', import.meta.url), 'utf8')).matchAll(/```json\n([\s\S]*?)```/g)].map(m => m[1]); assert.ok(b.length >= 4); for (const x of b) assert.deepEqual(parseSettings(x).problems, [], x);
+  const b = [...(await fs.readFile(new URL('../docs/EKIP_AYARLARI.md', import.meta.url), 'utf8')).matchAll(/```json\n([\s\S]*?)```/g)].map(m => m[1]); assert.ok(b.length >= 4); const bpa = [{ name: 'BPARules.json', text: '[{"ID":"A","Scope":"Measure","Expression":"IsHidden"}]' }]; for (const x of b) assert.deepEqual(parseSettings(x, 'x', bpa).problems, [], x);
 });
 test('Kapalı kural; kuruma özel kural: ad ve koşul birlikte, iki yönde', async () => {
   const { R } = await coz(); const p = ayar({ off: ['divide'], rules: [
