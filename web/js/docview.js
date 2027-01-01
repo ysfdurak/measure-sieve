@@ -277,13 +277,13 @@ export const mbText = (t, b) => { const v = b / 1048576, s = v >= 10 ? v.toFixed
 /** Bulgunun ekrandaki satırları; ekran, MCP ve test aynı metni kullanır. */
 export function healthItems(t, f) {
   if (f.code === 'privacyOff') return [t('hl.privacyOff.one')];
-  const gorsel = new Set(['offPage', 'noData', 'emptyVisual', 'cutVisual']);
+  const gorsel = new Set(['offPage', 'noData', 'emptyVisual', 'cutVisual', 'crowdedVisual']);
   if (f.code === 'autoDate') return [t('hl.autoDate.one', { n: f.n })];
   if (f.custom) return f.items;
   return f.items.map(x => (typeof x === 'string' ? x : f.code === 'relType' ? t('hl.relType.item', { rel: x.rel, from: t('ty.' + x.from), to: t('ty.' + x.to) })
     : x.why ? t(`hl.${f.code}.${x.why}`, { ...x, name: x.title || t('hl.button'), act: x.type ? t('hl.act.' + x.type) : '' })
     : !gorsel.has(f.code) ? t(`hl.${f.code}.item`, typeof x.n === 'number' && x.n > 999 ? { ...x, n: x.n.toLocaleString(t('doc.tab.health') === 'Sağlık' ? 'tr-TR' : 'en-US') } : x)
-    : t(f.code === 'cutVisual' ? 'hl.cutVisual.item' : 'hl.offPage.item', { page: x.page, pct: x.pct, name: x.title ? `${x.title} (${visualName(t, x.type)})` : visualName(t, x.type) })));
+    : t(f.code === 'cutVisual' || f.code === 'crowdedVisual' ? `hl.${f.code}.item` : 'hl.offPage.item', { page: x.page, pct: x.pct, n: x.n, name: x.title ? `${x.title} (${visualName(t, x.type)})` : visualName(t, x.type) })));
 }
 export function sizeLine(t, z) {
   const p = z.removable / z.total * 100, tr = t('doc.tab.health') === 'Sağlık', n = p > 0 && p < 1 ? '<1' : String(Math.round(p));

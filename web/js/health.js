@@ -1,4 +1,4 @@
-// Measure Sieve · Model sağlığı: modelin tanımından kesin anlaşılan ve ne yapılacağı belli olan 85 kural.
+// Measure Sieve · Model sağlığı: modelin tanımından kesin anlaşılan ve ne yapılacağı belli olan 91 kural.
 // Kural eklerken: yargı isteyen (ad biçimi, sayı biçimi) kural girmez; bulgu "şu öğede şunu yap" diye bitmelidir.
 // Veri satırı okunmaz. Metinler i18n.js'de: hl.<kod> (ne), hl.<kod>.why (neden, ne yapmalı).
 import { norm, tokenizeDax, scanM, stripM } from './core.js';
@@ -15,7 +15,9 @@ export const HEALTH_RULES = [
   ['autoDate', 'size'], ['relatedCol', 'size'], ['calcColMeasure', 'size'], ['sameColumn', 'size'], ['bidiLarge', 'size'], ['longText', 'size'], ['dateAndTime', 'size'], ['wildDate', 'size'], ['bigTable', 'size'], ['textKey', 'size'], ['manyCalcCols', 'size'], ['dqNoAgg', 'size'],
   ['deadButton', 'report'], ['deadBookmark', 'report'], ['openPage', 'report'], ['pinnedYear', 'report'], ['emptyVisual', 'report'], ['cutVisual', 'report'], ['manyVisuals', 'report'], ['offPage', 'report'], ['popupPage', 'report'], ['noData', 'report'], ['unusedVisual', 'report'], ['noFormat', 'report'], ['noCalendar', 'report'],
   // Düzen: önceliği düşük, en sona yazılır (1.217 gerçek modelde bulguların çoğu buradaydı ve asıl riski gizliyordu)
-  ['doubleCol', 'tidy'], ['wrapper', 'tidy'], ['plusZero', 'tidy'], ['visibleKey', 'tidy'], ['hiddenSpace', 'tidy'], ['sameFormula', 'tidy'], ['extCase', 'tidy'], ['snowflake', 'tidy'], ['emptyCalcGroup', 'tidy'], ['noDesc', 'tidy'], ['noAlt', 'tidy']
+  ['doubleCol', 'tidy'], ['wrapper', 'tidy'], ['plusZero', 'tidy'], ['visibleKey', 'tidy'], ['hiddenSpace', 'tidy'], ['sameFormula', 'tidy'], ['extCase', 'tidy'], ['snowflake', 'tidy'], ['emptyCalcGroup', 'tidy'], ['noDesc', 'tidy'], ['noAlt', 'tidy'],
+  // Rapor sınırları (1.10.0): PBI Inspector'ın varsayılan eşikleri; tercih olduğu için düzen başlığında, sayfa başına tek satır
+  ['manyPages', 'tidy'], ['crowdedVisual', 'tidy'], ['manyTopN', 'tidy'], ['manyAdvanced', 'tidy'], ['tallPage', 'tidy'], ['ownColor', 'tidy']
 ];
 const NUMERIC = new Set(['int64', 'double', 'decimal']);
 // Son sözcüğü bunlardan biri olan sayı bir kimlik ya da dönemdir: toplamı anlamsızdır
@@ -377,6 +379,13 @@ export function modelHealth(R) {
     (r.cut || []).forEach(o => add('cutVisual', { page: o.page, type: o.type, title: o.title, pct: o.pct }));
     // Alternatif metin: hiç yazılmamış raporda tek satır, yazılmaya başlanmış raporda eksik kalan sayfalar
     { const s = Object.entries(r.alt || {}), n = s.reduce((a, [, x]) => a + x.n, 0), ok = s.reduce((a, [, x]) => a + x.ok, 0); if (n && !ok) add('noAlt', { why: 'none', report: r.name, n }); else s.filter(([, x]) => x.ok < x.n).forEach(([page, x]) => add('noAlt', { why: 'page', page, n: x.n - x.ok })); }
+    const L = Object.entries(r.lim || {}), acik = L.filter(([, x]) => x.gizli === false).length;
+    if (acik > 10) add('manyPages', { report: r.name, n: acik });
+    L.forEach(([page, x]) => {
+      (x.cok || []).forEach(o => add('crowdedVisual', { page, type: o.type, title: o.title, n: o.n }));
+      if (x.topN > 4) add('manyTopN', { page, n: x.topN }); if (x.adv > 4) add('manyAdvanced', { page, n: x.adv }); if (x.renk) add('ownColor', { page, n: x.renk });
+      if (x.gizli === false && x.h > 720 && (!x.sigar || x.h >= x.w)) add('tallPage', { why: x.sigar ? 'shrink' : 'scroll', page, h: x.h });
+    });
     (r.popups || []).forEach(o => add('popupPage', { page: o.page }));
     (r.noData || []).forEach(o => add('noData', { page: o.page, type: o.type, title: o.title }));
     const used = new Set((r.types || []).map(norm)); (r.custom || []).forEach(v => { if (!used.has(norm(v))) add('unusedVisual', v.replace(/[0-9A-F]{16,}$/i, '').replace(/_CV_[0-9A-F_]+$/i, '') || v); });

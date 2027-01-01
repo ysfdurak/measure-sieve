@@ -77,7 +77,7 @@ function world(model) {
   const uc = (t, c) => col(t, c) || { kind: 'DataColumn', name: c, src: { dataType: '' }, table: byTable.get(norm(t)) || { kind: 'Table', name: t, src: {}, columns: [], measures: [], hierarchies: [], partitions: [], items: [], model: M }, model: M };
   M.rels = model.relationships.map(r => ({ kind: 'Relationship', src: r, model: M, ann: r.ann || {}, from: uc(r.fromTable, r.fromColumn), to: uc(r.toTable, r.toColumn) }));
   M.roles = model.roleDefs.map(d => { const R = { kind: 'ModelRole', name: d.name, src: d, model: M }; R.perms = d.tables.map(p => ({ kind: 'TablePermission', name: p.table, role: R, table: byTable.get(norm(p.table)) || null, model: M, expr: p.expr })); return R; });
-  M.perspectives = (model.perspectives || []).map(name => ({ kind: 'Perspective', name, model: M }));
+  M.perspectiveOf = model.perspectiveOf || {}; M.perspectives = (model.perspectives || []).map(name => ({ kind: 'Perspective', name, model: M }));
   M.cultures = (model.cultures || []).map(c => ({ kind: 'Culture', name: c.name, tr: c.translated, model: M }));
   M.exprs = model.expressions.map(e => ({ kind: 'NamedExpression', name: e.name, src: e, model: M, expr: e.expr }));
   M.funcs = model.functions.map(f => ({ kind: 'UserDefinedFunction', name: f.name, src: f, model: M, expr: f.expr }));
@@ -93,11 +93,13 @@ function dependsOn(o) {
   return lazy(o, 'dep', () => {
     const M = o.model, map = new Map(), more = o.src && o.src.more || {}, text = [o.kind === 'CalculatedTable' ? o.src.expr : typeof o.expr === 'string' ? o.expr : '', more.format, more.detail].filter(Boolean).join('\n');
     const add = (k, fq) => { if (!map.has(k)) map.set(k, []); map.get(k).push({ kind: 'Ref', fq }); };
-    tokenizeDax(text).forEach(k => {
+    const tk = tokenizeDax(text), tabs = [...new Set(tk.map(k => k.table).filter(Boolean).map(n => M.byTable.get(norm(n))).filter(Boolean))];
+    tk.forEach(k => {
       if (k.t === 'table') { const T = M.byTable.get(norm(k.table)); if (T) add(T, true); return; } if (k.t !== 'ref') return;
       const T = k.table ? M.byTable.get(norm(k.table)) : null, c = T ? T.columns.find(x => norm(x.name) === norm(k.name)) : null; if (c) { add(c, true); return; }
       const m = M.byMeasure.get(norm(k.name)); if (m && (!k.table || T)) { add(m, !!k.table); return; }
-      if (!k.table && o.table) { const own = o.table.columns.find(x => norm(x.name) === norm(k.name)); if (own) add(own, false); }
+      if (k.table || o.kind === 'CalculationItem') return; // tablo adı yazılmamış sütun: önce kendi tablosu, sonra formülde adı geçen tablolar (işlevlerde kendi tablosu yoktur)
+      const bul = T => T && T.columns.find(x => norm(x.name) === norm(k.name)), own = bul(o.table) || tabs.map(bul).find(Boolean); if (own) add(own, false);
     });
     return [...map].map(([key, refs]) => ({ kind: 'Dep', key, refs }));
   });
@@ -113,7 +115,11 @@ const tableMode = T => { const p = T.partitions; if (p[0] && p[0].st === 'Entity
 const dtype = c => (TYPES[norm(c.src.dataType)] ? en(TYPES[norm(c.src.dataType)]) : MISSING);
 /** Çeviri dosyası var ama içinde çeviri yoksa (Power BI'ın olağan durumu) bütün çeviriler boştur; gerçekten çeviri varsa okunmaz */
 const translated = o => { if (o.model.cultures.some(c => c.tr)) throw fail('prop', 'TranslatedNames'); const a = o.model.cultures.map(() => ''); a.byKey = ''; return a; };
-const persp = o => { if (o.model.perspectives.length) throw fail('prop', 'InPerspective'); return []; };
+const persp = o => { // InPerspective["ad"] ya da sırayla; tablo, içindeki bir öğe görünüyorsa perspektiftedir
+  const P = o.model.perspectives, K = { Table: 't', CalculatedTable: 't', CalculationGroupTable: 't', Measure: 'm', DataColumn: 'c', CalculatedColumn: 'c', CalculatedTableColumn: 'c', Hierarchy: 'h' }[o.kind];
+  const bak = ad => { const S = o.model.perspectiveOf[ad]; if (!S || !K) throw fail('prop', 'InPerspective'); const t = norm(K === 't' ? o.name : o.table.name); return K === 't' ? S.has('t|' + t) : S.has('*|' + t) || S.has(`${K}|${t}|${norm(o.name)}`); };
+  const a = P.map(p => bak(p.name)); a.adla = s => { const p = P.find(x => norm(x.name) === norm(s)); return p ? bak(p.name) : false; }; return a;
+};
 
 const named = { name: o => o.name, description: o => (o.src && typeof o.src.description === 'string' ? o.src.description : MISSING), model: o => o.model, objecttypename: o => typeName(o), objecttype: o => en(objType(o)) };
 const dax = { dependson: o => dependsOn(o), referencedby: o => users(o), expression: o => o.expr }, trans = { translatednames: translated, translateddescriptions: translated, translateddisplayfolders: translated, inperspective: persp };
@@ -227,7 +233,7 @@ function run(ast, M, root, budget) {
         if (STATIC.has(k) || ENUMS.has(k)) return { stat: k }; if (o && o.kind === 'Token' && /^(DIV|INTEGER_LITERAL|REAL_LITERAL)$/.test(n.n)) return en(n.n); return member(o == null ? { kind: '' } : o, n.n);
       }
       case 'get': { if (n.o.t === 'id' && !isProp(n.o.n, env) && ENUMS.has(n.o.n.toLowerCase())) return en(n.n); const o = ev(n.o, env); if (o && o.stat) return en(n.n); return member(o, n.n); }
-      case 'idx': { const o = ev(n.o, env), i = ev(n.i, env); if (typeof o === 'string') { if (typeof i !== 'number' || i < 0 || i >= o.length) throw MISSING; return o[i]; } if (Array.isArray(o)) { if (o.byKey !== undefined) return o.byKey; if (typeof i === 'number') { if (i < 0 || i >= o.length) throw MISSING; return o[i]; } const x = o.find(y => y && y.name === str(i)); if (x) return x; throw MISSING; } throw fail('feature', '[ ]'); }
+      case 'idx': { const o = ev(n.o, env), i = ev(n.i, env); if (typeof o === 'string') { if (typeof i !== 'number' || i < 0 || i >= o.length) throw MISSING; return o[i]; } if (Array.isArray(o)) { if (o.byKey !== undefined) return o.byKey; if (o.adla && typeof i === 'string') return o.adla(i); if (typeof i === 'number') { if (i < 0 || i >= o.length) throw MISSING; return o[i]; } const x = o.find(y => y && y.name === str(i)); if (x) return x; throw MISSING; } throw fail('feature', '[ ]'); }
       case 'call': {
         const k = n.n.toLowerCase();
         if (!n.o) {

@@ -5,6 +5,18 @@
 - **Düzeltme: ortak model dosyasında ölçüler "kullanılmıyor" görünmüyor.** Raporunda veri gösteren görsel olmayan dosya (birçok raporun bağlandığı ortak model) artık rapor yok gibi okunur: silme adayı çıkmaz, bağlı raporları eklemeniz istenir. MCP eskiden uyarmadan bütün ölçüleri silinmiş bir kopya yazıyordu. Tek rapor okunduğunda kopya çıktısı da başka rapor olabileceğini söyler.
 - **English.** A file whose report shows no data (a shared model several reports connect to) is now read as "no report": no removal candidates, and you are asked to add the connected reports.
 
+## 1.10.0 · 1 Ocak 2027
+
+**Sonuçlar Tabular Editor'ın ve PBI Inspector'ın kendi çıktılarıyla karşılaştırıldı; çıkan farklar kapatıldı. Altı yeni kural (85 → 91).**
+
+- **Hazır kural dosyan daha doğru çalışır.** Perspektif ve çeviri dosyaları artık okunur; önceden bu kurallar hiç bulgu vermeden geçiyordu. Başka tablonun sütunu formülde tablo adı yazılmadan kullanılmışsa da tanınır. Microsoft'un 71 kuralında Tabular Editor'ın 911 bulgusundan 896'sı aynı, fazladan bulgu yok.
+- **Rapor sınırları.** 10'dan çok görünen sayfa, 6'dan çok alanlı grafik, dörtten çok görselde ilk N ya da gelişmiş süzgeç, ekrana sığmayan yüksek sayfa, tema yerine elle yazılmış renk. Tercih oldukları için en sondaki düzen başlığında dururlar; istemezsen ekip ayarından kapatırsın.
+- **Gizli görsel sayılmaz.** "20'den çok görselli sayfa" kuralı gizlenmiş görselleri de sayıyordu.
+
+Paket: `measure-sieve-1.10.0-desktop.zip` → çıkar, `Kur.cmd`.
+
+- **English.** Results were compared with the output of Tabular Editor and PBI Inspector, and the differences were closed. Your own Best Practice Analyzer file is now checked against perspectives and translations as well; before, those rules passed without looking. On Microsoft's 71 rules, 896 of Tabular Editor's 911 findings are identical and there are no extra ones. Six new report rules cover too many pages, crowded charts, many Top N or advanced filters, tall pages and hand-typed colours. They sit in the last group and can be turned off. Hidden visuals no longer count towards "more than 20 visuals".
+
 ## 1.9.0 · 1 Ocak 2027
 
 **"Bunu bilerek yaptık" diyebilirsin, kendi kuralını yazabilirsin. Raporun kendisi de denetleniyor: sekiz yeni sağlık kuralı (77 → 85).**
