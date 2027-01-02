@@ -92,7 +92,8 @@ try {
       [void]$one.Append('],"error":null}')
       [void]$out.Append($one.ToString())
     } catch {
-      [void]$out.Append('"columns":[],"rows":[],"error":' + (J $_.Exception.Message) + '}')
+      $why = $_.Exception.Message; if ($r) { try { $r.Close() } catch { }; $r = $null }   # açık kalan okuyucu sonraki sorguyu engeller
+      [void]$out.Append('"columns":[],"rows":[],"error":' + (J $why) + '}')
     }
   }
   [void]$out.Append(']}')
