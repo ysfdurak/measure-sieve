@@ -3,7 +3,9 @@
 ## Yayınlanmadı
 
 - MCP `soyagaci` boş ad verilince rastgele bir tablonun zincirini döndürmez, ad ister.
+- 20.000'den fazla dosyalı klasörde komut satırı ve MCP çökmez; klasörün neden okunmadığını ve ne seçileceğini yazar.
 - **English.** The MCP `soyagaci` tool asks for a name instead of returning the chain of a random table.
+- **English.** In a folder with more than 20,000 files the command line and the MCP server no longer crash; they say why the folder was not read.
 
 ## 1.10.1 · 1 Ocak 2027
 
