@@ -10,7 +10,7 @@ import { proofHtml, docHeadHtml, docTabsHtml, docBodyHtml, exportHtml, defaultSt
 import { proposeFixes } from './fixes.js';
 import { bpaList } from './bpa.js';
 import { MS_NAME, MS_RULES } from './bpa-microsoft.js';
-import { breakdowns, stepQuery, testQuery, readSteps, visualQueries } from './sorgu-uret.js';
+import { breakdowns, stepQuery, testQuery, readSteps, runStepQuery, visualQueries } from './sorgu-uret.js';
 import { parseSettings, mergeSettings, settingsText, emptySettings, checkedHealth, acceptedFor, nodeKeys, itemKey, problemNote, isSettingsPath, SETTINGS_FILE } from './settings.js';
 import { editable } from './edit.js';
 import { handoverMarkdown, handoverHtml } from './docgen.js';
@@ -614,11 +614,11 @@ const waiting = new Map(); let askNo = 0;
 const ask = (dax, o = {}) => new Promise(r => { const no = ++askNo; waiting.set(no, r); send({ is: 'sorgu', no, dax, rol: o.role || '', kullanici: o.user || '', soguk: !!o.cold }); });
 function working(on) { state.live.busy = on ? 'run' : ''; renderDesk(); if (state.mode === 'doc') renderDocBody(); }
 /** Ekrandaki kutunun sorgusu. Çalışan ve kopyalanan sorgu maskelenmemiş formülden kurulur. */
-function stepNow(id) { const D = state.doc, o = D.run && D.run.id === id ? D.run : {}, N = state.res.nodes; return { o, q: stepQuery(state.res, id, t, breakdowns(state.res, id)[D.stepBy || 0] || [], { deep: o.deep ? 3 : 0, filters: (o.cell || []).map(([c, v]) => [N[c.id], v]) }) }; }
+function stepNow(id, skip) { const D = state.doc, o = D.run && D.run.id === id ? D.run : {}, N = state.res.nodes; return { o, q: stepQuery(state.res, id, t, breakdowns(state.res, id)[D.stepBy || 0] || [], { deep: o.deep ? 3 : 0, filters: (o.cell || []).map(([c, v]) => [N[c.id], v]), skip: skip || (o.skip ? new Set(o.skip.map(b => b.no)) : null) }) }; }
 async function runSteps(id) {
-  if (!host || state.live.busy) return; const D = state.doc; if (!D.run || D.run.id !== id) D.run = { id }; const { o, q } = stepNow(id), ben = D.run; Object.assign(o, { total: null, by: null, says: [], err: '', times: null }); Object.assign(ben, o); working(true);
-  const a = await ask(q.total, ben), b = q.by && !a.hata ? await ask(q.by, ben) : null;
-  if (a.hata) ben.err = a.hata; else { ben.total = a.satirlar[0] || [null, ...q.steps.map(() => null)]; ben.says = readSteps(q, ben.total, t); ben.by = b && b.satirlar; if (b && b.hata) ben.err = b.hata; }
+  if (!host || state.live.busy) return; const D = state.doc; if (!D.run || D.run.id !== id) D.run = { id }; const o = D.run, ben = D.run; Object.assign(o, { total: null, by: null, says: [], err: '', times: null, skip: null }); working(true);
+  const r = await runStepQuery(async dax => { const k = await ask(dax, ben); return { error: k.hata || '', rows: k.satirlar || [] }; }, skip => stepNow(id, skip).q);
+  ben.err = r.error; ben.skip = r.bad.length ? r.bad : null; ben.total = r.total; ben.by = r.by; ben.says = [...(r.total ? readSteps(r.q, r.total, t) : []), ...r.bad.map(b => t('dbg.r.bad', { x: b.name, why: b.why }))];
   working(false); const x = $('#stepRun'); if (x) x.focus();
 }
 async function timeSteps(id) {
@@ -635,7 +635,7 @@ async function runTests() {
   if (!host || state.live.busy) return; const q = testQuery(state.res, state.settings.tests, t), kotu = q.bad.length ? ' ' + t('tst.bad', { list: q.bad.map(b => `${b.name}: ${b.why}`).join(', ') }) : ''; if (!q.rows.length) { state.doc.tests = { msg: kotu }; renderDocBody(); return; }
   working(true); const r = await ask(q.dax); state.doc.tests = r.hata ? { msg: t('dbg.err', { why: r.hata }) } : { rows: r.satirlar, msg: t('tst.sum', { ok: r.satirlar.filter(k => k[4] === t('tst.ok')).length, n: r.satirlar.length + q.bad.length }) + kotu }; working(false);
 }
-const runOpt = (id, o) => { const D = state.doc, eski = D.run && D.run.id === id ? D.run : { id }; D.run = { ...eski, total: null, by: null, says: [], err: '', times: null, ...o }; };
+const runOpt = (id, o) => { const D = state.doc, eski = D.run && D.run.id === id ? D.run : { id }; D.run = { ...eski, total: null, by: null, says: [], err: '', times: null, skip: null, ...o }; };
 document.addEventListener('change', e => {
   const k = e.target.id, id = state.doc.step; if (id == null || !['stepDeep', 'stepRole', 'stepUser'].includes(k)) return;
   runOpt(id, k === 'stepDeep' ? { deep: e.target.checked } : k === 'stepRole' ? { role: e.target.value } : { user: e.target.value.trim() }); renderDocBody(); const b = $('#' + k); if (b && k !== 'stepUser') b.focus();

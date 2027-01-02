@@ -25,7 +25,7 @@ import { chainFor, sourceLabel, visualLabel, queryLabel, missingNames, scriptWar
 import { modelSize } from '../web/js/health.js';
 import { checkedHealth, ruleTitle, ruleWhy, problemNote, skipText } from '../web/js/settings.js';
 import { proposeFixes, fixText } from '../web/js/fixes.js';
-import { stepQuery, compareQuery, testQuery, readSteps, readFilters, visualQueries } from '../web/js/sorgu-uret.js';
+import { stepQuery, compareQuery, testQuery, readSteps, readFilters, runStepQuery, visualQueries } from '../web/js/sorgu-uret.js';
 import { redactedView, redactSecrets } from '../web/js/redact.js';
 import { handoverMarkdown } from '../web/js/docgen.js';
 import { yerelGun } from '../web/js/ortak-zaman.js';
@@ -442,22 +442,24 @@ server.registerTool('olcu_adimlari', {
   if (!n || !n.expr) return text(t('dbg.noMeasure', { name: safe(olcu) }));
   let cols; if (kirilim && kirilim.length) { cols = []; for (const k of kirilim) { const c = x.nodes.find(q => q.kind === 'column' && norm(nodeLabel(q)) === norm(k.replace(/'/g, ''))); if (!c) return text(t('dbg.noColumn', { name: safe(k) })); cols.push(c); } }
   const F = readFilters(x, suzgec); if (F.bad) return text(t('dbg.noColumn', { name: safe(F.bad) })); const kim = { role: rol, user: kullanici };
-  const q = yeni_formul ? compareQuery(x, n.id, yeni_formul, t, cols) : stepQuery(x, n.id, t, cols, { deep: derin ? 3 : 0, filters: F.list }), sorgu = ['```dax', safe(q.dax).trim(), '```'].join('\n');
+  const kur = skip => stepQuery(x, n.id, t, cols, { deep: derin ? 3 : 0, filters: F.list, skip });
+  let q = yeni_formul ? compareQuery(x, n.id, yeni_formul, t, cols) : kur(null); const sorgu = ['```dax', safe(q.dax).trim(), '```'].join('\n');
   const masaustu = calistir !== false && (process.platform === 'win32' || process.env.MEASURE_SIEVE_MOCK), yer = !masaustu ? null : port ? { port } : await pickPort(x, await findDesktopPorts());
   if (!yer) return text([t('dbg.paste'), '', sorgu].join('\n'));
-  const r = await runQueries(yer.port, [{ id: 'total', dax: q.total }, ...(q.by ? [{ id: 'by', dax: q.by }] : [])], kim), [a, b] = [r.find(k => k.id === 'total'), r.find(k => k.id === 'by')], val = v => (v === null || v === undefined || v === '' ? t('dbg.blank') : safe(typeof v === 'number' ? +v.toPrecision(12) : v).replace(/\|/g, '/'));
+  const val = v => (v === null || v === undefined || v === '' ? t('dbg.blank') : safe(typeof v === 'number' ? +v.toPrecision(12) : v).replace(/\|/g, '/'));
   const out = [], tablo = (bas, rows) => out.push(`| ${bas.map(k => safe(k).replace(/\|/g, '/')).join(' | ')} |`, `| ${bas.map(() => '---').join(' | ')} |`, ...rows.map(s => `| ${s.map(val).join(' | ')} |`));
   if (yeni_formul) {
+    const r = await runQueries(yer.port, [{ id: 'total', dax: q.total }, ...(q.by ? [{ id: 'by', dax: q.by }] : [])], kim), [a, b] = [r.find(k => k.id === 'total'), r.find(k => k.id === 'by')];
     if (a.error || (b && b.error)) return text([t('dbg.err', { why: safe(a.error || b.error) }), '', sorgu].join('\n'));
     const fark = a.rows.length + (b ? b.rows.length : 0); out.push(fark ? t('dbg.diff', { n: fark }) : t('dbg.same', { by: q.cols.map(nodeLabel).join(', ') || '-' }));
     if (a.rows.length) { out.push(''); tablo([t('dbg.old'), t('dbg.new')], a.rows); } if (b && b.rows.length) { out.push(''); tablo([...q.cols.map(nodeLabel), t('dbg.old'), t('dbg.new')], b.rows.slice(0, 50)); }
     return text([...out, '', sorgu].join('\n'));
   }
-  if (a.error) return text([t('dbg.err', { why: safe(a.error) }), '', sorgu].join('\n'));
-  const satir = a.rows[0] || [null, ...q.steps.map(() => null)]; readSteps(q, satir, t).forEach(k => out.push(`! ${safe(k)}`)); if (out.length) out.push('');
+  const S = await runStepQuery(async dax => (await runQueries(yer.port, [{ id: 'x', dax }], kim))[0], kur); q = S.q; if (!S.total) return text([t('dbg.err', { why: safe(S.error) }), '', sorgu].join('\n'));
+  const satir = S.total; readSteps(q, satir, t).forEach(k => out.push(`! ${safe(k)}`)); S.bad.slice(0, 20).forEach(k => out.push(`! ${safe(t('dbg.r.bad', { x: k.name, why: k.why.slice(0, 200) }))}`)); if (out.length) out.push('');
   const ms = sure ? (await runQueries(yer.port, q.each.slice(0, 40).map((dax, i) => ({ id: 's' + i, dax })), { ...kim, cold: true })).map(k => (k.error ? '!' : k.ms)) : null;
   tablo([t('dbg.step'), t('dbg.value'), ...(ms ? [t('dbg.ms')] : [])], [[t('dbg.result'), satir[0], ...(ms ? [ms[0]] : [])], ...q.steps.map((s, i) => [s.name, satir[i + 1], ...(ms ? [ms[i + 1] ?? '–'] : [])])]);
-  if (b && !b.error) { out.push('', `### ${q.cols.map(nodeLabel).join(' + ')}`); tablo([...q.cols.map(nodeLabel), t('dbg.result'), ...q.steps.map(s => s.name)], b.rows.slice(0, 30)); } else if (b) out.push('', t('dbg.err', { why: safe(b.error) }));
+  if (S.by) { out.push('', `### ${q.cols.map(nodeLabel).join(' + ')}`); tablo([...q.cols.map(nodeLabel), t('dbg.result'), ...q.steps.map(s => s.name)], S.by.slice(0, 30)); } else if (S.error) out.push('', t('dbg.err', { why: safe(S.error) }));
   return text([...out, '', sorgu].join('\n'));
 });
 

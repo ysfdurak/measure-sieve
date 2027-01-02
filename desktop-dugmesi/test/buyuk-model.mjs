@@ -9,7 +9,9 @@ for (const r of rel) { const [a, b] = [[r.fromTable, r.fromColumn], [r.toTable, 
 // Ölçülerin, hesaplanan sütunların ve rollerin sorduğu sabitler
 const sabit = new Map(), hepsi = [...m.tables.flatMap(t => [...(t.measures || []), ...(t.columns || []), ...((t.calculationGroup || {}).calculationItems || [])].map(x => metin(x.expression))), ...(m.roles || []).flatMap(r => (r.tablePermissions || []).map(p => metin(p.filterExpression)))].join('\n');
 for (const x of hepsi.matchAll(/(?:'([^']+)'|([\p{L}_][\p{L}\p{N}_]*))\[([^\]]+)\]\s*(?:={1,2}|<>|IN)\s*(\{[^}]{1,600}\}|"[^"\n]{1,80}"|-?\d+)/giu)) { const a = k(x[1] || x[2], x[3]); if (!sabit.has(a)) sabit.set(a, new Set()); for (const v of x[4].matchAll(/"([^"]*)"|-?\d+/g)) if (sabit.get(a).size < 24) sabit.get(a).add(v[1] ?? v[0]); }
-const gelen = t => rel.filter(r => r.toTable === t.name).length, giden = t => rel.filter(r => r.fromTable === t.name).length, hesap = t => t.calculationGroup || (t.partitions || []).some(p => p.source && p.source.type === 'calculated');
+const gelen = t => rel.filter(r => r.toTable === t.name).length, giden = t => rel.filter(r => r.fromTable === t.name).length, ham = t => (t.partitions || []).filter(p => p.source && p.source.type === 'calculated').map(p => metin(p.source.expression)).join(' ');
+// Hesap grubu, alan parametresi ve sabit liste aynen kalır; öteki hesaplanmış tablolar da doldurulur (boş kaynağa bakıp hata verirler, motor bütün yenilemeyi geri alır)
+const hesap = t => t.calculationGroup || /\bNAMEOF\b/i.test(ham(t)) || /^\s*(?:\{|DATATABLE|ROW|GENERATESERIES)/i.test(ham(t));
 const olgu = m.tables.filter(t => !hesap(t) && giden(t) && !gelen(t)).sort((a, b) => giden(b) - giden(a) || (b.columns || []).length - (a.columns || []).length), N = new Map(); // olgu tablosu: dışarı bağlanan, kendisine bağlanılmayan
 olgu.forEach((t, i) => N.set(t.name, i === 0 ? BUYUK : i < 4 ? Math.round(BUYUK / 5) : 50000));
 const tarihMi = t => (t.columns || []).some(c => c.dataType === 'dateTime' && tek.has(k(t.name, c.name)));
@@ -28,10 +30,11 @@ function deger(t, c, i) {
   if (tip === 'decimal' || tip === 'double') return `DIVIDE(MOD(${x} * ${104729 + i * 2}, 100000), 100)`;
   return `"x"`;
 }
-let toplam = 0;
+m.tables = m.tables.filter(t => !/^(?:LocalDateTable|DateTableTemplate)_/.test(t.name)); { const v = new Set(m.tables.map(t => t.name)); m.relationships = rel.filter(r => v.has(r.fromTable) && v.has(r.toTable)); } let toplam = 0;
 for (const t of m.tables) {
   delete t.annotations; delete t.refreshPolicy; delete t.lineageTag; delete t.changedProperties; delete t.extendedProperties;
   for (const c of [...(t.columns || []), ...(t.measures || [])]) { delete c.annotations; delete c.variations; delete c.changedProperties; delete c.extendedProperties; delete c.relatedColumnDetails; delete c.alternateOf; }
+  (t.columns || []).forEach(c => { delete c.sortByColumn; if (c.type === 'calculated' && tek.has(k(t.name, c.name))) { c.type = 'data'; delete c.expression; if (!c.dataType) c.dataType = 'string'; } }); // üretilen veri sıralama kuralına uymaz; ilişkinin "bir" ucu tekil olmalı
   if (hesap(t)) continue;
   const veri = (t.columns || []).filter(c => c.type !== 'calculated' && c.type !== 'rowNumber'), n = N.get(t.name); toplam += n;
   if (!veri.length) { // yalnız ölçü taşıyan tablo

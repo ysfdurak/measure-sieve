@@ -86,6 +86,7 @@ export function stepsOf(R, id, t) {
     else if (w && w.fn === 'CALCULATE' && w.args.length > 1) { value(t('dbg.bare'), w.args[0]); w.args.slice(1).forEach((f, i) => { if (w.args.length > 2) put(t('dbg.without', { x: short(f) }), wrap(head, `CALCULATE(\n    ${w.args.filter((_, j) => j !== i + 1).join(',\n    ')}\n)`), 'nofilter'); }); }
     else if (o && o.sides.length <= 6 && o.sides.every(Boolean)) o.sides.forEach((x, i) => value(o.ops.length === 1 && o.ops[0] === '/' ? t(i ? 'dbg.den' : 'dbg.num') : x, x, i && o.ops[i - 1] === '/' ? 'den' : 'part'));
   };
+  if (!parts(src).length) return out; // yalnız yorumdan oluşan ölçü
   if (V) {
     V.vars.forEach(v => { const tb = table(src.slice(v.from, v.to)); isTbl.set(norm(v.name), tb); if (tb === null) return; const head = src.slice(0, V.ret).replace(/RETURN\s*$/i, ''); put(tb ? t('dbg.rows', { x: v.name }) : v.name, wrap(head, tb ? `COUNTROWS(${v.name})` : v.name), tb ? 'rows' : 'var'); const o = out.find(q => q.label === v.name && !q.ad); if (o && !tb) o.ad = v.name; });
     const body = src.slice(V.ret).trim(), head = V.vars.length ? src.slice(0, V.ret).replace(/RETURN\s*$/i, '') : '', tek = strip(body).a, son = tek.length === 1 && tek[0].k === 'w' && V.vars.findLast(v => norm(v.name) === norm(tek[0].v));
@@ -126,8 +127,8 @@ export function readFilters(R, o) {
 
 /** { dax, total, by, steps }: total ve by tek EVALUATE'li (motora ayrı gönderilir), dax ikisi birden (yapıştırmak için).
  *  deep: çağrılan ölçülerin de adımları (kaç kat) · filters: görselin bir hücresi, [[sütun, değer]] */
-export function stepQuery(R, id, t, cols = breakdowns(R, id)[0] || [], { deep = 0, filters = [] } = {}) {
-  const n = R.nodes[id], steps = stepTree(R, id, t, deep), plain = s => /^\[(?:[^\]]|\]\])+\]$/.test(s.dax);
+export function stepQuery(R, id, t, cols = breakdowns(R, id)[0] || [], { deep = 0, filters = [], skip = null } = {}) {
+  const n = R.nodes[id], all = stepTree(R, id, t, deep), steps = skip ? all.filter(s => !skip.has(s.no)) : all, plain = s => /^\[(?:[^\]]|\]\])+\]$/.test(s.dax);
   const defs = [...reportDefs(R, [id]), ...steps.filter(s => !plain(s)).map(s => `    MEASURE ${qt(R.nodes[s.of].table)}${br(s.name)} =\n${indent(s.dax)}`)], define = defs.length ? `DEFINE\n${defs.join('\n')}\n` : '';
   const pairs = [`${str(t('dbg.result'))}, ${br(n.name)}`, ...steps.map(s => `${str(s.name)}, ${plain(s) ? s.dax : br(s.name)}`)];
   // Hücre: görselin sorgusu aynen kurulur, yalnız o satır alınır. Süzgeçle taklit etmek ALLSELECTED, ISINSCOPE ve yıl başından bugüne hesaplarında başka sayı verir (gerçek motorda görüldü). Liste verilen sütun dilimleyici sayılır.
@@ -138,6 +139,19 @@ export function stepQuery(R, id, t, cols = breakdowns(R, id)[0] || [], { deep = 
   // Süre ölçümü: her adım tek başına, görselin kırılımıyla
   const each = [br(n.name), ...steps.map(s => (plain(s) ? s.dax : br(s.name)))].map(x => define + (by ? `EVALUATE\nSUMMARIZECOLUMNS(${[...cols.map(colRef), `"v", ${x}`].join(', ')})` : `EVALUATE\n${table([`"v", ${x}`])}`));
   return { steps, cols, each, total: define + row, by: by ? define + by : '', dax: `// ${t('dbg.head', { name: n.name }).replace(/[\r\n]+/g, ' ')}\n${define}${row}${by ? '\n\n' + by : ''}\n` };
+}
+/**
+ * Adımları çalıştırır: run(dax) → { error, rows }. Bir adım tek başına hata veriyorsa (ör. yalnız satır içinde anlamlı bir ölçü) bütün sorgu düşer;
+ * o zaman adımlar tek tek denenir, hata verenler ayrılır ve kalanı birlikte çalışır. → { q, total, by, bad: [{ name, why }], error }
+ */
+export async function runStepQuery(run, make) {
+  let q = make(null), a = await run(q.total), b = q.by && !a.error ? await run(q.by) : null; const bad = [];
+  if ((a.error || (b && b.error)) && q.steps.length) {
+    const say = async list => { const skip = new Set(bad.map(x => x.no)); for (let i = 0; i < q.steps.length && i < 80; i++) { if (skip.has(q.steps[i].no)) continue; const r = await run(list(i)); if (r.error) bad.push({ no: q.steps[i].no, name: q.steps[i].name, why: r.error }); } };
+    const ilk = q; await say(i => ilk.each[i + 1]);
+    if (bad.length) { q = make(new Set(bad.map(x => x.no))); a = await run(q.total); b = q.by && !a.error ? await run(q.by) : null; }
+  }
+  return { q, total: a.error ? null : a.rows[0] || [null, ...q.steps.map(() => null)], by: b && !b.error ? b.rows : null, bad, error: a.error || (b && b.error) || '' };
 }
 /** Görsellerin ve ölçülerin sorguları: [{ id, label, dax }]. Görsel ve sayfa süzgeci uygulanmaz. */
 export function visualQueries(res) {
@@ -158,6 +172,7 @@ export function visualQueries(res) {
 
 /** Ölçünün eski ve yeni yazımı aynı sayıyı veriyor mu: yalnız farklı satırlar döner, boş sonuç "fark yok" demektir */
 export function compareQuery(R, id, expr, t, cols = breakdowns(R, id)[0] || []) {
+  if (!parts(expr).length) expr = 'BLANK()'; // yalnız yorum ya da boş
   const n = R.nodes[id], a = t('dbg.old'), b = t('dbg.new'), pairs = [`${str(a)}, ${br(n.name)}`, `${str(b)}, ${br(b + ' · ' + n.name)}`];
   const define = `DEFINE\n${[...reportDefs(R, [id]), `    MEASURE ${qt(n.table)}${br(b + ' · ' + n.name)} =\n${indent(expr)}`].join('\n')}\n`, fark = `NOT ( ${br(a)} == ${br(b)} )`;
   const total = `EVALUATE\nFILTER(\n    ROW(${pairs.join(', ')}),\n    ${fark}\n)`, by = cols.length ? `EVALUATE\nFILTER(\n    SUMMARIZECOLUMNS(\n        ${[...cols.map(colRef), ...pairs].join(',\n        ')}\n    ),\n    ${fark}\n)` : '';

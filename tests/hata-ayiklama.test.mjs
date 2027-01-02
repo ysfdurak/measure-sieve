@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { modelFromBim, analyze, readPbirTexts, tokenizeDax } from '../web/js/core.js';
 import { ornekModel } from '../tools/kural-ornekleri.mjs';
-import { stepsOf, stepQuery, compareQuery, testQuery, readSteps, readFilters, visualQueries } from '../web/js/sorgu-uret.js';
+import { stepsOf, stepQuery, compareQuery, testQuery, readSteps, readFilters, runStepQuery, visualQueries } from '../web/js/sorgu-uret.js';
 import { parseSettings, mergeSettings, checkedHealth, settingsText } from '../web/js/settings.js';
 import { modelHealth } from '../web/js/health.js';
 import { makeT } from '../web/js/i18n.js';
@@ -65,6 +65,11 @@ test('Hücre ve derinlik: süzgeç bütün satıra uygulanır, çağrılan ölç
   const M = ornekModel({ x: '[Ara] * 2' }); M.model.tables[0].measures.push({ name: 'Ara', expression: 'DIVIDE([Revenue], [Cost])' }); const r2 = analyze({ label: 'm', model: modelFromBim(M), reports: [] }), q2 = stepQuery(r2, id(r2), t, [], { deep: 3 });
   const no = q2.steps.map(s => s.no); assert.ok(no.includes('1.1') && no.includes('1.2'), no.join()); const satir = [null, ...q2.steps.map(s => (s.no === '1.1' ? 5 : s.no.startsWith('1') ? null : 3))];
   const l = readSteps(q2, satir, t); assert.ok(l.some(x => /Boşalan ilk adım: 1\. /.test(x)) && l.some(x => /Payda sıfır ya da boş: 1\.2\. /.test(x)), l.join(' | '));
+});
+test('Tek başına çalışmayan adım ayrılır, kalanı görünür; yalnız yorumdan oluşan ölçü bozmaz', async () => {
+  const r = R('DIVIDE([Revenue], [Cost])'), c = [r.nodes.find(n => n.name === 'Year')], z = await runStepQuery(async dax => (/\[Cost\]/.test(dax) ? { error: 'tek değer bekleniyordu', rows: [] } : { error: '', rows: [[1, 2]] }), skip => stepQuery(r, id(r), t, c, { skip }));
+  assert.deepEqual(z.bad.map(b => b.name), ['2. Payda']); assert.deepEqual(z.total, [1, 2]); assert.deepEqual(z.q.steps.map(s => s.name), ['1. Pay']);
+  const y = R('// yalnız not'); assert.deepEqual(stepsOf(y, id(y), t), []); assert.match(compareQuery(y, id(y), '// not', t, []).total, /=\s+BLANK\(\)/);
 });
 /* --- Rapor görünümü --- */
 const L = v => ({ expr: { Literal: { Value: v } } }), renk = h => ({ solid: { color: L(`'${h}'`) } }), T = (i, p = 0) => ({ solid: { color: { expr: { ThemeDataColor: { ColorId: i, Percent: p } } } } });
