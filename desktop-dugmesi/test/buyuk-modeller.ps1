@@ -1,6 +1,6 @@
 ﻿# Gerçek ve karmaşık modeller milyonlarca satırla: GitHub'daki açık modellerin tanımı belirli sürümden alınır, sentetik satırlarla doldurulup
 # Power BI Desktop'ın kendi motoruna konur; her ölçünün adım, hücre, rol ve süre sorguları bunun üzerinde çalışır. Hiçbir dosya depoya konmaz.
-param([string]$Rapor, [string]$Klasor = 'C:\buyuk', [int]$Satir = 5000000, [int]$Saniye = 480)
+param([string]$Rapor, [string]$Klasor = 'C:\buyuk', [int]$Satir = 5000000, [int]$Saniye = 480, [string]$Yalniz)
 $ErrorActionPreference = 'Stop'; $hata = 0; [void](New-Item -ItemType Directory -Force $Klasor)
 $kok = Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)); $test = Join-Path $kok 'desktop-dugmesi\test'; $utf8 = New-Object System.Text.UTF8Encoding($false)
 $modeller = @(
@@ -18,7 +18,7 @@ $tipler = @(); foreach ($d in (Get-ChildItem $bin -Filter '*Tabular*.dll')) { tr
 function Tip([string]$ad) { $tipler | Where-Object { $_.Name -eq $ad -and $_.Namespace -like '*Tabular*' } | Select-Object -First 1 }
 $Tmdl = Tip 'TmdlSerializer'; $tipler = $Tmdl.Assembly.GetExportedTypes()   # iki kitaplıkta aynı adlı tür var: hepsi aynı kitaplıktan alınır
 $Server = Tip 'Server'; $Json = Tip 'JsonSerializer'; Write-Host "TOM: $($Server.Assembly.GetName().Version) · TMDL: $([bool]$Tmdl)"
-foreach ($x in $modeller) {
+foreach ($x in ($modeller | Where-Object { -not $Yalniz -or $_.ad -eq $Yalniz })) {
   Write-Host "=== $($x.ad) · $($x.depo)"; $d = Join-Path $Klasor $x.ad; [void](New-Item -ItemType Directory -Force $d); $ad = "zor_$($x.ad)"; $srv = $null
   try {
     Push-Location $d; $ErrorActionPreference = 'Continue'

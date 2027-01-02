@@ -14,7 +14,11 @@ permissions:
 jobs:
   buyuk:
     runs-on: windows-latest
-    timeout-minutes: 90   # neden: beş modelin her birinde veri üretimi ve sekiz dakikaya kadar sorgu
+    timeout-minutes: 40   # neden: kurulum 6, veri üretimi 10, sorgular 8 dakikayı bulabiliyor
+    strategy:
+      fail-fast: false
+      matrix:
+        model: [satis, kurum, bakim, mali, perakende]
     steps:
       - uses: actions/checkout@v7
         with:
@@ -32,5 +36,5 @@ jobs:
           Invoke-WebRequest 'https://github.com/microsoft/powerbi-desktop-samples/raw/main/new-power-bi-service-samples/Store%20Sales.pbix' -OutFile 'C:\deneme\Store Sales.pbix' -UseBasicParsing
       - name: Modelleri doldur ve sına
         shell: powershell
-        timeout-minutes: 70   # neden: model başına en çok on dört dakika
-        run: powershell -NoProfile -ExecutionPolicy Bypass -File desktop-dugmesi\test\buyuk-modeller.ps1 -Rapor 'C:\deneme\Store Sales.pbix'
+        timeout-minutes: 25   # neden: veri üretimi ve sekiz dakikalık sorgu
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File desktop-dugmesi\test\buyuk-modeller.ps1 -Rapor 'C:\deneme\Store Sales.pbix' -Yalniz ${{ matrix.model }}
