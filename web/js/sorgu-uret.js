@@ -127,12 +127,16 @@ export function readFilters(R, o) {
 /** { dax, total, by, steps }: total ve by tek EVALUATE'li (motora ayrı gönderilir), dax ikisi birden (yapıştırmak için).
  *  deep: çağrılan ölçülerin de adımları (kaç kat) · filters: görselin bir hücresi, [[sütun, değer]] */
 export function stepQuery(R, id, t, cols = breakdowns(R, id)[0] || [], { deep = 0, filters = [] } = {}) {
-  const n = R.nodes[id], steps = stepTree(R, id, t, deep), f = cellFilter(filters), plain = s => /^\[(?:[^\]]|\]\])+\]$/.test(s.dax);
+  const n = R.nodes[id], steps = stepTree(R, id, t, deep), plain = s => /^\[(?:[^\]]|\]\])+\]$/.test(s.dax);
   const defs = [...reportDefs(R, [id]), ...steps.filter(s => !plain(s)).map(s => `    MEASURE ${qt(R.nodes[s.of].table)}${br(s.name)} =\n${indent(s.dax)}`)], define = defs.length ? `DEFINE\n${defs.join('\n')}\n` : '';
   const pairs = [`${str(t('dbg.result'))}, ${br(n.name)}`, ...steps.map(s => `${str(s.name)}, ${plain(s) ? s.dax : br(s.name)}`)];
-  const one = `ROW(\n    ${pairs.join(',\n    ')}\n)`, row = `EVALUATE\n${f.length ? `CALCULATETABLE(\n${one},\n    ${f.join(',\n    ')}\n)` : one}`, by = cols.length && !f.length ? grouped(cols, pairs) : '';
+  // Hücre: görselin sorgusu aynen kurulur, yalnız o satır alınır. Süzgeçle taklit etmek ALLSELECTED, ISINSCOPE ve yıl başından bugüne hesaplarında başka sayı verir (gerçek motorda görüldü). Liste verilen sütun dilimleyici sayılır.
+  const axis = filters.filter(([, v]) => !Array.isArray(v)), slicer = filters.filter(([, v]) => Array.isArray(v)).map(([c, v]) => `TREATAS({ ${v.map(lit).join(', ')} }, ${colRef(c)})`);
+  const cellOf = l => `SELECTCOLUMNS(\n    FILTER(\n        SUMMARIZECOLUMNS(\n            ${[...axis.map(([c]) => colRef(c)), ...slicer, ...l].join(',\n            ')}\n        ),\n        ${cellFilter(axis).join(' && ')}\n    ),\n    ${l.map(x => { const ad = x.slice(0, x.indexOf('", ') + 1); return `${ad}, ${br(ad.slice(1, -1).replace(/""/g, '"'))}`; }).join(',\n    ')}\n)`;
+  const table = l => (axis.length ? cellOf(l) : slicer.length ? `CALCULATETABLE(\n    ROW(${l.join(', ')}),\n    ${slicer.join(',\n    ')}\n)` : `ROW(\n    ${l.join(',\n    ')}\n)`);
+  const row = `EVALUATE\n${table(pairs)}`, by = cols.length && !filters.length ? grouped(cols, pairs) : '';
   // Süre ölçümü: her adım tek başına, görselin kırılımıyla
-  const each = [br(n.name), ...steps.map(s => (plain(s) ? s.dax : br(s.name)))].map(x => define + (by ? `EVALUATE\nSUMMARIZECOLUMNS(${[...cols.map(colRef), `"v", ${x}`].join(', ')})` : `EVALUATE\n${f.length ? `CALCULATETABLE(ROW("v", ${x}), ${f.join(', ')})` : `ROW("v", ${x})`}`));
+  const each = [br(n.name), ...steps.map(s => (plain(s) ? s.dax : br(s.name)))].map(x => define + (by ? `EVALUATE\nSUMMARIZECOLUMNS(${[...cols.map(colRef), `"v", ${x}`].join(', ')})` : `EVALUATE\n${table([`"v", ${x}`])}`));
   return { steps, cols, each, total: define + row, by: by ? define + by : '', dax: `// ${t('dbg.head', { name: n.name }).replace(/[\r\n]+/g, ' ')}\n${define}${row}${by ? '\n\n' + by : ''}\n` };
 }
 /** Görsellerin ve ölçülerin sorguları: [{ id, label, dax }]. Görsel ve sayfa süzgeci uygulanmaz. */
@@ -180,6 +184,7 @@ export function testQuery(R, tests, t) {
 
 /** Motordan dönen toplam satırını yorumlar: sonuç boşsa nerede boşaldığı, hangi süzgecin sildiği; payda sıfırsa o. Boşalan adım bir ölçüyse onun adımlarına iner. → [metin] */
 export function readSteps(q, row, t) {
+  row = row || []; // satır dönmediyse hepsi boştur: motor boş satırı atar
   const v = q.steps.map((s, i) => ({ ...s, v: row[i + 1] })), bos = x => x === null || x === undefined || x === '', out = [];
   const in_ = (on, level, sonuc) => {
     const l = v.filter(s => s.level === level && s.no.startsWith(on)); if (!l.length) return false;
@@ -188,5 +193,5 @@ export function readSteps(q, row, t) {
     l.filter(s => s.kind === 'nofilter' && !bos(s.v)).forEach(s => out.push(t('dbg.r.filter', { x: s.name })));
     const ilk = l.find(s => s.kind !== 'nofilter' && (bos(s.v) || (s.kind === 'rows' && !s.v))); if (ilk) { out.push(t('dbg.r.blank', { x: ilk.name })); in_(ilk.no + '.', level + 1, ilk.v); } return true;
   };
-  in_('', 0, row[0]); if (bos(row[0]) && !out.length) out.push(t('dbg.r.allFull')); return [...new Set(out)];
+  in_('', 0, row[0]); if (bos(row[0]) && q.steps.length && !out.length) out.push(t('dbg.r.allFull')); return [...new Set(out)];
 }

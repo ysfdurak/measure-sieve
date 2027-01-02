@@ -618,7 +618,7 @@ function stepNow(id) { const D = state.doc, o = D.run && D.run.id === id ? D.run
 async function runSteps(id) {
   if (!host || state.live.busy) return; const D = state.doc; if (!D.run || D.run.id !== id) D.run = { id }; const { o, q } = stepNow(id), ben = D.run; Object.assign(o, { total: null, by: null, says: [], err: '', times: null }); Object.assign(ben, o); working(true);
   const a = await ask(q.total, ben), b = q.by && !a.hata ? await ask(q.by, ben) : null;
-  if (a.hata) ben.err = a.hata; else { ben.total = a.satirlar[0] || []; ben.says = readSteps(q, ben.total, t); if (!ben.total.length) ben.err = t('dbg.noRow'); ben.by = b && b.satirlar; if (b && b.hata) ben.err = b.hata; }
+  if (a.hata) ben.err = a.hata; else { ben.total = a.satirlar[0] || [null, ...q.steps.map(() => null)]; ben.says = readSteps(q, ben.total, t); ben.by = b && b.satirlar; if (b && b.hata) ben.err = b.hata; }
   working(false); const x = $('#stepRun'); if (x) x.focus();
 }
 async function timeSteps(id) {

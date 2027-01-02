@@ -1,0 +1,36 @@
+# Karmaşık gerçek modeller milyonlarca satırla, gerçek Power BI motorunda: ölçünün adım, hücre, rol ve süre sorguları.
+name: Büyük ve karmaşık modeller
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '40 2 * * 0'   # Pazar 05:40 TR
+  pull_request:
+    paths: ['web/js/sorgu-uret.js', 'mcp/desktop.ps1', 'desktop-dugmesi/test/buyuk-*', 'desktop-dugmesi/test/adimlar.mjs', '.github/workflows/buyuk-model.yml']
+concurrency:
+  group: buyuk-model-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  buyuk:
+    runs-on: windows-latest
+    timeout-minutes: 90   # neden: beş modelin her birinde veri üretimi ve sekiz dakikaya kadar sorgu
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '26'
+      - name: Power BI Desktop'ı kur
+        shell: powershell
+        timeout-minutes: 15   # neden: 700 MB indirme
+        run: |
+          npm ci --prefix mcp --no-audit --no-fund
+          choco install powerbi -y --no-progress | Select-Object -Last 3
+          New-Item -ItemType Directory -Force C:\deneme | Out-Null
+          Invoke-WebRequest 'https://github.com/microsoft/powerbi-desktop-samples/raw/main/new-power-bi-service-samples/Store%20Sales.pbix' -OutFile 'C:\deneme\Store Sales.pbix' -UseBasicParsing
+      - name: Modelleri doldur ve sına
+        shell: powershell
+        timeout-minutes: 70   # neden: model başına en çok on dört dakika
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File desktop-dugmesi\test\buyuk-modeller.ps1 -Rapor 'C:\deneme\Store Sales.pbix'

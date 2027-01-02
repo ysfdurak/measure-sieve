@@ -33,9 +33,9 @@ function J([object]$v) {
 }
 
 # Rol ve kullanıcı bağlantı metnine girer: ayraç taşıyan değer reddedilir, başka bağlantı ayarı eklenemez
-function Get-Identity([string]$role, [string]$user) {
-  foreach ($x in $role, $user) { if ($x -match '[;="'']|[\x00-\x1f]') { throw "Rol ya da kullanıcı adı bu işaretleri taşıyamaz: ; = `" '" } }
-  $(if ($role) { ";Roles=$role" }) + $(if ($user) { ";EffectiveUserName=$user" })
+function Get-Identity([string]$role, [string]$user, [string]$db) {
+  foreach ($x in $role, $user, $db) { if ($x -match '[;="'']|[\x00-\x1f]') { throw "Rol ya da kullanıcı adı bu işaretleri taşıyamaz: ; = `" '" } }
+  $(if ($db) { ";Initial Catalog=$db" }) + $(if ($role) { ";Roles=$role" }) + $(if ($user) { ";EffectiveUserName=$user" })
 }
 function Clear-Cache($conn) {
   $c = $conn.CreateCommand(); $c.CommandText = '<Batch xmlns="http://schemas.microsoft.com/analysisservices/2003/engine"><ClearCache><Object><DatabaseID>' + [System.Security.SecurityElement]::Escape($conn.Database) + '</DatabaseID></Object></ClearCache></Batch>'; [void]$c.ExecuteNonQuery()
@@ -69,7 +69,7 @@ try {
     $type = $null
     try { $type = $asm.GetExportedTypes() | Where-Object { $_.Name -eq 'AdomdConnection' } | Select-Object -First 1 } catch { }
     if (-not $type) { throw "AdomdConnection sınıfı bulunamadı: $dll" }
-    $conn = [Activator]::CreateInstance($type, @("Data Source=localhost:$($req.port)" + (Get-Identity $req.role $req.user)))
+    $conn = [Activator]::CreateInstance($type, @("Data Source=localhost:$($req.port)" + (Get-Identity $req.role $req.user $req.db)))
     $conn.Open()
   }
   [void]$out.Append('{"ok":true,"results":[')
@@ -85,7 +85,7 @@ try {
         [void]$out.Append('"columns":["[x]","[v]"],"rows":[[' + (J $q.dax) + ',' + (J ([double]$h)) + '],[' + (J 'b') + ',null]],"ms":' + ($h % 900) + ',"error":null}')
         continue
       }
-      $cmd = $conn.CreateCommand(); $cmd.CommandText = $q.dax; $cmd.CommandTimeout = 120
+      $cmd = $conn.CreateCommand(); $cmd.CommandText = $q.dax; $cmd.CommandTimeout = $(if ($req.limit) { [int]$req.limit } else { 120 })
       if ($req.cold) { try { Clear-Cache $conn } catch { } }
       $sw = [System.Diagnostics.Stopwatch]::StartNew(); $r = $cmd.ExecuteReader()
       # Satır okurken de hata çıkabilir: sonuç önce ayrı yazılır, yarım kalırsa çıktıya hiç girmez (2 Ocak 2027: bozuk bir ölçü bütün ölçümü okunmaz yapıyordu)

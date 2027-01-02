@@ -24,9 +24,9 @@ export function buildQueries(res) {
 }
 
 /** PowerShell köprüsünü çalıştırır. Veri UTF-8 geçici dosyalarla taşınır. */
-/** role/user: sorgular o rol ya da kullanıcı gibi çalışır · cold: her sorgudan önce motorun önbelleği boşaltılır (veri ve model değişmez) */
-export async function runQueries(port, queries, { timeoutMs = 300000, role = '', user = '', cold = false } = {}) {
-  const j = await runPs('desktop.ps1', { port, role, user, cold, queries: queries.map(q => ({ id: q.id, dax: q.dax })) }, timeoutMs);
+/** role/user: sorgular o rol ya da kullanıcı gibi çalışır · cold: her sorgudan önce motorun önbelleği boşaltılır (veri ve model değişmez) · db: motorda birden çok model varsa adı · limit: sorgu başına saniye */
+export async function runQueries(port, queries, { timeoutMs = 300000, role = '', user = '', cold = false, db = '', limit = 0 } = {}) {
+  const j = await runPs('desktop.ps1', { port, role, user, cold, db, limit, queries: queries.map(q => ({ id: q.id, dax: q.dax })) }, timeoutMs);
   return j.results;
 }
 

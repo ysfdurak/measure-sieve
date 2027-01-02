@@ -60,7 +60,7 @@ test('Microsoft kuralları: adı yazılınca dosyasız açılır, bizim söyledi
 test('Hücre ve derinlik: süzgeç bütün satıra uygulanır, çağrılan ölçünün adımları altına yazılır', () => {
   const r = R('DIVIDE([Revenue], [Cost])'), F = readFilters(r, { 'Date[Year]': 2025, 'Sales[Kind]': ['A', 'B'], "'Date'[Date]": '2025-01-31T00:00:00' }); assert.equal(readFilters(r, { 'Date[Yok]': 1 }).bad, 'Date[Yok]');
   const q = stepQuery(r, id(r), t, [r.nodes.find(n => n.name === 'Year')], { deep: 3, filters: F.list }); assert.equal(q.by, '', 'tek hücrede kırılım yok');
-  assert.match(q.total, /CALCULATETABLE\(\s*ROW\(/); assert.match(q.total, /'Date'\[Year\] = 2025/); assert.match(q.total, /'Sales'\[Kind\] IN \{ "A", "B" \}/); assert.match(q.total, /'Date'\[Date\] = DATE\(2025, 1, 31\)/);
+  assert.match(q.total, /FILTER\(\s*SUMMARIZECOLUMNS\(\s*'Date'\[Year\],\s*'Date'\[Date\],\s*TREATAS\(\{ "A", "B" \}, 'Sales'\[Kind\]\)/); assert.match(q.total, /'Date'\[Year\] = 2025 && /); assert.match(q.total, /'Date'\[Date\] = DATE\(2025, 1, 31\)/);
   assert.match(stepQuery(r, id(r), t, [], { filters: [[r.nodes.find(n => n.name === 'Kind'), null]] }).total, /ISBLANK\('Sales'\[Kind\]\)/); assert.equal(q.each.length, q.steps.length + 1);
   const M = ornekModel({ x: '[Ara] * 2' }); M.model.tables[0].measures.push({ name: 'Ara', expression: 'DIVIDE([Revenue], [Cost])' }); const r2 = analyze({ label: 'm', model: modelFromBim(M), reports: [] }), q2 = stepQuery(r2, id(r2), t, [], { deep: 3 });
   const no = q2.steps.map(s => s.no); assert.ok(no.includes('1.1') && no.includes('1.2'), no.join()); const satir = [null, ...q2.steps.map(s => (s.no === '1.1' ? 5 : s.no.startsWith('1') ? null : 3))];
