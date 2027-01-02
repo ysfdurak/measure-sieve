@@ -373,13 +373,22 @@ function Remove-Tried($q) {
       try {
         $tablo = $false
         foreach ($w in ($items | Where-Object { $_.tur -eq 'olcu' })) { [void]$model.Tables.Find([string]$w.tablo).Measures.Remove([string]$w.ad) }
-        foreach ($w in ($items | Where-Object { $_.tur -eq 'sutun' })) { [void]$model.Tables.Find([string]$w.tablo).Columns.Remove([string]$w.ad) }
+        foreach ($w in ($items | Where-Object { $_.tur -eq 'sutun' })) {
+          # Kullanılmayan hiyerarşinin düzeyi sütunla birlikte gider; düzeyi kalmayan hiyerarşi de
+          $tb = $model.Tables.Find([string]$w.tablo)
+          foreach ($hi in @($tb.Hierarchies)) {
+            $gider = @($hi.Levels | Where-Object { $_.Column.Name -eq [string]$w.ad }); if (-not $gider.Count) { continue }
+            if ($hi.Levels.Count -eq $gider.Count) { [void]$tb.Hierarchies.Remove($hi) } else { foreach ($lv in $gider) { [void]$hi.Levels.Remove($lv) }; $o = 0; foreach ($lv in @($hi.Levels | Sort-Object Ordinal)) { $lv.Ordinal = $o; $o++ } }
+          }
+          [void]$tb.Columns.Remove([string]$w.ad)
+        }
         foreach ($w in ($items | Where-Object { $_.tur -eq 'tablo' })) {
-          $ad = [string]$w.ad; $tablo = $true
-          foreach ($rl in @($model.Relationships | Where-Object { $_.FromTable.Name -eq $ad -or $_.ToTable.Name -eq $ad })) { [void]$model.Relationships.Remove($rl) }
+          $ad = [string]$w.ad
+          foreach ($rl in @($model.Relationships | Where-Object { $_.FromTable.Name -eq $ad -or $_.ToTable.Name -eq $ad })) { [void]$model.Relationships.Remove($rl); $tablo = $true }
           [void]$model.Tables.Remove($ad)
         }
         foreach ($w in @($q.sorgular)) { $model.Tables.Find([string]$w.tablo).Partitions.Find([string]$w.bolum).Source.Expression = [string]$w.yeni }
+        # Yalnız ilişki giderse yeniden hesaplatılır: gereksiz hesap, rastgele sayı üreten tabloları değiştirir ve yanlış alarm verir
         if ($tablo) { $rt = (Load-Tom $proc).types | Where-Object { $_.Name -eq 'RefreshType' -and $_.Namespace -like '*Tabular' } | Select-Object -First 1; $model.RequestRefresh([Enum]::Parse($rt, 'Calculate')) }
         [void]$model.SaveChanges()
         foreach ($k in (Get-Broken $model).Keys) { if (-not $broken[$k]) { $out.farkli += @{ ad = "[$k]"; neden = (Say 'ölçü artık çalışmıyor' 'the measure no longer works') } } }
