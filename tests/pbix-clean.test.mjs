@@ -66,7 +66,7 @@ test('Temizlenmiş kopya: bağımlı öğe seçilmezse kaldırılmaz', async () 
 test('TMDL düzenleme: measure, sıralama sütunu, hiyerarşi düzeyi, perspektif, ilişki', () => {
   const rm = { tables: new Set(['eski']), measures: new Set(['satış|yetim']), columns: new Set(['takvim|ay no']) };
   const table = "table Takvim\n\tlineageTag: x\n\n\t/// açıklama\n\tmeasure Yetim = ```\n\t\t\t1\n\t\t\t```\n\t\tformatString: 0\n\n\tcolumn 'Ay Adı'\n\t\tdataType: string\n\t\tsortByColumn: 'Ay No'\n\n\tcolumn 'Ay No' = MONTH([Tarih])\n\t\tdataType: int64\n\n\thierarchy H\n\t\tlevel Ay\n\t\t\tcolumn: 'Ay No'\n\n\tcolumn Tarih\n\t\tdataType: dateTime\n";
-  const out = applyTmdlFile('M.SemanticModel/definition/tables/Takvim.tmdl', table.replace('table Takvim', 'table Takvim'), { ...rm, measures: new Set(['takvim|yetim']) });
+  const out = applyTmdlFile('M.SemanticModel/definition/tables/Takvim.tmdl', table, { ...rm, measures: new Set(['takvim|yetim']) });
   assert.doesNotMatch(out, /Yetim|açıklama|'Ay No'|hierarchy|sortByColumn/);
   assert.match(out, /column 'Ay Adı'\n\t\tdataType: string\n/);
   assert.match(out, /column Tarih/);
