@@ -9,7 +9,7 @@
 //     --md rapor.md                  Markdown rapor (PR yorumu için)
 //     --kapali kural1,kural2         (--off) yok sayılacak kurallar
 //     --ayar measure-sieve.json      (--config) ekip ayarları: kapalı kurallar, bilerek kabul edilenler, kuruma özel kurallar. Yazılmazsa projenin yanında aranır
-//     --bpa BPARules.json            hazır Best Practice Analyzer kural dosyası (Tabular Editor biçimi); virgülle birden çok
+//     --bpa BPARules.json            hazır Best Practice Analyzer kural dosyası (Tabular Editor biçimi); virgülle birden çok. "microsoft" yazılırsa Microsoft'un yerleşik 71 kuralı
 //     --dil tr|en                    (--lang)
 // Önem: yüksek = modelde olmayan alan ya da kırık formül; orta = yanlış sayı riski, kaynak, formül; bilgi = kullanılmayan öğe, boyut, rapor, düzen.
 // Çıkış kodu: 0 geçti, 1 kapıya takıldı, 2 kullanım hatası ya da okunamayan dosya.
@@ -42,7 +42,7 @@ for (const g of girdi) if (!await fs.stat(g).catch(() => null)) cik(`Bulunamadı
 let temel = null; if (opt.temel) { try { temel = JSON.parse(await fs.readFile(opt.temel, 'utf8')); if (!Array.isArray(temel.findings)) throw 0; } catch { cik(`Önceki sonuç okunamadı: ${opt.temel}`, `Baseline could not be read: ${opt.temel}`); } }
 
 let ayar = null; if (opt.ayar) { const text = await fs.readFile(opt.ayar, 'utf8').catch(() => null); if (text === null) cik(`Ayar dosyası bulunamadı: ${opt.ayar}`, `Settings file not found: ${opt.ayar}`); ayar = { name: path.resolve(opt.ayar), text, files: await ruleFiles(path.dirname(path.resolve(opt.ayar)), text) }; }
-const bpa = []; for (const b of String(opt.bpa || '').split(',').map(x => x.trim()).filter(Boolean)) { const text = await fs.readFile(b, 'utf8').catch(() => null); if (text === null) cik(`Kural dosyası bulunamadı: ${b}`, `Rule file not found: ${b}`); bpa.push({ name: b, text }); }
+const bpa = []; for (const b of String(opt.bpa || '').split(',').map(x => x.trim()).filter(Boolean)) { if (b.toLowerCase() === 'microsoft') { bpa.push({ name: 'microsoft', text: '' }); continue; } const text = await fs.readFile(b, 'utf8').catch(() => null); if (text === null) cik(`Kural dosyası bulunamadı: ${b}`, `Rule file not found: ${b}`); bpa.push({ name: b, text }); }
 
 const r = await analyzePaths(girdi.map(g => path.resolve(g)), { settings: ayar, bpa });
 // Yanlış yazılmış ayar satırı kapıyı sessizce gevşetmesin ya da sıkmasın: ne olduğu yazılır, dosyanın tamamı okunamadıysa durulur
@@ -73,7 +73,7 @@ function yer(n) {
 
 const findings = [], kabul = [], bosta = [], atlanan = [], modeller = [], temiz = s => redactSecrets(String(s ?? ''), 'text');
 for (const asil of r.results) {
-  if (!asil.hasModel) continue;
+  if (!asil.hasModel && !asil.hasReport) continue;
   const x = redactedView(asil), eksik = notFullyRead(asil), S = x.settings, { found, accepted, stale, skipped } = checkedHealth(x), saglik = found.filter(f => !kapali.has(f.code)), duz = new Map(proposeFixes(asil, found).map(f => [f.code + '|' + f.id, f]));
   accepted.filter(k => !kapali.has(k.f.code)).forEach(k => kabul.push({ model: x.label, rule: k.f.code, id: temiz(itemKey(k.f.items[k.i] ?? '')), reason: temiz(k.by.reason), ...(k.by.until ? { until: k.by.until } : {}) }));
   skipped.forEach(k => atlanan.push({ model: x.label, rule: k.id, why: k.code, ...(k.n ? { items: k.n } : {}), text: temiz(skipText(t, k)) }));

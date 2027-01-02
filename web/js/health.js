@@ -21,7 +21,7 @@ export const HEALTH_RULES = [
   // Düzen: önceliği düşük, en sona yazılır (1.217 gerçek modelde bulguların çoğu buradaydı ve asıl riski gizliyordu)
   ['unusedVar', 'tidy'], ['countRows', 'tidy'], ['refStyle', 'tidy'], ['unusedFunc', 'tidy'], ['doubleCol', 'tidy'], ['wrapper', 'tidy'], ['plusZero', 'tidy'], ['visibleKey', 'tidy'], ['hiddenSpace', 'tidy'], ['sameFormula', 'tidy'], ['extCase', 'tidy'], ['snowflake', 'tidy'], ['emptyCalcGroup', 'tidy'], ['noDesc', 'tidy'], ['noAlt', 'tidy'],
   // Rapor sınırları (1.10.0): PBI Inspector'ın varsayılan eşikleri; tercih olduğu için düzen başlığında, sayfa başına tek satır
-  ['manyPages', 'tidy'], ['crowdedVisual', 'tidy'], ['manyTopN', 'tidy'], ['manyAdvanced', 'tidy'], ['tallPage', 'tidy'], ['ownColor', 'tidy'], ['hiddenData', 'tidy']
+  ['manyPages', 'tidy'], ['crowdedVisual', 'tidy'], ['manyTopN', 'tidy'], ['manyAdvanced', 'tidy'], ['tallPage', 'tidy'], ['ownColor', 'tidy'], ['hiddenData', 'tidy'], ['tabOrder', 'tidy'], ['savedPage', 'tidy'], ['savedPick', 'tidy'], ['pageName', 'tidy'], ['reportMeasure', 'tidy'], ['fixedServer', 'tidy']
 ];
 const NUMERIC = new Set(['int64', 'double', 'decimal']);
 // Son sözcüğü bunlardan biri olan sayı bir kimlik ya da dönemdir: toplamı anlamsızdır
@@ -179,12 +179,16 @@ function unreachable(args) {
   return null;
 }
 
+/** Yalnız rapora bakan kurallar: model yokken (ince rapor, canlı bağlantı) de çalışır */
+export const REPORT_ONLY = new Set(['deadButton', 'deadBookmark', 'openPage', 'pinnedYear', 'emptyVisual', 'slicerSearch', 'lowContrast', 'cutVisual', 'manyVisuals', 'offPage', 'popupPage', 'noData', 'unusedVisual', 'noAlt', 'manyPages', 'crowdedVisual', 'manyTopN', 'manyAdvanced', 'tallPage', 'ownColor', 'hiddenData', 'tabOrder', 'savedPage', 'savedPick', 'pageName']);
+/** Power BI'ın yeni ya da kopyalanan sayfaya kendi verdiği ad */
+const DEFAULT_PAGE = /^(?:(?:page|sayfa|seite|página|pagina|strona|страница)\s+\d+|duplicate of .+|.+ (?:yinelemesi|kopyası))$/iu;
 /**
  * R: analyze() sonucu. Dönüş: [{ code, group, n, items: [metin], nodes: [kimlik], at: [satırın öğesi ya da null] }], yalnız bulgusu olan kurallar, HEALTH_RULES sırasıyla.
  * Silme adayı olan öğeler formül ve açıklama kurallarına girmez: önce silinip silinmeyeceğine karar verilir.
  */
 export function modelHealth(R) {
-  if (!R || !R.hasModel) return [];
+  if (!R || (!R.hasModel && !(R.reports || []).length)) return [];
   const got = new Map(), add = (c, text, node) => { if (!got.has(c)) got.set(c, { items: [], nodes: [], at: [] }); const g = got.get(c); g.items.push(text); g.at.push(node ?? null); if (node != null) g.nodes.push(node); };
   const user = R.tables.filter(t => !t.system), sys = new Set(R.tables.filter(t => t.system).map(t => norm(t.name)));
   const keep = n => n.status !== 'unused' && n.status !== 'chain';
@@ -353,7 +357,7 @@ export function modelHealth(R) {
     const top = [...count.values()].sort((p, q) => q - p)[0]; if (top >= 4) say('repeatRef');
   });
   // Power Query: satır kaybettiren adım, kişiye özel yol, deneme sunucusu
-  const quer = [...user.flatMap(t => (t.queries || []).map(q => ({ name: t.name, expr: q.expr }))), ...(R.expressions || [])], once = new Set();
+  const quer = [...user.flatMap(t => (t.queries || []).map(q => ({ name: t.name, expr: q.expr }))), ...(R.expressions || [])], once = new Set(), sunucu = new Map();
   quer.forEach(q => {
     const x = String(q.expr || ''), bare = stripM(x), say = c => { if (!once.has(c + q.name)) { once.add(c + q.name); add(c, q.name); } };
     if (/(?:^|=|\bin\b)\s*Table\.FirstN\s*\([^()]*,\s*(?:[2-9]|\d{2,})\s*\)/.test(bare)) say('firstN'); // 0 boş tablo, 1 tek değer almak içindir
@@ -362,8 +366,10 @@ export function modelHealth(R) {
     { const a = tokenizeM(bare); queryMistakes(a, mSteps(a), (k, v) => { if (!once.has(k + q.name)) { once.add(k + q.name); add(k, proof(q.name, v)); } }); }
     queryRisks(q, bare).forEach(([c, item]) => (item ? add(c, { q: q.name, k: item }) : say(c)));
     const src = [...x.matchAll(/\b(?:Sql\.Databases?|PostgreSQL\.Database|MySQL\.Database|Oracle\.Database|Odbc\.DataSource|Web\.Contents|OData\.Feed)\s*\(\s*"([^"]*)"/gi)].map(m => (/^https?:\/\/([^/?#]*)/i.exec(m[1]) || [0, m[1]])[1]); // adresin yalnız sunucu adı: yoldaki "dev1_" kullanıcı adıdır
+    for (const m of x.matchAll(/\b(?:Sql\.Databases?|PostgreSQL\.Database|MySQL\.Database|Oracle\.Database|Snowflake\.Databases|Databricks\.Catalogs|AnalysisServices\.Databases?)\s*\(\s*"([^"]+)"/gi)) { const k = norm(m[1]); if (!sunucu.has(k)) sunucu.set(k, { ad: m[1], q: new Set() }); sunucu.get(k).q.add(q.name); }
     if (src.some(v => /^(?:.*[/=;@.-])?(?:localhost|127\.0\.0\.1|\.|\(local\)|test|dev|uat|staging)(?:[-./;\\:\d].*)?$/i.test(v))) say('devSource');
   });
+  sunucu.forEach(x => { if (x.q.size > 2) add('fixedServer', { k: x.ad, n: x.q.size }); });
   // Kopyalanan tablo: sorgusu ötekinin birebir aynısı, kaynağı değiştirilmemiş. Takvim ve kaynağı olmayan tablo sayılmaz
   { const byText = new Map(); user.forEach(t => { if (isDate(t) || (t.queries || []).length !== 1) return; const a = tokenizeM(stripM(String(t.queries[0].expr || ''))), k = a.map(x => x.t + x.v).join('\u0001'); if (k.length < 80 || a.some(x => x.t === 'id' && /^(?:Binary\.FromText|Table\.FromRows|Table\.FromRecords|Table\.FromList|#table|List\.(?:Dates|Numbers))$/.test(x.v))) return; if (!byText.has(k)) byText.set(k, []); byText.get(k).push(t.name); }); byText.forEach(l => { if (l.length > 1) add('sameQuery', l.join(' = ')); }); }
   (R.reports || []).forEach(r => Object.entries(r.pageVisuals || {}).forEach(([page, n]) => { if (n > PAGE_LIMIT) add('manyVisuals', { page, n }); }));
@@ -400,7 +406,7 @@ export function modelHealth(R) {
     { const Y = new Date().getFullYear(); (r.pinned || []).filter(o => o.year <= Y && o.year >= Y - 2).forEach(o => add('pinnedYear', { page: o.page, col: o.col, year: String(o.year), why: o.page ? 'page' : 'report' })); }
     (r.bare || []).forEach(o => add('emptyVisual', { page: o.page, type: o.type, title: o.title }));
     (r.search || []).forEach(o => add('slicerSearch', { page: o.page, type: o.type, title: o.title }));
-    (r.faint || []).forEach(o => add('lowContrast', { page: o.page, type: o.type, title: o.title, r: o.r }));
+    (r.faint || []).forEach(o => add('lowContrast', { page: o.page, type: o.type, title: o.title, r: o.r, c: o.c }));
     (r.hid || []).forEach(o => add('hiddenData', { page: o.page, type: o.type, title: o.title }));
     (r.cut || []).forEach(o => add('cutVisual', { page: o.page, type: o.type, title: o.title, pct: o.pct }));
     // Alternatif metin: hiç yazılmamış raporda tek satır, yazılmaya başlanmış raporda eksik kalan sayfalar
@@ -412,6 +418,11 @@ export function modelHealth(R) {
       if (x.topN > 4) add('manyTopN', { page, n: x.topN }); if (x.adv > 4) add('manyAdvanced', { page, n: x.adv }); if (x.renk) add('ownColor', { page, n: x.renk });
       if (x.gizli === false && x.h > 720 && (!x.sigar || x.h >= x.w)) add('tallPage', { why: x.sigar ? 'shrink' : 'scroll', page, h: x.h });
     });
+    if ((r.tabs || []).length) add('tabOrder', { report: r.name, n: r.tabs.length, pages: r.tabs.slice(0, 3).join(', ') + (r.tabs.length > 3 ? ' …' : '') });
+    if (r.opens) add('savedPage', { page: r.opens, report: r.name });
+    if ((r.picked || []).length) add('savedPick', { report: r.name, n: r.picked.length, pages: r.picked.slice(0, 3).join(', ') + (r.picked.length > 3 ? ' …' : '') });
+    if ((r.ext || []).length) add('reportMeasure', { report: r.name, n: r.ext.length, pages: r.ext.slice(0, 3).map(x => `[${x}]`).join(', ') + (r.ext.length > 3 ? ' …' : '') });
+    (r.pageOrder || []).filter(p => DEFAULT_PAGE.test(p)).forEach(page => add('pageName', { page }));
     (r.popups || []).forEach(o => add('popupPage', { page: o.page }));
     (r.noData || []).forEach(o => add('noData', { page: o.page, type: o.type, title: o.title }));
     const used = new Set((r.types || []).map(norm)); (r.custom || []).forEach(v => { if (!used.has(norm(v))) add('unusedVisual', v.replace(/[0-9A-F]{16,}$/i, '').replace(/_CV_[0-9A-F_]+$/i, '') || v); });
@@ -419,7 +430,7 @@ export function modelHealth(R) {
   (R.reports || []).forEach(r => (r.offPage || []).forEach(o => add('offPage', { page: o.page, type: o.type, title: o.title })));
   measures.filter(m => m.origin === 'model' && !m.hidden && !String(m.description || '').trim()).forEach(m => add('noDesc', label(m), m.id));
 
-  return HEALTH_RULES.filter(([c]) => got.has(c)).map(([c, group]) => { const g = got.get(c); return { code: c, group, n: g.n || g.items.length, items: g.items, nodes: g.nodes, at: g.at || [] }; });
+  return HEALTH_RULES.filter(([c]) => got.has(c) && (R.hasModel || REPORT_ONLY.has(c))).map(([c, group]) => { const g = got.get(c); return { code: c, group, n: g.n || g.items.length, items: g.items, nodes: g.nodes, at: g.at || [] }; });
 }
 
 /** PBIX'te sütunların boyutu. Yoksa null. Yuvarlama ekranda yapılır; bayt döner. */

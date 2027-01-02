@@ -8,7 +8,7 @@ import { ruleFileNames, extractGroup, buildProjects, analyze, sniff, readZipEntr
 
 const MAX_FILES = 20000;
 const MAX_BYTES = 300 * 1024 * 1024;
-const SKIP = new Set(['.git', 'node_modules', '.pbi', 'StaticResources']);
+const SKIP = new Set(['.git', 'node_modules', '.pbi']);
 
 async function walkDir(root) {
   const out = []; let bytes = 0;
@@ -16,7 +16,7 @@ async function walkDir(root) {
     for (const d of await fs.readdir(dir, { withFileTypes: true })) {
       if (SKIP.has(d.name)) continue;
       const full = path.join(dir, d.name);
-      if (d.isDirectory()) { await rec(full); continue; }
+      if (d.isDirectory()) { if (/(^|[\\/])StaticResources[\\/](?!SharedResources$|RegisteredResources$|SharedResources[\\/]BaseThemes$)[^\\/]+/i.test(path.relative(root, full))) continue; await rec(full); continue; }
       if (!d.isFile()) continue;
       if (!/\.(json|tmdl|bim|pbir|pbism|pbip)$/i.test(d.name)) continue;
       const st = await fs.stat(full); bytes += st.size;

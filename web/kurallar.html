@@ -8,7 +8,7 @@
 <link rel="icon" href="ikon/192.png"><link rel="apple-touch-icon" href="ikon/192.png"><link rel="stylesheet" href="fonts/fonts.css"><link rel="stylesheet" href="app.css"><link rel="stylesheet" href="kurallar.css"></head>
 <body><div class="wrap">
 <nav class="bar"><a href="./">Measure Sieve</a><a href="rules.html" hreflang="en" lang="en">English</a></nav>
-<header class="kbas"><h1>Model sağlığı kuralları</h1><p>121 kural. Her biri ne olduğunu, neden sorun olduğunu ve ne yapılacağını söyler. Dosya tarayıcıda okunur, hiçbir yere gönderilmez; veri satırlarına bakılmaz.</p><p class="muted">Önemli olan önce: yanlış sayı riski en üstte, düzen önerileri en altta.</p>
+<header class="kbas"><h1>Model sağlığı kuralları</h1><p>127 kural. Her biri ne olduğunu, neden sorun olduğunu ve ne yapılacağını söyler. Dosya tarayıcıda okunur, hiçbir yere gönderilmez; veri satırlarına bakılmaz.</p><p class="muted">Önemli olan önce: yanlış sayı riski en üstte, düzen önerileri en altta.</p>
 <label class="kara"><span>Kural ara</span><input type="search" id="ara" autocomplete="off"></label><p id="bos" role="status" hidden>Bu sözcükle kural bulunamadı.</p></header>
 <main class="kliste">
 <section class="kgrup"><h2>Yanlış sayı riski</h2>
@@ -398,7 +398,7 @@ in
 <p>Rapor, arama kutusunda bir sözcük yazılı olarak kaydedilmiş. Okuyucu listenin yalnız bir bölümünü görür ve eksik değerlerin olmadığını sanır. Aramayı temizleyip raporu yeniden kaydet.</p>
 </article>
 <article class="kural" id="lowContrast"><header><h3>Zor okunan yazı</h3><a class="kk" href="#lowContrast"><code>lowContrast</code></a></header>
-<p>Yazı rengi zemine çok yakın. Küçük yazıda en az 4,5, büyük yazıda en az 3 karşıtlık gerekir (WCAG 2.2). Yalnız iki rengi de elle yazılmış görsellere bakılır; temadan gelen renk tahmin edilmez. Yazıyı koyulaştır.</p>
+<p>Yazı rengi zemine çok yakın. Küçük yazıda en az 4,5, büyük yazıda en az 3 karşıtlık gerekir (WCAG 2.2). Renk görselden, kuruluşun temasından ya da Power BI temasından okunur; zemin kesin bilinmiyorsa (resim, üst üste görsel, koşullu renk) görsel sayılmaz. Yazı rengini zeminden uzaklaştır.</p>
 </article>
 <article class="kural" id="cutVisual"><header><h3>Sayfanın kenarından taşan görsel</h3><a class="kk" href="#cutVisual"><code>cutVisual</code></a></header>
 <p>Taşan kısım okuyucuya görünmez. Görseli sayfanın içine al ya da küçült.</p>
@@ -495,6 +495,24 @@ RETURN
 </article>
 <article class="kural" id="hiddenData"><header><h3>Gizli kalan veri görseli</h3><a class="kk" href="#hiddenData"><code>hiddenData</code></a></header>
 <p>Görsel gizli ve onu açan bir yer imi yok; okuyucu hiç göremez. Alanları modelde kullanılıyor sayılır, raporu okuyan kişiyi de yanıltır. Gerekmiyorsa sil.</p>
+</article>
+<article class="kural" id="tabOrder"><header><h3>Klavye sırası sayfa düzenine uymuyor</h3><a class="kk" href="#tabOrder"><code>tabOrder</code></a></header>
+<p>Tab tuşuyla gezen okuyucu sayfaya en üstteki görselden değil, aşağıdaki ya da sağdaki birinden başlıyor. Seçim bölmesindeki sekme sırasını düzelt.</p>
+</article>
+<article class="kural" id="savedPage"><header><h3>Rapor ilk sayfada açılmıyor</h3><a class="kk" href="#savedPage"><code>savedPage</code></a></header>
+<p>Rapor, kaydedilirken açık olan sayfayla açılır. Bilerek seçilmediyse ilk sayfaya geçip yeniden kaydet.</p>
+</article>
+<article class="kural" id="savedPick"><header><h3>Dilimleyici seçili kaydedilmiş</h3><a class="kk" href="#savedPick"><code>savedPick</code></a></header>
+<p>Rapor herkese bu seçimlerle açılır; okuyucu rakamların süzülü olduğunu fark etmeyebilir. Bilerek bırakılmadıysa seçimi temizleyip yeniden kaydet.</p>
+</article>
+<article class="kural" id="pageName"><header><h3>Sayfaya ad verilmemiş</h3><a class="kk" href="#pageName"><code>pageName</code></a></header>
+<p>Power BI'ın kendi verdiği ad duruyor. Okuyucunun sekmede göreceği ada çevir.</p>
+</article>
+<article class="kural" id="reportMeasure"><header><h3>Ölçü modelde değil raporda yazılı</h3><a class="kk" href="#reportMeasure"><code>reportMeasure</code></a></header>
+<p>Bu ölçüleri başka raporlar göremez; aynı hesap orada yeniden yazılır ve zamanla ayrışır. Ortak olanları modele taşı.</p>
+</article>
+<article class="kural" id="fixedServer"><header><h3>Sunucu adı birçok sorguda elle yazılı</h3><a class="kk" href="#fixedServer"><code>fixedServer</code></a></header>
+<p>Sunucu değişince her sorgu ayrı ayrı düzeltilir, biri unutulursa tablo eski sunucudan okumayı sürdürür. Adı bir parametreye taşı.</p>
 </article></section>
 </main>
 <section class="kekip"><h2>Kuralı kapatma, bulguyu kabul etme</h2><p>Modelin yanına measure-sieve.json koy. Kapattığın kural hiçbir yerde çıkmaz; bilerek bırakılan bulgu nedeniyle birlikte ayrı listede durur. <a href="https://github.com/ysfdurak/measure-sieve/blob/main/docs/EKIP_AYARLARI.md">Ekip ayarları</a></p>

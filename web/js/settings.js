@@ -4,10 +4,11 @@
 import { norm, nodeLabel } from './core.js';
 import { modelHealth, HEALTH_RULES } from './health.js';
 import { bpaList, readBpaRules, runBpa, SLOW_REGEX } from './bpa.js';
+import { MS_NAME, MS_RULES } from './bpa-microsoft.js';
 
 export const SETTINGS_FILE = 'measure-sieve.json';
 export const isSettingsPath = p => /(^|[\\/])measure-sieve\.json$/i.test(String(p));
-export const emptySettings = () => ({ off: [], severity: {}, accepted: [], rules: [] });
+export const emptySettings = () => ({ off: [], severity: {}, accepted: [], rules: [], tests: [] });
 /** Sağlık dışındaki kuralların da (komut satırında) kapatılıp kabul edilebilmesi için */
 const EXTRA = ['missing', 'broken', 'unused'], BUILTIN = new Set([...HEALTH_RULES.map(([c]) => c), ...EXTRA]);
 const LEVEL = { high: 0, yuksek: 0, medium: 1, orta: 1, info: 2, bilgi: 2 };
@@ -84,6 +85,10 @@ function bpaFindings(R, s) {
   BPA_DONE.set(R.raw, r); return r;
 }
 
+/** Hazır kuralın bizim kurallarımızdaki karşılığı: aynı öğe için aynı şey iki kez söylenmez */
+const TWIN = { AVOID_FLOATING_POINT_DATA_TYPES: 'doubleCol', USE_THE_DIVIDE_FUNCTION_FOR_DIVISION: 'divide', DAX_COLUMNS_FULLY_QUALIFIED: 'refStyle', DAX_MEASURES_UNQUALIFIED: 'refStyle', AVOID_DUPLICATE_MEASURES: 'sameFormula', 'AVOID_USING_\'1-(X/Y)\'_SYNTAX': 'oneMinus', AVOID_USING_THE_IFERROR_FUNCTION: 'iferror', FILTER_COLUMN_VALUES: 'filterTable', FILTER_MEASURE_VALUES_BY_COLUMNS: 'filterMeasure', MEASURES_SHOULD_NOT_BE_DIRECT_REFERENCES_OF_OTHER_MEASURES: 'wrapper', EVALUATEANDLOG_SHOULD_NOT_BE_USED_IN_PRODUCTION_MODELS: 'evalLog', NUMERIC_COLUMN_SUMMARIZE_BY: 'sumId', PROVIDE_FORMAT_STRING_FOR_MEASURES: 'noFormat', HIDE_FOREIGN_KEYS: 'visibleKey', 'MONTH_(AS_A_STRING)_MUST_BE_SORTED': 'monthSort' };
+const withoutTwins = (own, list) => { const at = new Map(own.map(f => [f.code, new Set(f.nodes)])); return list.map(f => { const s = at.get(TWIN[String(f.code).toUpperCase()]); if (!s) return f; const keep = f.nodes.map((n, i) => i).filter(i => !s.has(f.nodes[i])); return keep.length === f.items.length ? f : { ...f, n: keep.length, items: keep.map(i => f.items[i]), nodes: keep.map(i => f.nodes[i]), ignored: f.ignored && keep.map(i => f.ignored[i]) }; }).filter(f => f.n); };
+
 /* ---------------------------------------------------------------- Dosyayı okuma ve yazma */
 
 /** Ayar dosyasının metni → { settings, problems }. Yanlış yazılmış satır öteki satırları düşürmez, ama söylenir. */
@@ -92,12 +97,12 @@ export function parseSettings(text, name = SETTINGS_FILE, files = []) {
   const s = emptySettings(), problems = [], sorun = (code, ...a) => problems.push({ code, name, args: a.map(x => String(x).slice(0, 200)) });
   let j; try { j = JSON.parse(String(text).replace(/^\uFEFF/, '')); } catch (e) { sorun('json', e.message); return { settings: s, problems, failed: true }; }
   if (!j || typeof j !== 'object' || Array.isArray(j)) { sorun('json', '{ … }'); return { settings: s, problems, failed: true }; }
-  Object.keys(j).filter(k => !['$schema', 'version', 'off', 'severity', 'accepted', 'rules', 'bpaFiles'].includes(k)).forEach(k => sorun('topKey', k));
+  Object.keys(j).filter(k => !['$schema', 'version', 'off', 'severity', 'accepted', 'rules', 'bpaFiles', 'tests'].includes(k)).forEach(k => sorun('topKey', k));
   const dizi = k => { if (j[k] == null) return []; if (Array.isArray(j[k])) return j[k]; sorun('list', k); return []; };
   const ids = new Set(); dizi('rules').forEach(r => { const x = readRule(r, ids); if (x.bad) sorun(...x.bad); else { ids.add(x.rule.id); s.rules.push(x.rule); } });
   const ad = x => String(x).replace(/\\/g, '/').replace(/^\.\//, '');
   dizi('bpaFiles').forEach(b => {
-    const f = files.find(x => x.text != null && norm(ad(x.name)) === norm(ad(b))); if (!f) return sorun('bpaMissing', b); const l = bpaList(f.text); if (!l) return sorun('bpaBad', b);
+    const f = norm(b) === MS_NAME ? { text: MS_RULES } : files.find(x => x.text != null && norm(ad(x.name)) === norm(ad(b))); if (!f) return sorun('bpaMissing', b); const l = bpaList(f.text); if (!l) return sorun('bpaBad', b);
     s.bpaSig = (s.bpaSig || '') + f.text; return readBpaRules(l).forEach(r => { if (BUILTIN.has(r.id) || ids.has(r.id)) return sorun('taken', r.id); ids.add(r.id); return s.rules.push(r); });
   });
   const known = c => BUILTIN.has(c) || ids.has(c);
@@ -108,12 +113,19 @@ export function parseSettings(text, name = SETTINGS_FILE, files = []) {
     const until = str(a.until); if (until && !realDay(until)) return sorun('date', until);
     return s.accepted.push({ rule, item, model: str(a.model), reason: str(a.reason).slice(0, 500), until });
   });
+  // Beklenen değer sınamaları: { measure, expect, filters?, tolerance?, name? }
+  dizi('tests').forEach((x, i) => {
+    const o = x && typeof x === 'object' ? x : {}, f = o.filters == null ? {} : o.filters, v = y => ['string', 'number', 'boolean'].includes(typeof y);
+    if (!str(o.measure)) return sorun('testMeasure', i + 1); if (!(o.expect === null || (typeof o.expect === 'number' && Number.isFinite(o.expect)))) return sorun('testExpect', str(o.measure)); if (o.tolerance !== undefined && !(typeof o.tolerance === 'number' && o.tolerance >= 0)) return sorun('testExpect', str(o.measure));
+    if (typeof f !== 'object' || Array.isArray(f) || !Object.entries(f).every(([k, y]) => /\[.+\]$/.test(k) && (v(y) || (Array.isArray(y) && y.length && y.every(v))))) return sorun('testFilter', str(o.measure));
+    return s.tests.push({ name: str(o.name).slice(0, 120), measure: str(o.measure), expect: o.expect, filters: f, ...(o.tolerance === undefined ? {} : { tolerance: o.tolerance }) });
+  });
   s.raw = { ...j }; return { settings: s, problems, failed: false };
 }
 /** Birden çok dosya (alt klasörlerde) birlikte geçerlidir. */
 export function mergeSettings(list) {
-  const out = emptySettings(); list.forEach(s => { out.off.push(...s.off); Object.assign(out.severity, s.severity); out.accepted.push(...s.accepted); s.rules.forEach(r => { if (!out.rules.some(x => x.id === r.id)) out.rules.push(r); }); if (s.bpaSig) out.bpaSig = (out.bpaSig || '') + s.bpaSig; if (s.raw) out.raw = { ...(out.raw || {}), ...s.raw, rules: [...((out.raw || {}).rules || []), ...(Array.isArray(s.raw.rules) ? s.raw.rules : [])], bpaFiles: [...new Set([...((out.raw || {}).bpaFiles || []), ...(Array.isArray(s.raw.bpaFiles) ? s.raw.bpaFiles : [])])] }; });
-  if (out.raw && !out.raw.rules.length) delete out.raw.rules; if (out.raw && !out.raw.bpaFiles.length) delete out.raw.bpaFiles; return out;
+  const out = emptySettings(); list.forEach(s => { out.off.push(...s.off); Object.assign(out.severity, s.severity); out.accepted.push(...s.accepted); out.tests.push(...(s.tests || [])); s.rules.forEach(r => { if (!out.rules.some(x => x.id === r.id)) out.rules.push(r); }); if (s.bpaSig) out.bpaSig = (out.bpaSig || '') + s.bpaSig; if (s.raw) out.raw = { ...(out.raw || {}), ...s.raw, rules: [...((out.raw || {}).rules || []), ...(Array.isArray(s.raw.rules) ? s.raw.rules : [])], tests: [...((out.raw || {}).tests || []), ...(Array.isArray(s.raw.tests) ? s.raw.tests : [])], bpaFiles: [...new Set([...((out.raw || {}).bpaFiles || []), ...(Array.isArray(s.raw.bpaFiles) ? s.raw.bpaFiles : [])])] }; });
+  if (out.raw && !out.raw.rules.length) delete out.raw.rules; if (out.raw && !out.raw.tests.length) delete out.raw.tests; if (out.raw && !out.raw.bpaFiles.length) delete out.raw.bpaFiles; return out;
 }
 /** Ekrandaki kararları dosyaya çevirir. Kullanıcının elle yazdığı öteki alanlar (kurallar, önem) olduğu gibi kalır. */
 export function settingsText(s) {
@@ -141,7 +153,7 @@ export const skipText = (t, k) => t('bpa.' + k.code, { a: k.arg, n: k.n });
 /** Sağlık bulguları + kuruma özel kurallar, ayarlar uygulanmış: { found, accepted: [{ f, i, by }], stale: [{ …kabul, why }] } */
 export function checkedHealth(R, s = R && R.settings, today = bugun()) {
   const bpa = R && R.hasModel && s ? bpaFindings(R, s) : { found: [], skipped: [] };
-  const raw = [...(R && R.hasModel && s ? customFindings(R, s.rules) : []), ...modelHealth(R), ...bpa.found]; if (!s) return { found: raw, accepted: [], stale: [], skipped: [] };
+  const own = modelHealth(R), raw = [...(R && R.hasModel && s ? customFindings(R, s.rules) : []), ...own, ...withoutTwins(own.filter(f => !s || !s.off.includes(f.code)), bpa.found)]; if (!s) return { found: raw, accepted: [], stale: [], skipped: [] };
   const off = new Set(s.off), found = [], accepted = [], hit = new Set();
   for (const f of raw) {
     if (off.has(f.code)) continue;

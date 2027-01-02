@@ -91,6 +91,26 @@ Ekibinde Tabular Editor için yazılmış bir Best Practice Analyzer dosyası va
 - İfade kod olarak çalıştırılmaz, bizim ayrıştırıcımızla okunur. Tanımadığı bir özelliğe rastlayan kural "temiz" sayılmaz; **Çalıştırılamayan hazır kurallar** listesinde nedeniyle yazar.
 - Okunmayanlar: perspektif içeriği, dolu çeviriler, bağlantı metni, `FixExpression`. Microsoft'un dosyası bizim kurallarımızla kısmen örtüşür; iki kez görmek istemediğini `off` ile kapat.
 
+**Microsoft'un kuralları için dosya gerekmez:** `"bpaFiles": ["microsoft"]` yaz ya da Sağlık sekmesindeki kutuyu işaretle. Komut satırında `--bpa microsoft`. Bizim kuralımızın aynı öğede zaten söylediği iki kez yazılmaz.
+
+## Ölçü sınamaları: beklenen değer
+
+Bildiğin bir sonucu yaz; model değişince hâlâ doğru mu, tek sorguyla görürsün.
+
+```json
+{
+  "version": 1,
+  "tests": [
+    { "name": "2025 cirosu", "measure": "Ciro", "filters": { "Tarih[Yıl]": 2025, "Satış[Kanal]": ["Mağaza", "İnternet"] }, "expect": 1250000, "tolerance": 1 },
+    { "measure": "İade Oranı", "filters": { "Tarih[Yıl]": 2019 }, "expect": null }
+  ]
+}
+```
+
+- `expect` bir sayı ya da boş değer için `null` olur. `tolerance` yazılmazsa milyonda birlik fark kabul edilir. Tarih süzgeci `"2025-01-31"` biçiminde yazılır.
+- Tarayıcıda Belgele › Ölçüler'de **Sınama sorgusunu kopyala** düğmesi çıkar; sorgu Power BI Desktop'ın DAX sorgu görünümünde çalışır ve her satıra "geçti" ya da "KALDI" yazar. Claude ile `olcu_testleri` aracı açık Desktop'ta kendisi çalıştırır.
+- Modelde olmayan ölçü ya da sütun sorguya girmez, adıyla söylenir.
+
 Yanlış yazılan satır uygulanmaz ve nedeniyle söylenir. Dosyanın tamamı okunamıyorsa komut satırı 2 koduyla durur; bozuk ayar "geçti" sayılmaz.
 
 ---
@@ -120,5 +140,9 @@ If a checker does not let you say "we did this on purpose", it shows the same wa
 ```
 
 **Rule files you already have:** `"bpaFiles": ["BPARules.json"]` runs a Best Practice Analyzer file in Tabular Editor format. Keep it in the same folder as `measure-sieve.json` or below it. In the browser **Load a settings file** also accepts it; on the command line use `--bpa`, in the action `bpa:`. Severity 3 becomes high, 2 medium, 1 info. Findings ignored in Tabular Editor stay ignored. Expressions are not executed as code; our own parser reads them, and a rule that needs something it does not know is listed as "could not run", never as clean. Perspective contents, filled translations, connection strings and `FixExpression` are not read.
+
+**Microsoft's rules need no file:** write `"bpaFiles": ["microsoft"]`, tick the box on the Health tab, or use `--bpa microsoft`. What our own rules already say about the same item is not repeated.
+
+**Measure tests:** `"tests": [{ "measure": "Revenue", "filters": { "Date[Year]": 2025 }, "expect": 1250000, "tolerance": 1 }]`. `expect` is a number, or `null` for blank. **Copy the test query** under Document › Measures gives one DAX query that marks each line passed or FAILED; with Claude, the `olcu_testleri` tool runs it in the open Desktop.
 
 The tables above list the fields. Comparisons are `matches` (regular expression, case-insensitive), `equals`, `in`, `empty`, `min` and `max`; add `"not": true` to reverse one. A line with a mistake is skipped and explained. If the whole file cannot be read, the command line stops with exit code 2.

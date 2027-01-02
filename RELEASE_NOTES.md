@@ -2,7 +2,7 @@
 
 ## 1.11.0 · 2 Ocak 2027
 
-**Formül çalışıyor ama sonuç yanlış: iş hayatında en sık yapılan hataları bulan 30 yeni kural (91 → 121).**
+**Formül çalışıyor ama sonuç yanlış: iş hayatında en sık yapılan hataları bulan 36 yeni kural (91 → 127) ve ölçüyü adım adım sınama.**
 
 - **Kopyalanıp değiştirilmemiş yerler.** Aynı koşul iki kez yazılmış dal, başka seçeneğin sonucunu veren dal, kendisine bölünen ya da kendisinden çıkarılan ölçü, kaynağı değiştirilmemiş kopya tablo.
 - **Hiç sağlanmayan ya da her satırı geçiren koşul.** `Kanal = "A"` ile `Kanal = "B"` birlikte; `<> … || <> …`; kendisiyle karşılaştırılan sütun. Ölçüde, Power Query süzgecinde ve satır güvenliğinde.
@@ -10,16 +10,22 @@
 - **Adı ile hesabı uyuşmayan ölçü.** YTD adıyla ay başından bugüne, önceki yıl adıyla bir yıl ileri, "müşteri sayısı" adıyla işlem satırı.
 - **Power Query'de işi kaybolan adım.** Süzme adımı duruyor ama sonraki adım ondan öncekini okuyor.
 - **Formül bulgunun yanında.** "Formül" düğmesi ölçüyü açar, hatalı yer boyalıdır. Büyük modelde bulgularda arama ve konu özeti.
-- **Kural sayfası.** 121 kuralın tamamı, nedeni ve örnekleriyle: [Türkçe](https://measure-sieve.ysfdurak.com/kurallar), [English](https://measure-sieve.ysfdurak.com/rules).
+- **Kural sayfası.** 127 kuralın tamamı, nedeni ve örnekleriyle: [Türkçe](https://measure-sieve.ysfdurak.com/kurallar), [English](https://measure-sieve.ysfdurak.com/rules).
 - **Gün adı da sıralanmalı.** Ay adı kuralı artık "Pazartesi, Salı…" sütununu da söylüyor.
 - **Tarih ve LOOKUPVALUE tuzakları.** 29 Şubat'ta kayan geçen yıl hesabı, çift yönlü ilişki yüzünden boş dönen LOOKUPVALUE, DirectQuery'de desteklenmeyen kullanım.
-- **Rapor.** Dilimleyicide unutulmuş arama, zeminden seçilmeyen yazı, hiçbir yer iminin açmadığı gizli görsel, sayfadan taşan metin kutusu.
+- **Ölçüyü adım adım sına.** Belgele › Ölçüler'deki düğme, ölçünün her parçasını ayrı sütunda gösteren bir DAX sorgusu verir: değişkenler, pay, payda, her süzgeç çıkarılınca çıkan sonuç. Değerin nerede boşaldığı görülür. Sorguyu Power BI Desktop'ın DAX sorgu görünümüne yapıştırırsın; Claude ile kullanıyorsan MCP açık Desktop'ta kendisi çalıştırır ve yeni bir formülün aynı sayıyı verip vermediğine de bakar. Model değişmez.
+- **Ölçü sınamaları.** `measure-sieve.json` içine beklenen değeri yaz, hepsi tek sorguyla sınansın ([nasıl yazılır](docs/EKIP_AYARLARI.md)).
+- **Microsoft'un 71 kuralı programın içinde.** Dosya aramadan tek kutuyla açılır; bizim aynı öğede söylediğimiz iki kez yazılmaz. Komut satırında `--bpa microsoft`.
+- **Yalnız rapor dosyası da denetlenir.** Modele canlı bağlı raporda artık 25 rapor kuralı çalışıyor; eskiden sağlık ekranı boş kalıyordu.
+- **Okunmayan yazı.** Renk kuruluşun temasından, Power BI temasından ve sayfa zemininden de okunur; düğme, tablo, kart ve dilimleyici yazılarına bakılır. Zemin kesin bilinmiyorsa söylenmez.
+- **Rapor düzeni.** Klavye sırası, ilk sayfada açılmayan rapor, seçili kaydedilmiş dilimleyici, adı verilmemiş sayfa, raporda yazılı kalan ölçü ve birçok sorguda elle yazılmış sunucu adı.
+- **Rapor.** Dilimleyicide unutulmuş arama, hiçbir yer iminin açmadığı gizli görsel, sayfadan taşan metin kutusu.
 - **Daha az gereksiz uyarı.** Paydası sıfır olamayan bölme (`IF ( x > 0, a / x )`, `MAX ( x, 1 )`, sabit değişken) ve sütun süzgeciyle aynı olmayan `FILTER ( tablo )` artık söylenmiyor.
 - **Düzeltme.** `RETURN [Ciro]` yazımında RETURN tablo adı sanılıyordu. Aynı kuralda ölçü ile sorgu birlikte çıkınca ölçü adıyla verilen "bilerek böyle" kararı tutmuyordu.
 
 Öteki araçların kendi test dosyalarında: bir DAX denetleyicisinin 51 örneğinden 47'si bulundu (ilk koşuda 16), uyarılmaması gereken 61 yerin hepsinde susuldu (ilk koşuda 54). Daha önce bakılmamış 90 karmaşık gerçek modele 3.273 hata yerleştirildi; 1.10.1 %43'ünü, bu sürüm %92'sini buldu. Kalıpları biz seçtik; ayrıntı ve öteki araçlar: [docs/KURAL_KARSILASTIRMASI.md](docs/KURAL_KARSILASTIRMASI.md).
 
-- **English.** 30 new rules (91 → 121) for formulas that run but return the wrong number: branches copied and not changed, conditions that are never met or let every row through, growth divided by the wrong period, a variable inside CALCULATE that is not filtered, a grand total inside SUMX, a percentage applied twice, a measure whose name and period differ, and a Power Query step whose work is lost. Each finding now opens the formula with the wrong part highlighted, findings can be searched, and every rule has its own [page](https://measure-sieve.ysfdurak.com/rules). We planted 3,273 mistakes in 90 complex real models we had not looked at before: 1.10.1 found 43% of them, this version 92%. We chose the patterns ourselves.
+- **English.** 36 new rules (91 → 127) for formulas that run but return the wrong number: branches copied and not changed, conditions that are never met or let every row through, growth divided by the wrong period, a variable inside CALCULATE that is not filtered, a grand total inside SUMX, a percentage applied twice, a measure whose name and period differ, and a Power Query step whose work is lost. A new button builds a DAX query that debugs a measure step by step (every variable, numerator, denominator and the result without each filter), expected values can be written in the settings file and tested with one query, Microsoft's 71 rules are built in, reports without a model are checked too, and hard-to-read text is found through theme colours. Each finding now opens the formula with the wrong part highlighted, findings can be searched, and every rule has its own [page](https://measure-sieve.ysfdurak.com/rules). We planted 3,273 mistakes in 90 complex real models we had not looked at before: 1.10.1 found 43% of them, this version 92%. We chose the patterns ourselves.
 
 Paket: `measure-sieve-1.11.0-desktop.zip` → çıkar, `Kur.cmd`.
 

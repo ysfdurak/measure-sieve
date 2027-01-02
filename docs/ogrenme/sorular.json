@@ -801,14 +801,14 @@
       "tur": "bosluk",
       "soru": "MCP sunucusu Claude'a ___ araç açar; bunlardan yalnız biri dosya yazar.",
       "secenekler": [
-        "9",
+        "11",
         "5",
-        "12",
+        "14",
         "3"
       ],
-      "cevap": "9",
+      "cevap": "11",
       "anahtar": [
-        "9|dokuz"
+        "11|on bir"
       ],
       "ipuclari": [
         "mcp/server.mjs",
@@ -818,7 +818,7 @@
       "kaynak": [
         {
           "dosya": "docs/PROJE.md",
-          "alinti": "aynı çekirdeği Claude'a dokuz araçla açar"
+          "alinti": "aynı çekirdeği Claude'a on bir araçla açar"
         }
       ]
     },

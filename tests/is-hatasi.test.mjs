@@ -6,7 +6,8 @@ import { modelHealth, HEALTH_RULES } from '../web/js/health.js';
 import { proofHtml, healthHtml } from '../web/js/docview.js';
 import { parseSettings, checkedHealth } from '../web/js/settings.js';
 import { makeT } from '../web/js/i18n.js';
-import { readPbirTexts, contrast } from '../web/js/core.js';
+import { readPbirTexts } from '../web/js/core.js';
+import { contrast } from '../web/js/okunurluk.js';
 import { ORNEK, ornekModel } from '../tools/kural-ornekleri.mjs';
 
 const enc = s => new TextEncoder().encode(JSON.stringify(s));

@@ -9,14 +9,18 @@ Aşağıdaki iş hatası sınavında kalıpları biz seçtik. Burada tersi: dosy
 | DAX denetleyicisinin kendi testleri (modele uygulanan kurallar) | uyarılması gereken 51 yazım | 16 | **47** |
 | | uyarılmaması gereken 61 yazım | 54 | **61** |
 | Öteki araç (0.3.4): 17 test projesi ve gösteri raporu | hata türündeki 101 bulgusu | 91 | **92** |
-| | 2.187 bulgusunun tamamı, yalnız bizim kurallarla | ölçülmedi | **699 (%32)** |
-| | tamamı, Microsoft'un hazır kural dosyası da yüklüyken | ölçülmedi | **1.803 (%82)** |
+| | 2.187 bulgusunun tamamı, yalnız bizim kurallarla | 699 | **752 (%34)** |
+| | tamamı, yerleşik Microsoft kuralları da açıkken | 1.803 | **1.856 (%85)** |
+| | okunmayan yazı: 30 bulgusu | 1 | **30** |
+| Öteki araç, 357 gerçek raporda | okunmayan yazı gösteren 2.082 görselin | 726 | **1.846 (%89)** |
 | PBI Inspector: "fails" raporundaki 11 temel kural | | 10 | **10** |
 
 - **Sonradan iyileşen sayı bağımsız değildir:** 16 → 47, kaçanlar görülüp kural yazıldıktan sonraki sonuçtur. Bağımsız olan ilk sayıdır.
 - **Bilerek almadıklarımız (4):** tarihe 30 ya da 90 gün eklemek (vade hesabı da böyle yazılır), iki katlı IF, `COALESCE ( x, 0 )`. Sonuncusu denendi, gerçek modellerde 425 uyarı getirdi ve geri alındı; öteki araçta da varsayılan kapalıdır.
-- **%32 neden düşük?** Öteki aracın 2.187 bulgusunun 553'ü eksik açıklama, 467'si biçim. Biz açıklamayı yalnız rapordaki ölçülerde ararız, otomatik tarih tablolarını ve gizli nesneleri saymayız. Biçim kurallarını isteyen ekip Microsoft'un dosyasını yükler.
-- **Hâlâ bizde olmayan:** temadan gelen renkle yazı karşıtlığı (30 bulgunun 29'u), klavye sırası, sorguda açık yazılmış sunucu adı, rapor içinde tanımlı ölçü uyarısı.
+- **%32 neden düşük?** Öteki aracın 2.187 bulgusunun 553'ü eksik açıklama, 467'si biçim. Biz açıklamayı yalnız rapordaki ölçülerde ararız, otomatik tarih tablolarını ve gizli nesneleri saymayız. Biçim kurallarını isteyen ekip Microsoft kurallarını tek kutuyla açar.
+- **Okunmayan yazıda kalan fark:** öteki araç düğmenin fare üzerindeyken aldığı renge, veri etiketine ve satıra göre değişen renge de bakıyor; biz bakmıyoruz. Yalnız bizim söylediğimiz 122 görselin çoğu alt başlık, eksen yazısı ve dolgulu düğme.
+- **Hata ayıklama ve ölçü sınaması:** DAX denetleyicisinde modele bağlanan bir hata ayıklayıcı var. Bizde sorgu üretilir; Desktop'ın sorgu görünümünde ya da MCP ile çalışır. Öteki aracın görsel hücresinden başlayıp ağaç çizen görünümü bizde yok.
+- **Hâlâ bizde olmayan:** gerçek kullanıcı ya da rol adına çalıştırma, sorgu süresi ölçme.
 
 **Gerçek dosyalarda:** 2.430 model ve rapor grubunda bölme kuralından 49, FILTER kuralından 58 gereksiz uyarı kalktı. Yeni kurallardan en çok konuşan "tablosuz sütun yazımı" (1.108) düzen başlığındadır; yanlış sayı başlığındaki yeniler toplam 33 kez konuştu.
 

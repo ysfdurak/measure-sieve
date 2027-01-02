@@ -3,7 +3,7 @@
 # Girdi (-InFile, UTF-8 JSON):  { "port": 51234, "queries": [ { "id": "v1", "dax": "EVALUATE ..." } ] }
 # Çıktı (-OutFile, UTF-8 JSON): { "ok": true, "results": [ { "id": "v1", "columns": [...], "rows": [[...]], "error": null } ] }
 # Veri, Türkçe karakterler bozulmasın diye konsol yerine UTF-8 geçici dosyalarla taşınır (Windows PowerShell 5.1 konsolu UTF-8 değildir).
-# Yalnızca EVALUATE sorguları çalıştırılır; modeli değiştiren hiçbir komut gönderilmez.
+# Yalnızca EVALUATE sorguları çalıştırılır (başında yalnız o sorguya özgü DEFINE MEASURE olabilir); modeli değiştiren hiçbir komut gönderilmez.
 param([Parameter(Mandatory = $true)][string]$InFile, [Parameter(Mandatory = $true)][string]$OutFile)
 $ErrorActionPreference = 'Stop'
 $utf8 = New-Object System.Text.UTF8Encoding($false)
@@ -68,7 +68,7 @@ try {
   foreach ($q in $req.queries) {
     if (-not $first) { [void]$out.Append(',') }; $first = $false
     [void]$out.Append('{"id":' + (J $q.id) + ',')
-    if ($q.dax -notmatch '^\s*EVALUATE\b') { [void]$out.Append('"columns":[],"rows":[],"error":"only EVALUATE"}'); continue }
+    if ($q.dax -notmatch '^\s*(?:DEFINE\s+MEASURE\b[\s\S]*?\n)?EVALUATE\b') { [void]$out.Append('"columns":[],"rows":[],"error":"only EVALUATE"}'); continue }
     try {
       if ($env:MEASURE_SIEVE_MOCK) {
         $h = 0; foreach ($ch in $q.dax.ToCharArray()) { $h = ($h * 31 + [int]$ch) % 1000003 }

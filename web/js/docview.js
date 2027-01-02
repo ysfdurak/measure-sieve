@@ -4,10 +4,11 @@
 
 import { traceUp, traceDown, relationshipWarnings, usageRoute } from './lineage.js';
 import { relationshipLayout, relationshipSvg, tableCounts } from './diagram.js';
+import { breakdowns, stepQuery } from './sorgu-uret.js';
 import { visualName, listNames, reasonText, usageText } from './i18n.js';
 import { norm, foldName, tokenizeDax, tsvCell, notFullyRead } from './core.js';
 import { redactedView, carriesSecret } from './redact.js';
-import { modelSize, HEALTH_GROUPS, HEALTH_RULES } from './health.js';
+import { modelSize, HEALTH_GROUPS, HEALTH_RULES, REPORT_ONLY } from './health.js';
 import { checkedHealth, itemKey, ruleTitle, ruleWhy, skipText } from './settings.js';
 import { proposeFixes, fixText, FIXABLE } from './fixes.js';
 import { editable, renamePlan, mergePlans, propPlan, editText, blockText } from './edit.js';
@@ -110,6 +111,7 @@ export function queryWhy(t, q) {
 /* ---------------------------------------------------------------- Üst kısım */
 
 export function docHeadHtml(t, R, L) {
+  if (!R.hasModel && R.hasReport) return esc(t('doc.onlyReport'));
   if (!R.hasModel) return `<div class="notice err"><b>${esc(t('doc.noModel'))}</b></div>`;
   const tables = R.tables.filter(x => !x.system).length, measures = R.nodes.filter(n => n.kind === 'measure' && n.origin === 'model').length;
   const head = R.hasReport ? docHead(t, R, L, tables, measures)
@@ -283,7 +285,7 @@ export function healthItems(t, f) {
   return f.items.map(x => (typeof x === 'string' ? x : f.code === 'relType' ? t('hl.relType.item', { rel: x.rel, from: t('ty.' + x.from), to: t('ty.' + x.to) })
     : x.why ? t(`hl.${f.code}.${x.why}`, { ...x, name: x.title || t('hl.button'), act: x.type ? t('hl.act.' + x.type) : '' })
     : !gorsel.has(f.code) ? t(`hl.${f.code}.item`, typeof x.n === 'number' && x.n > 999 ? { ...x, n: x.n.toLocaleString(t('doc.tab.health') === 'Sağlık' ? 'tr-TR' : 'en-US') } : x)
-    : t(f.code === 'cutVisual' || f.code === 'crowdedVisual' ? `hl.${f.code}.item` : 'hl.offPage.item', { page: x.page, pct: x.pct, n: x.n, name: x.title ? `${x.title} (${visualName(t, x.type)})` : visualName(t, x.type) })));
+    : t(f.code === 'cutVisual' || f.code === 'crowdedVisual' || f.code === 'lowContrast' ? `hl.${f.code}.item` : 'hl.offPage.item', { page: x.page, pct: x.pct, n: x.n, r: x.r, c: x.c, name: x.title ? `${x.title} (${visualName(t, x.type)})` : visualName(t, x.type) })));
 }
 export function sizeLine(t, z) {
   const p = z.removable / z.total * 100, tr = t('doc.tab.health') === 'Sağlık', n = p > 0 && p < 1 ? '<1' : String(Math.round(p));
@@ -304,6 +306,7 @@ export function proofHtml(expr, p) {
 export function healthHtml(t, R, live = null, set = null) {
   const { found, accepted, stale, skipped } = checkedHealth(R), z = modelSize(R), fixes = live && !notFullyRead(R) ? proposeFixes(R, found) : [];
   const kural = R.settings ? R.settings.rules.length : 0, q = String((set && set.q) || '').trim().toLocaleLowerCase('tr'), bul = x => String(x).toLocaleLowerCase('tr').includes(q);
+  const toplam = (R.hasModel ? HEALTH_RULES.length : REPORT_ONLY.size) + kural;
   const fixBox = f => {
     const list = fixes.filter(x => x.code === f.code); if (!live || !FIXABLE.includes(f.code)) return '';
     const rest = new Set(f.nodes).size - list.length, partial = f.code === 'divide' && rest > 0 ? `<p class="muted fs13">${esc(t('fix.partial', { n: rest }))}</p>` : '';
@@ -331,7 +334,7 @@ export function healthHtml(t, R, live = null, set = null) {
   const team = !set ? '' : `<h3>${esc(t('set.h'))}</h3><p class="muted">${esc(t('set.lead'))} <a href="https://github.com/ysfdurak/measure-sieve/blob/main/docs/EKIP_AYARLARI.md" target="_blank" rel="noopener">${esc(t('set.help'))}</a></p>
     ${done}${bos}${atla}${set.names.length ? `<p class="muted fs13">${esc(t('set.from', { names: set.names.join(', ') }))}</p>` : ''}${set.dirty ? `<p class="fs135" id="setDirty">${esc(t('set.dirty', { n: set.dirty }))}</p>` : ''}
     <div id="setMsg" role="status">${set.err ? `<div class="impact warn"><b>${esc(set.err)}</b></div>` : set.msg ? `<div class="impact"><b>${esc(set.msg)}</b></div>` : ''}</div>
-    <div class="btns">${set.host ? `<button class="btn${set.dirty ? ' primary' : ''}" type="button" id="setSave" ${live && live.busy ? 'disabled' : ''}>${esc(t('set.save'))}</button>` : ''}<button class="btn${set.dirty && !set.host ? ' primary' : ''}" type="button" id="setDown">${esc(t('set.down'))}</button><button class="btn" type="button" id="setLoad">${esc(t('set.load'))}</button></div>`;
+    <div class="btns">${set.host ? `<button class="btn${set.dirty ? ' primary' : ''}" type="button" id="setSave" ${live && live.busy ? 'disabled' : ''}>${esc(t('set.save'))}</button>` : ''}<button class="btn${set.dirty && !set.host ? ' primary' : ''}" type="button" id="setDown">${esc(t('set.down'))}</button><button class="btn" type="button" id="setLoad">${esc(t('set.load'))}</button></div>${R.hasModel ? `<label class="check" id="msBox"><input type="checkbox" id="msRules" ${set.ms ? 'checked' : ''}> <span>${esc(t('set.ms'))}</span></label>` : ''}`;
   const konu = ['custom', ...HEALTH_GROUPS, 'bpa'].map(g => [g, found.filter(f => f.group === g)]).filter(([, fs]) => fs.length);
   const groups = konu.map(([g, fs]) => { const h = fs.map(card).join(''); return h ? `<h3 id="hg-${g}" tabindex="-1">${esc(t('hl.g.' + g))}</h3>${h}` : ''; }).join('') || (q ? `<p class="muted" role="status">${esc(t('hl.findNone'))}</p>` : '');
   // Büyük modelde yüzlerce satır olur: konu özeti ve arama
@@ -340,7 +343,7 @@ export function healthHtml(t, R, live = null, set = null) {
     <div class="tablewrap"><table class="dtable"><thead><tr><th>${esc(t('tab.column'))}</th><th class="num">${esc(t('hl.th.size'))}</th><th>${esc(t('hl.th.state'))}</th></tr></thead><tbody>${z.top.map(i => R.nodes[i]).map(n => `<tr><td>${esc(nodeText(n))}</td><td class="num">${esc(mbText(t, n.size))}</td><td>${esc(t('st.' + n.status))}</td></tr>`).join('')}</tbody></table></div><p class="muted fs13">${esc(t('hl.sizeNote'))}</p>`;
   const undo = live && live.undo && live.undoKind === 'duzelt' ? `<div class="btns"><button class="btn" type="button" id="fixUndo" ${live.busy ? 'disabled' : ''}>${esc(t('fix.undo', { n: live.undo }))}</button></div>` : '';
   const msg = !live ? '' : live.err ? `<div class="impact warn" role="alert"><b>${esc(live.err)}</b></div>` : live.msg ? `<div class="impact" role="status"><b>${esc(live.msg)}</b></div>` : '';
-  return `${msg}${undo}<p class="muted">${esc(found.length ? t('hl.lead', { n: found.length, r: HEALTH_RULES.length + kural }) : t('hl.clean', { r: HEALTH_RULES.length + kural }))}${set ? ` <a href="https://measure-sieve.ysfdurak.com/${t('doc.tab.health') === 'Sağlık' ? 'kurallar' : 'rules'}" target="_blank" rel="noopener">${esc(t('hl.rules'))}</a>` : ''}</p>${bar}${groups}${team}<h3>${esc(t('hl.size'))}</h3>${size}`;
+  return `${msg}${undo}<p class="muted">${esc(found.length ? t('hl.lead', { n: found.length, r: toplam }) : t('hl.clean', { r: toplam }))}${set ? ` <a href="https://measure-sieve.ysfdurak.com/${t('doc.tab.health') === 'Sağlık' ? 'kurallar' : 'rules'}" target="_blank" rel="noopener">${esc(t('hl.rules'))}</a>` : ''}</p>${bar}${groups}${team}<h3>${esc(t('hl.size'))}</h3>${size}`;
 }
 
 /* ---------------------------------------------------------------- Düzenle (yalnız Desktop penceresi) */
@@ -394,13 +397,21 @@ export function measuresHtml(t, R, L, EX, ds) {
       <p class="muted fs13 m0">${esc(t('ms.where'))}: ${esc(usageLine(t, R, L, n) || t('ms.nowhere'))}</p>
       ${n.unresolved.length ? `<p class="warnline fs13 m0">${esc(t('brk.one', { refs: n.unresolved.join(', ') }))}</p>` : ''}
       <details><summary>${esc(t('d.formula'))}</summary><pre class="dax">${esc(n.expr || '')}</pre></details>
-      <div class="btns sm"><button class="btn" type="button" data-lin="node:${esc(n.id)}">${esc(t('ms.toLineage'))}</button><button class="btn" type="button" data-toclean="n:${esc(n.id)}">${esc(t('ms.toClean'))}</button></div>
+      <div class="btns sm">${n.expr && n.kind === 'measure' ? `<button class="btn" type="button" data-step="${esc(n.id)}" aria-expanded="${ds.step === n.id}">${esc(t('dbg.btn'))}</button>` : ''}<button class="btn" type="button" data-lin="node:${esc(n.id)}">${esc(t('ms.toLineage'))}</button><button class="btn" type="button" data-toclean="n:${esc(n.id)}">${esc(t('ms.toClean'))}</button></div>${ds.step === n.id ? stepBox(t, R, n, ds) : ''}
     </li>`;
   }).join('');
-  return `<p class="muted">${esc(t('ms.lead', { a: EX.size, n: all.length, au: author, ru: rule }))}</p>
+  const sina = R.settings && R.settings.tests && R.settings.tests.length ? `<div class="stepbox"><p class="fs135 m0">${esc(t('tst.lead', { n: R.settings.tests.length }))}</p><div class="btns sm"><button class="btn primary" type="button" id="testCopy">${esc(t('tst.copy'))}</button></div><p class="fs13 m0" id="testMsg" role="status"></p></div>` : '';
+  return `<p class="muted">${esc(t('ms.lead', { a: EX.size, n: all.length, au: author, ru: rule }))}</p>${sina}
     <div class="listhead"><input class="search" id="msSearch" type="search" value="${esc(ds.q || '')}" placeholder="${esc(t('ms.filter'))}" aria-label="${esc(t('ms.filter'))}">
     ${missing ? `<label class="check"><input type="checkbox" id="msNoExp" ${ds.noExp ? 'checked' : ''}> ${esc(t('ms.noExp', { n: missing }))}</label>` : ''}</div>
     <ul class="mlist">${items || `<li class="empty">${esc(t('empty'))}</li>`}</ul>${list.length > 300 ? `<p class="muted fs13">+${list.length - 300}</p>` : ''}`;
+}
+
+/** Adım adım sına: hazır DAX sorgusu. Sorgu burada çalışmaz; Power BI Desktop'ın DAX sorgu görünümüne yapıştırılır. */
+function stepBox(t, R, n, ds) {
+  const list = breakdowns(R, n.id), cols = list[ds.stepBy || 0] || [], q = stepQuery(R, n.id, t, cols);
+  return `<div class="stepbox" id="stepBox"><p class="fs135 m0">${esc(t(q.steps.length ? 'dbg.lead' : 'dbg.simple'))}</p>${list.length > 1 ? `<label class="fs13">${esc(t('dbg.by'))} <select id="stepBy">${list.map((l, i) => `<option value="${i}"${i === (ds.stepBy || 0) ? ' selected' : ''}>${esc(l.map(nodeText).join(' + '))}</option>`).join('')}</select></label>` : ''}
+    <div class="btns sm"><button class="btn primary" type="button" id="stepCopy" data-id="${esc(n.id)}">${esc(t('dbg.copy'))}</button></div><p class="fs13 m0" id="stepMsg" role="status"></p><pre class="dax" id="stepDax" tabindex="0">${esc(q.dax)}</pre></div>`;
 }
 
 /* ---------------------------------------------------------------- Sayfalar */
@@ -426,7 +437,7 @@ export function pagesHtml(t, R, L) {
 }
 
 export function docBodyHtml(t, R, L, EX, ds) {
-  if (!R.hasModel) return '';
+  if (!R.hasModel) return R.hasReport ? healthHtml(t, R, null, ds.set || null) : '';
   switch (ds.tab) {
     case 'sources': return sourcesHtml(t, R, L);
     case 'model': return modelHtml(t, R, L);

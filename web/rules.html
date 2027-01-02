@@ -8,7 +8,7 @@
 <link rel="icon" href="ikon/192.png"><link rel="apple-touch-icon" href="ikon/192.png"><link rel="stylesheet" href="fonts/fonts.css"><link rel="stylesheet" href="app.css"><link rel="stylesheet" href="kurallar.css"></head>
 <body><div class="wrap">
 <nav class="bar"><a href="./?lang=en">Measure Sieve</a><a href="kurallar.html" hreflang="tr" lang="tr">Türkçe</a></nav>
-<header class="kbas"><h1>Model health rules</h1><p>121 rules. Each one says what happens, why it matters and what to do. The file is read in your browser and sent nowhere; data rows are not read.</p><p class="muted">Most important first: risk of wrong numbers on top, tidiness at the bottom.</p>
+<header class="kbas"><h1>Model health rules</h1><p>127 rules. Each one says what happens, why it matters and what to do. The file is read in your browser and sent nowhere; data rows are not read.</p><p class="muted">Most important first: risk of wrong numbers on top, tidiness at the bottom.</p>
 <label class="kara"><span>Search rules</span><input type="search" id="ara" autocomplete="off"></label><p id="bos" role="status" hidden>No rule matches this word.</p></header>
 <main class="kliste">
 <section class="kgrup"><h2>Risk of wrong numbers</h2>
@@ -398,7 +398,7 @@ in
 <p>The report was saved with a word typed in the search box. Readers see only part of the list and think the missing values do not exist. Clear the search and save the report again.</p>
 </article>
 <article class="kural" id="lowContrast"><header><h3>Text that is hard to read</h3><a class="kk" href="#lowContrast"><code>lowContrast</code></a></header>
-<p>The text colour is too close to the background. Small text needs a contrast of at least 4.5, large text at least 3 (WCAG 2.2). Only visuals with both colours set by hand are checked; theme colours are not guessed. Make the text darker.</p>
+<p>The text colour is too close to the background. Small text needs a contrast of at least 4.5, large text at least 3 (WCAG 2.2). Colours are read from the visual, your organisation's theme or the Power BI theme; a visual is skipped when its background is not certain (picture, overlapping visuals, conditional colour). Move the text colour away from the background.</p>
 </article>
 <article class="kural" id="cutVisual"><header><h3>Visual running over the page edge</h3><a class="kk" href="#cutVisual"><code>cutVisual</code></a></header>
 <p>Readers cannot see the part outside the page. Move the visual inside or make it smaller.</p>
@@ -495,6 +495,24 @@ RETURN
 </article>
 <article class="kural" id="hiddenData"><header><h3>Data visual that stays hidden</h3><a class="kk" href="#hiddenData"><code>hiddenData</code></a></header>
 <p>The visual is hidden and no bookmark shows it, so readers never see it. Its fields still count as used in the model, which misleads whoever maintains the report. Delete it if it is not needed.</p>
+</article>
+<article class="kural" id="tabOrder"><header><h3>Keyboard order does not follow the page</h3><a class="kk" href="#tabOrder"><code>tabOrder</code></a></header>
+<p>Someone moving with the Tab key does not start at the top visual but at one further down or to the right. Fix the tab order in the Selection pane.</p>
+</article>
+<article class="kural" id="savedPage"><header><h3>The report does not open on its first page</h3><a class="kk" href="#savedPage"><code>savedPage</code></a></header>
+<p>A report opens on the page that was open when it was saved. If that was not on purpose, go to the first page and save again.</p>
+</article>
+<article class="kural" id="savedPick"><header><h3>Slicer saved with a selection</h3><a class="kk" href="#savedPick"><code>savedPick</code></a></header>
+<p>The report opens with these selections for everyone, and readers may not notice that the numbers are filtered. If that was not on purpose, clear the selection and save again.</p>
+</article>
+<article class="kural" id="pageName"><header><h3>Page without a name</h3><a class="kk" href="#pageName"><code>pageName</code></a></header>
+<p>It still has the name Power BI gave it. Change it to what readers should see on the tab.</p>
+</article>
+<article class="kural" id="reportMeasure"><header><h3>Measure written in the report, not in the model</h3><a class="kk" href="#reportMeasure"><code>reportMeasure</code></a></header>
+<p>Other reports cannot see these measures; the same calculation is written again there and drifts apart. Move the shared ones to the model.</p>
+</article>
+<article class="kural" id="fixedServer"><header><h3>Server name typed into many queries</h3><a class="kk" href="#fixedServer"><code>fixedServer</code></a></header>
+<p>When the server changes, every query has to be fixed, and a forgotten one keeps reading the old server. Move the name to a parameter.</p>
 </article></section>
 </main>
 <section class="kekip"><h2>Turn a rule off, accept a finding</h2><p>Put measure-sieve.json next to the model. A rule you turn off appears nowhere; a finding you keep on purpose stays in a separate list with its reason. <a href="https://github.com/ysfdurak/measure-sieve/blob/main/docs/EKIP_AYARLARI.md">Team settings (Turkish)</a></p>

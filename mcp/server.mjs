@@ -25,6 +25,7 @@ import { chainFor, sourceLabel, visualLabel, queryLabel, missingNames, scriptWar
 import { modelSize } from '../web/js/health.js';
 import { checkedHealth, ruleTitle, ruleWhy, problemNote, skipText } from '../web/js/settings.js';
 import { proposeFixes, fixText } from '../web/js/fixes.js';
+import { stepQuery, compareQuery, testQuery, readSteps } from '../web/js/sorgu-uret.js';
 import { redactedView, redactSecrets } from '../web/js/redact.js';
 import { handoverMarkdown } from '../web/js/docgen.js';
 import { yerelGun } from '../web/js/ortak-zaman.js';
@@ -427,6 +428,48 @@ server.registerTool('degerleri_karsilastir', {
   const why = { missing: 'sonuç yok', error: 'hata', rowCount: 'satır sayısı değişti', value: 'değer değişti' };
   return text([c.ok ? `✓ Rakamlar aynı: ${c.compared} sorgu karşılaştırıldı, fark yok.` : `✗ ${c.differences.length} farklılık (${c.compared} sorgudan):`,
     ...c.differences.map(d => `- ${safe(d.label)}: ${why[d.why] || d.why}${d.detail ? ' (' + safe(d.detail) + ')' : ''}`)].join('\n'));
+});
+
+server.registerTool('olcu_adimlari', {
+  title: 'Debug a measure step by step',
+  description: 'Shows where a measure goes blank or wrong: every VAR, numerator, denominator, the result without each CALCULATE filter and every measure it calls, in total and by the columns of its visual. Runs in the open Power BI Desktop on Windows; otherwise returns the DAX query to paste into the DAX query view. With yeni_formul it compares the current and the new formula and lists only the rows that differ. Read only: the model is not changed.',
+  inputSchema: kati({ yollar: PATHS, olcu: z.string().describe('Measure name, e.g. "Margin %"'), yeni_formul: z.string().optional().describe('New DAX for the same measure; when given, old and new results are compared'), kirilim: z.array(z.string()).max(3).optional().describe("Columns to split by, e.g. [\"Date[Year]\"]; when empty, the columns of the visual that uses the measure most"), calistir: z.boolean().optional().describe('false: only return the query'), model: MODEL, port: z.number().int().optional().describe('Desktop port; chosen by matching tables when empty'), dil: LANG }),
+  annotations: { readOnlyHint: true, openWorldHint: false }
+}, async ({ yollar, olcu, yeni_formul, kirilim, calistir, model, port, dil }) => {
+  const t = makeT(dil || 'tr'), x = pickProject(await load(yollar), model), ad = norm(String(olcu).replace(/^.*\[(.+)\]$/, '$1')), n = x && x.nodes.find(k => k.kind === 'measure' && norm(k.name) === ad);
+  if (!n || !n.expr) return text(t('dbg.noMeasure', { name: safe(olcu) }));
+  let cols; if (kirilim && kirilim.length) { cols = []; for (const k of kirilim) { const c = x.nodes.find(q => q.kind === 'column' && norm(nodeLabel(q)) === norm(k.replace(/'/g, ''))); if (!c) return text(t('dbg.noColumn', { name: safe(k) })); cols.push(c); } }
+  const q = yeni_formul ? compareQuery(x, n.id, yeni_formul, t, cols) : stepQuery(x, n.id, t, cols), sorgu = ['```dax', safe(q.dax).trim(), '```'].join('\n');
+  const masaustu = calistir !== false && (process.platform === 'win32' || process.env.MEASURE_SIEVE_MOCK), yer = !masaustu ? null : port ? { port } : await pickPort(x, await findDesktopPorts());
+  if (!yer) return text([t('dbg.paste'), '', sorgu].join('\n'));
+  const r = await runQueries(yer.port, [{ id: 'total', dax: q.total }, ...(q.by ? [{ id: 'by', dax: q.by }] : [])]), [a, b] = [r.find(k => k.id === 'total'), r.find(k => k.id === 'by')], val = v => (v === null || v === undefined || v === '' ? t('dbg.blank') : safe(typeof v === 'number' ? +v.toPrecision(12) : v).replace(/\|/g, '/'));
+  const out = [], tablo = (bas, rows) => out.push(`| ${bas.map(k => safe(k).replace(/\|/g, '/')).join(' | ')} |`, `| ${bas.map(() => '---').join(' | ')} |`, ...rows.map(s => `| ${s.map(val).join(' | ')} |`));
+  if (yeni_formul) {
+    if (a.error || (b && b.error)) return text([t('dbg.err', { why: safe(a.error || b.error) }), '', sorgu].join('\n'));
+    const fark = a.rows.length + (b ? b.rows.length : 0); out.push(fark ? t('dbg.diff', { n: fark }) : t('dbg.same', { by: q.cols.map(nodeLabel).join(', ') || '-' }));
+    if (a.rows.length) { out.push(''); tablo([t('dbg.old'), t('dbg.new')], a.rows); } if (b && b.rows.length) { out.push(''); tablo([...q.cols.map(nodeLabel), t('dbg.old'), t('dbg.new')], b.rows.slice(0, 50)); }
+    return text([...out, '', sorgu].join('\n'));
+  }
+  if (a.error) return text([t('dbg.err', { why: safe(a.error) }), '', sorgu].join('\n'));
+  const satir = a.rows[0] || []; readSteps(q, satir, t).forEach(k => out.push(`! ${safe(k)}`)); if (out.length) out.push('');
+  tablo([t('dbg.step'), t('dbg.value')], [[t('dbg.result'), satir[0]], ...q.steps.map((s, i) => [s.name, satir[i + 1]])]);
+  if (b && !b.error) { out.push('', `### ${q.cols.map(nodeLabel).join(' + ')}`); tablo([...q.cols.map(nodeLabel), t('dbg.result'), ...q.steps.map(s => s.name)], b.rows.slice(0, 30)); } else if (b) out.push('', t('dbg.err', { why: safe(b.error) }));
+  return text([...out, '', sorgu].join('\n'));
+});
+
+server.registerTool('olcu_testleri', {
+  title: 'Run measure tests',
+  description: 'Runs the expected values written under "tests" in measure-sieve.json next to the model ({ "measure": "Revenue", "filters": { "Date[Year]": 2025 }, "expect": 1250000, "tolerance": 1 }) in the open Power BI Desktop and lists which pass. Without Desktop it returns the DAX query to paste. Read only.',
+  inputSchema: kati({ yollar: PATHS, calistir: z.boolean().optional().describe('false: only return the query'), model: MODEL, port: z.number().int().optional().describe('Desktop port; chosen by matching tables when empty'), dil: LANG }),
+  annotations: { readOnlyHint: true, openWorldHint: false }
+}, async ({ yollar, calistir, model, port, dil }) => {
+  const t = makeT(dil || 'tr'), x = pickProject(await load(yollar), model), S = x && x.settings, list = (S && S.tests) || []; if (!list.length) return text(t('tst.none'));
+  const q = testQuery(x, list, t), out = q.bad.map(b => `! ${safe(b.name)}: ${t('tst.unknown', { x: safe(b.why) })}`); if (!q.rows.length) return text(out.join('\n'));
+  const sorgu = ['```dax', safe(q.dax).trim(), '```'].join('\n'), masaustu = calistir !== false && (process.platform === 'win32' || process.env.MEASURE_SIEVE_MOCK), yer = !masaustu ? null : port ? { port } : await pickPort(x, await findDesktopPorts());
+  if (!yer) return text([...out, t('dbg.paste'), '', sorgu].join('\n'));
+  const [r] = await runQueries(yer.port, [{ id: 'tests', dax: q.dax }]); if (r.error) return text([...out, t('dbg.err', { why: safe(r.error) }), '', sorgu].join('\n'));
+  const ok = r.rows.filter(k => k[4] === t('tst.ok')).length; out.push(t('tst.sum', { ok, n: r.rows.length + q.bad.length }), ...r.rows.map(k => `- ${k[4] === t('tst.ok') ? '✓' : '✗'} ${safe(k[0])}: ${t('tst.expect')} ${k[1] ?? t('dbg.blank')}, ${t('tst.found')} ${k[2] ?? t('dbg.blank')}`));
+  return text(out.join('\n'));
 });
 
 if (process.argv.includes('--self-test')) {
