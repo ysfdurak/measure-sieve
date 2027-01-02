@@ -34,7 +34,8 @@ export async function readPath(p) {
   const label = path.basename(p);
   if (st.isDirectory()) {
     // .pbip dosyasının kendisi yalnızca işaretçidir; klasörün tamamı okunur
-    return { label, extraction: await extractGroup({ label, kind: 'folder', entries: await walkDir(p) }) };
+    let entries; try { entries = await walkDir(p); } catch (e) { if (e.message !== 'tooLarge') throw e; return { label, error: 'tooLarge' }; } // sınır aşıldı: kod değil cümle gösterilir
+    return { label, extraction: await extractGroup({ label, kind: 'folder', entries }) };
   }
   if (/\.pbip$/i.test(p)) return readPath(path.dirname(p));
   if (st.size > LIMITS.fileBytes) return { label, error: 'tooLarge' };

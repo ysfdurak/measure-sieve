@@ -116,3 +116,13 @@ test('2-02: yalnız CR satır sonlu dosyanın temiz kopyası da CR ile yazılır
   assert.ok(!out.includes('\n') && out.includes('\r'), 'satır sonu korunmalı');
   assert.deepEqual(out.split('\r').filter(l => l.trim()), S.filter(l => l.trim() && l !== '\tmeasure Bos = 1'));
 });
+
+test('source = satırından bir düzey içerideki Power Query tam okunur (Microsoft TMDL belgesindeki yazım, 2 Ocak 2027)', () => {
+  const dosya = (ic) => ['table S', '', '\tcolumn Tutar', '\t\tdataType: double', '\t\tsourceColumn: Tutar', '', '\tpartition S = m', '\t\tmode: import', '\t\tsource =', ...ic, ''].join('\n');
+  for (const ic of [['\t\t\tlet', '\t\t\t\tK = Sql.Database("s", "d")', '\t\t\tin', '\t\t\t\tK'], ['\t\t\tlet', '\t\t\t\t\t\t\tK = #table(type table [A=text],', '\t\t\t\t\t\t\t{"x"})', '\t\t\tin', '\t\t\t\t\t\tK'], ['\t\t\t\tlet', '\t\t\t\t    K = 1', '\t\t\t\tin', '\t\t\t\t    K']]) {
+    const t = dosya(ic); assert.deepEqual(tmdlOdd(tmdlLines(t), 's.tmdl', true), [], ic[0] + ic[1]);
+    assert.match(modelFromTmdl([{ path: 's.tmdl', text: t }]).tables[0].queries[0].expr, /^\s*let[^]*K\s*$/);
+  }
+  // kaynak kaynağın altında değilse yine söylenir
+  assert.ok(tmdlOdd(tmdlLines(['table S', '', '\tmeasure A = 1', '\t\t\t\tformatString: 0', '\t\t\t\t\t\tx', '\tcolumn T', '\t\t\tdataType: double', ''].join('\n')), 's.tmdl', true).length);
+});
