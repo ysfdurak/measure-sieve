@@ -154,6 +154,21 @@ $d = Use-Model $dp { param($db) $o = $db.Model.Tables.Find($tn).Measures; "$([st
 Use-Model $dp { param($db) foreach ($a in 'Kopya A', 'Kopya B', 'Kullanan') { [void]$db.Model.Tables.Find($tn).Measures.Remove($a) }; [void]$db.Model.SaveChanges() }
 Use-Model $dp { param($db) $yeni = [Activator]::CreateInstance(($tom.types | Where-Object { $_.Name -eq 'Measure' -and $_.Namespace -like '*Tabular' } | Select-Object -First 1)); $yeni.Name = 'Deneme Olcusu'; $yeni.Expression = '1'; $db.Model.Tables[0].Measures.Add($yeni); [void]$db.Model.SaveChanges() }
 & node $sur degisti $Cikti; if ($LASTEXITCODE) { $hata++ }
+# Silmeyi önce deneme: sayı ya da sorgu bozulursa işlem geri alınır, veri de eksiksiz kalır
+$bim = Use-Model $dp { param($db) Get-Bim $db }; $once = Model; $script:dbAd = ''
+$hedefT = Use-Model $dp { param($db) ($db.Model.Relationships | Select-Object -First 1).ToTable.Name }; $hedefT = @($hedefT)[-1]
+function Say-Satir([string]$dax) { $script:dbAd = @(Use-Model $dp { param($db) $db.Name })[-1]; $c = Open-Adomd ''; try { $r = Read-Query $c $dax; if ($r.hata) { "hata: $($r.hata)" } else { ($r.satir | ForEach-Object { $_ -join '|' }) -join ';' } } finally { $c.Close() } }
+$dolu = Say-Satir "EVALUATE ROW(""n"", COUNTROWS('$hedefT'))"
+$istek = [pscustomobject]@{ ogeler = @([pscustomobject]@{ tur = 'tablo'; tablo = $hedefT; ad = $hedefT }); sorgular = @(); kontrol = @([pscustomobject]@{ id = 'a'; label = 'deneme sorgusu'; dax = "EVALUATE ROW(""n"", COUNTROWS('$hedefT'))" }) }
+$r = Remove-Tried $istek; Write-Host "    $hedefT ($dolu satır): $($r.farkli | ForEach-Object { "$($_.ad): $($_.neden)" } | Select-Object -First 3)"
+Kontrol 'Sayıyı bozan silme kesinleşmedi, nedeni yazdı' (-not $r.kesin -and @($r.farkli).Count -gt 0) $r.kesin
+Kontrol 'Vazgeçilen silmeden sonra model ve veri aynı' ((Sirali (Model)) -ceq (Sirali $once) -and (Say-Satir "EVALUATE ROW(""n"", COUNTROWS('$hedefT'))") -eq $dolu) "$dolu"
+& node $sur silveri $Cikti; if ($LASTEXITCODE) { $hata++ }
+$sv = Get-Content (Join-Path $Cikti 'silveri.json') -Raw -Encoding UTF8 | ConvertFrom-Json; $m = (Use-Model $dp { param($db) Get-Bim $db }) | ConvertFrom-Json
+$kalan = @($sv.items | Where-Object { $w = $_; $t = $m.model.tables | Where-Object { $_.name -eq $w.tablo }; if ($w.tur -eq 'tablo') { $t } elseif ($w.tur -eq 'sutun') { $t.columns | Where-Object { $_.name -eq $w.ad } } else { $t.measures | Where-Object { $_.name -eq $w.ad } } })
+Kontrol "Açık modelden $(@($sv.items).Count) öğe gerçekten silindi" ($kalan.Count -eq 0 -and @($sv.items).Count -gt 0) $kalan.Count
+foreach ($w in @($sv.queries)) { $p = ($m.model.tables | Where-Object { $_.name -eq $w.tablo }).partitions | Select-Object -First 1; Kontrol "$($w.tablo): sorguya sütun çıkarma adımı yazıldı, veri duruyor" ((@($p.source.expression) -join "`n") -match 'Table\.RemoveColumns' -and (Say-Satir "EVALUATE ROW(""n"", COUNTROWS('$($w.tablo)'))") -match '^\d+$') '' }
+Kontrol 'Silmeden sonra yeni bozulan ölçü yok' ((Bozuk) -le $bozuk0) "$(Bozuk)/$bozuk0"
 Stop-Process -Id $surec.Id -Force -ErrorAction SilentlyContinue; Start-Sleep 2
 Get-Process msedge, PBIDesktop -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
 & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $paket 'kur.ps1') -Kaldir

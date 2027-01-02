@@ -12,7 +12,7 @@ Bu belge, projeyi anlatabilmen ve sorulara cevap verebilmen için yazıldı. Kod
 | Depo | github.com/ysfdurak/measure-sieve · Apache-2.0 |
 | Durum | 1.5.0 (28 Aralık 2026); güncel durum `DURUM.md`'de |
 | Sunucu | Yok. Dosya tarayıcıda okunur, hiçbir yere gönderilmez |
-| Claude ile | Bilgisayarda çalışan MCP sunucusu, 12 araç |
+| Claude ile | Bilgisayarda çalışan MCP sunucusu, 13 araç |
 
 ## 1. Problem ve çözüm, bir cümlede
 
@@ -186,7 +186,7 @@ Soru: *"Silinen şeyler hiçbir görsele ulaşmıyorsa rakam neden değişsin?"*
 
 ## 10. MCP sunucusu
 
-`mcp/server.mjs`, aynı çekirdeği Claude'a on iki araçla açar: `modeli_tara`, `oge_detayi`, `soyagaci`, `devir_belgesi`, `silme_plani`, `olcu_adimlari` (ölçüyü adım adım sınar), `olcu_testleri` (beklenen değerler), `gorsel_sureleri` (en yavaş görsel), `temiz_kopya_olustur`, `desktop_listele`, `degerleri_olc`, `degerleri_karsilastir`. Kurulum: [MCP.md](MCP.md).
+`mcp/server.mjs`, aynı çekirdeği Claude'a on üç araçla açar: `modeli_tara`, `oge_detayi`, `soyagaci`, `devir_belgesi`, `silme_plani`, `olcu_adimlari` (ölçüyü adım adım sınar), `olcu_testleri` (beklenen değerler), `gorsel_sureleri` (en yavaş görsel), `temiz_kopya_olustur`, `desktop_listele`, `degerleri_olc`, `degerleri_karsilastir`. Kurulum: [MCP.md](MCP.md).
 
 - **Neden yerel (stdio)?** Power BI dosyaları şirket verisi taşıyabilir. Sunucu kullanıcının bilgisayarında çalışır, ağa çıkmaz. VPS gerekmez.
 - **Neden yazma sınırlı?** Yapay zekânın asıl dosyayı değiştirmesini istemiyoruz. Tek yazan araç yeni bir kopya oluşturur, var olan dosyanın üzerine yazmaz.
@@ -252,7 +252,7 @@ Soru: *"Silinen şeyler hiçbir görsele ulaşmıyorsa rakam neden değişsin?"*
 - PBIX'e yazılmaz; temizlenmiş kopya PBIT ve PBIP için.
 - Sayısal doğrulama yalnızca Windows'ta, Power BI Desktop açıkken çalışır. Microsoft Store sürümüyle denendi (23–24 Kasım 2026); yükleyici sürümü denenmedi.
 - Başka rapor olup olmadığını araç bilemez, yalnız sorar; cevap kullanıcının sorumluluğundadır.
-- Veri sütunları ve içe aktarılan tablolar otomatik kaldırılmaz; Power Query adımı üretilir.
+- Temizlenmiş kopyada veri sütunları ve içe aktarılan tablolar otomatik kaldırılmaz, Power Query adımı üretilir. Açık Power BI Desktop'ta silinirler (1.13.0).
 - Q&A (doğal dil sorusu) önerileri ve görsel dışı kişisel ayarlar izlenmez.
 - Copilot'un doğrulanmış yanıtları yalnız PBIP'te (`Copilot/VerifiedAnswers`) okunur; PBIX ve PBIT'te görülmez. AI şema seçimi (`schema.json`) kullanım sayılmaz, çünkü alan seçimidir. Biçim belgeye göre kurulan örnekle sınandı, gerçek bir doğrulanmış yanıt dosyasıyla değil.
 
@@ -411,6 +411,12 @@ Web ve MCP aynı modülleri kullanır; bu yüzden MCP'nin `devir_belgesi` aracı
 
 ### Değişiklik günlüğü
 
+- **2 Ocak 2027 · 1.13.0:** Açık modelden sütun ve tablo silme, silmeden önce sayı karşılaştırma, görselde kullanılan ölçünün adı.
+  - **Neden önce deniyor?** Kullanıcı gereksizi bulmakta değil, silmekte çekiniyor. `Remove-Tried` motorda işlem (transaction) açar, siler, aynı oturumda görsellerin sorgularını çalıştırır ve silinmemiş hâlle karşılaştırır. Fark yoksa kesinleşir, varsa geri alınır. Gerçek Desktop'ta ölçüldü: geri alınan işlemde sütunun verisi eksiksiz durur.
+  - **Neden sütun silmede "geri al" yok?** Kesinleşmiş silmeden sonra sütunun tanımı geri eklenebilir ama verisi boş gelir (104 satırda 9 farklı değer 1'e indi). Veri ancak kaynaktan yenilenince döner; kaynağa ulaşılamıyorsa dönmez. Çalışmayan bir düğme koymak yerine sınır onay ekranında yazar.
+  - **Neden sorguya adım da yazılıyor?** Sütun Power Query'den gelir. Yalnız modelden silinirse sorgu onu üretmeyi sürdürür. `removeColumnsStep` son adımdan sonra `Table.RemoveColumns` ekler.
+  - **Kendiliğinden değişen sonuç.** Rastgele sayı ya da şimdiki zaman kullanan sorgu her koşuda farklıdır. Fark çıkınca silinmemiş model bir kez daha sorulur; orada da değiştiyse fark silmeden sayılmaz.
+  - **Ad neden dosyada değişiyor?** Açık Desktop'ta dışarıdan değişen ad görsellere taşınmaz. `web/js/ad-degistir.js` model ve rapor dosyalarını birlikte değiştirir, kopyayı baştan okuyup her öğenin kullanım sayısını karşılaştırır. 261 açık projede 703 denemenin 698'i temizdi; kalan 5'inde doğrulama farkı yakaladı ve kopya verilmedi.
 - **2 Ocak 2027 · 1.12.0:** Adım adım sınama Power BI Desktop penceresinde açık raporda çalışır.
   - **Nasıl?** Sayfa (`web/js/app.js` → `ask`) sorguyu pencere betiğine yollar, betik (`desktop-dugmesi/measure-sieve.ps1` → `Invoke-Dax`) Desktop'ın kendi motorunda çalıştırıp satırları geri verir. Sorgular sırayla gider; betik aynı anda tek iş yapar.
   - **Neden yalnız EVALUATE?** Pencere modeli değiştirebilen bir bağlantıya sahip. Sorgu kapısından yalnız okuma geçsin diye metnin başı denetlenir; rol ve kullanıcı adı bağlantı metnine girdiği için `;` ve `=` taşıyan ad reddedilir.

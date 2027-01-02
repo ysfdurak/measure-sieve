@@ -327,6 +327,81 @@ function Remove-Measures($wanted) {
     [void]$undo.Add($copies)
   }
 }
+# ---------- Silmeyi önce deneme ----------
+# Silme motorun işlemi (transaction) içinde yapılır ve kesinleşmeden aynı oturumda raporun sorguları çalıştırılır.
+# Bir sayı değişirse ya da bir ölçü bozulursa işlem geri alınır: veri taşıyan sütun da eksiksiz kalır. Aynıysa kesinleşir.
+function Open-Adomd([string]$session) {
+  $dll = $null; foreach ($n in 'Microsoft.PowerBI.AdomdClient.dll', 'Microsoft.AnalysisServices.AdomdClient.dll') { $c = Join-Path (Load-Tom $proc).dir $n; if (-not $dll -and (Test-Path -LiteralPath $c)) { $dll = $c } }
+  if (-not $dll) { throw 'AdomdClient' }
+  $ct = [System.Reflection.Assembly]::LoadFrom($dll).GetExportedTypes() | Where-Object { $_.Name -eq 'AdomdConnection' } | Select-Object -First 1
+  $cn = [Activator]::CreateInstance($ct, [object[]]@([string]"Data Source=$Server;Initial Catalog=$($script:dbAd -replace '[;="]', '')")); if ($session) { $cn.SessionID = $session }; $cn.Open(); return $cn
+}
+# Sorgunun satırları: @{ hata; satir = [object[]][] }. En çok 501 satır okunur, sorgular zaten sınırlıdır.
+function Read-Query($cn, [string]$dax) {
+  if ($dax -notmatch '^\s*EVALUATE\b') { return @{ hata = 'EVALUATE'; satir = @() } }
+  try {
+    $cmd = $cn.CreateCommand(); $cmd.CommandText = $dax; $cmd.CommandTimeout = 30; $rd = $cmd.ExecuteReader(); $rows = New-Object System.Collections.ArrayList
+    try { while ($rows.Count -lt 501 -and $rd.Read()) { $v = New-Object 'object[]' $rd.FieldCount; [void]$rd.GetValues($v); [void]$rows.Add($v) } } finally { $rd.Close() }
+    return @{ hata = ''; satir = $rows }
+  } catch { return @{ hata = (Get-Message $_); satir = @() } }
+}
+# İki sonuç aynı mı. Ondalık sayıda toplama sırasından doğan son hane farkı sayılmaz. Dönüş: '' ya da "eski → yeni"
+function Compare-Rows($a, $b) {
+  if ($b.hata -and -not $a.hata) { return $b.hata }; if ($a.hata) { return '' }
+  if ($a.satir.Count -ne $b.satir.Count) { return "$($a.satir.Count) $(Say 'satır' 'rows') → $($b.satir.Count)" }
+  for ($i = 0; $i -lt $a.satir.Count; $i++) {
+    $x = $a.satir[$i]; $y = $b.satir[$i]
+    for ($j = 0; $j -lt $x.Count; $j++) {
+      $p = $x[$j]; $r = $y[$j]; if ([object]::Equals($p, $r)) { continue }
+      if ($p -is [ValueType] -and $r -is [ValueType] -and $p -isnot [datetime] -and $p -isnot [bool]) { try { $d = [double]$p; $e = [double]$r; if (([double]::IsNaN($d) -and [double]::IsNaN($e)) -or [Math]::Abs($d - $e) -le 1e-9 * [Math]::Max(1, [Math]::Abs($d))) { continue } } catch { } }
+      return "$p → $r"
+    }
+  }
+  return ''
+}
+function Remove-Tried($q) {
+  $before = Get-Definition $bim; $out = @{ n = 0; gecen = 0; oynak = 0; calismayan = 0; farkli = @(); kesin = $false }; $clean = { param($x) ([string]$x).Replace("`r`n", "`n").Trim() }
+  Use-Model $proc { param($db)
+    $now = Get-Bim $db; if ((Get-Definition $now) -cne $before) { throw 'DEGISTI' }
+    Save-Backup $now; $model = $db.Model; $srv = $db.Server; $script:dbAd = $db.Name; $items = @($q.ogeler); $olcu = -not ($items | Where-Object { $_.tur -ne 'olcu' }); $kopya = @()
+    foreach ($w in $items) { $tb = $model.Tables.Find([string]$w.tablo); if (-not $tb) { throw 'DEGISTI' }; if ($w.tur -eq 'olcu') { $me = $tb.Measures.Find([string]$w.ad); if (-not $me) { throw 'DEGISTI' }; if ($olcu) { Assert-Removable $model $tb $me; $kopya += [pscustomobject]@{ tablo = $tb.Name; olcu = $me.Clone() } } } elseif ($w.tur -eq 'sutun') { if (-not $tb.Columns.Find([string]$w.ad)) { throw 'DEGISTI' } } elseif ($w.tur -ne 'tablo') { throw 'tur' } }
+    foreach ($w in @($q.sorgular)) { $pt = $model.Tables.Find([string]$w.tablo).Partitions.Find([string]$w.bolum); if (-not $pt -or (& $clean $pt.Source.Expression) -cne (& $clean $w.eski)) { throw 'DEGISTI' } }
+    $cn = Open-Adomd ''; $ilk = @{}; $sira = @(); $sw = [System.Diagnostics.Stopwatch]::StartNew(); $sinir = if ($q.saniye) { [int]$q.saniye } else { 90 }
+    try {
+      foreach ($k in @($q.kontrol)) { if ($sw.Elapsed.TotalSeconds -gt $sinir) { break }; $r = Read-Query $cn ([string]$k.dax); if ($r.hata) { $out.calismayan++; continue }; $ilk[[string]$k.id] = $r; $sira += $k }
+      $broken = Get-Broken $model; $srv.BeginTransaction(); $acik = $true
+      try {
+        $tablo = $false
+        foreach ($w in ($items | Where-Object { $_.tur -eq 'olcu' })) { [void]$model.Tables.Find([string]$w.tablo).Measures.Remove([string]$w.ad) }
+        foreach ($w in ($items | Where-Object { $_.tur -eq 'sutun' })) { [void]$model.Tables.Find([string]$w.tablo).Columns.Remove([string]$w.ad) }
+        foreach ($w in ($items | Where-Object { $_.tur -eq 'tablo' })) {
+          $ad = [string]$w.ad; $tablo = $true
+          foreach ($rl in @($model.Relationships | Where-Object { $_.FromTable.Name -eq $ad -or $_.ToTable.Name -eq $ad })) { [void]$model.Relationships.Remove($rl) }
+          [void]$model.Tables.Remove($ad)
+        }
+        foreach ($w in @($q.sorgular)) { $model.Tables.Find([string]$w.tablo).Partitions.Find([string]$w.bolum).Source.Expression = [string]$w.yeni }
+        if ($tablo) { $rt = (Load-Tom $proc).types | Where-Object { $_.Name -eq 'RefreshType' -and $_.Namespace -like '*Tabular' } | Select-Object -First 1; $model.RequestRefresh([Enum]::Parse($rt, 'Calculate')) }
+        [void]$model.SaveChanges()
+        foreach ($k in (Get-Broken $model).Keys) { if (-not $broken[$k]) { $out.farkli += @{ ad = "[$k]"; neden = (Say 'ölçü artık çalışmıyor' 'the measure no longer works') } } }
+        if (-not $out.farkli.Count) {
+          $ic = Open-Adomd ([string]$srv.SessionID)
+          try {
+            foreach ($k in $sira) {
+              $son = Read-Query $ic ([string]$k.dax); $f = Compare-Rows $ilk[[string]$k.id] $son; $out.n++
+              # Kendiliğinden değişen sonuç (rastgele sayı, şimdiki zaman): silinmemiş modelde yeniden sorulur, orada da değiştiyse fark silmeden değildir
+              if ($f) { if (Compare-Rows $ilk[[string]$k.id] (Read-Query $cn ([string]$k.dax))) { $out.oynak++ } else { $out.farkli += @{ ad = [string]$k.label; neden = $f } } } else { $out.gecen++ }
+            }
+          } finally { try { $ic.Close($false) } catch { } }
+        }
+        if (-not $out.farkli.Count) { $srv.CommitTransaction(); $acik = $false; $out.kesin = $true; $out.kopya = $kopya }
+      } finally { if ($acik) { try { $srv.RollbackTransaction() } catch { }; try { $model.UndoLocalChanges() } catch { } } }
+    } finally { try { $cn.Close() } catch { } }
+  }
+  # Yalnız ölçü silindiyse geri alınabilir. Sütunun verisi buradan dönmez: tanımı geri eklenen sütun boş gelir, o yüzden geri alma sunulmaz
+  if ($out.kesin) { if (@($out.kopya).Count) { [void]$undo.Add(@($out.kopya)) } else { $undo.Clear() } }
+  $out.atlanan = @($q.kontrol).Count - $out.n - $out.calismayan
+  return $out
+}
 function Get-Broken($model) { $b = @{}; foreach ($t in $model.Tables) { foreach ($m in $t.Measures) { if ($m.ErrorMessage) { $b[$m.Name] = $true } } }; return $b }
 # Açık modelde değişiklik: yalnız aşağıdaki türler. Eski değerler geri almak için saklanır. Hepsi tek kayıtta yapılır: biri olmazsa hiçbiri olmaz.
 function Update-Model($wanted) {
@@ -409,6 +484,10 @@ function Invoke-Request([string]$json) {
   try {
     switch ($q.is) {
       'sil' { Remove-Measures @($q.olculer); $extra = ',"silinen":' + @($q.olculer).Count }
+      'silDene' {
+        $r = Remove-Tried $q; $f = @($r.farkli | Select-Object -First 50 | ForEach-Object { '{"ad":' + (Json ([string]$_.ad)) + ',"neden":' + (Json ([string]$_.neden)) + '}' })
+        $extra = ',"deneme":{"kesin":' + $(if ($r.kesin) { 'true' } else { 'false' }) + ',"oge":' + @($q.ogeler).Count + ',"n":' + $r.n + ',"ayni":' + $r.gecen + ',"oynak":' + $r.oynak + ',"calismayan":' + $r.calismayan + ',"atlanan":' + $r.atlanan + ',"fark":' + @($r.farkli).Count + ',"farkli":[' + ($f -join ',') + ']}'
+      }
       'duzelt' { Update-Model @($q.duzeltmeler); $extra = ',"duzelen":' + @($q.duzeltmeler).Count }
       'geri' { if ($undo.Count) { $k = Get-UndoKind $undo[$undo.Count - 1]; $extra = ',"dondu":' + (Restore-Measures) + ',"donen":' + (Json $k) } }
     }

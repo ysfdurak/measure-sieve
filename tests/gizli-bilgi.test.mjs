@@ -145,7 +145,7 @@ test('Betik maskelenmez; adda gizliye benzeyen değer varsa uyarı çıkar, yoks
 test('Çıktı sınırı: ekran ve MCP yalnız maskelenmiş görünümü okur; asıl sonuç yalnız plan, betik ve kopyada', async () => {
   const app = await readFile(path.join(here, '../web/js/app.js'), 'utf8'), mcp = await readFile(path.join(here, '../mcp/server.mjs'), 'utf8');
   const fns = [...app.matchAll(/^(?:async )?function (\w+)[\s\S]*?(?=^(?:async )?function |^\/\* -----|(?![\s\S]))/gm)].filter(m => /const R = state\.res\b/.test(m[0])).map(m => m[1]);
-  assert.deepEqual(fns.sort(), ['buildClean', 'jumpTo', 'outputs', 'renderPanel']);
+  assert.deepEqual(fns.sort(), ['buildClean', 'buildRenameCopy', 'jumpTo', 'outputs', 'renderPanel']);
   assert.match(app, /scriptWarning\(t, teScript\(R, plan, t\)\)/); assert.match(app, /return resultTsv\(t, R\)/);
   assert.equal((mcp.match(/= pickProject\(r, model\)/g) || []).length, 2, 'yalnız silme planı ve ölçüm sorguları asıl sonucu okur');
   // app.js'in gerçekten çizdiği satır ayrıntısı: formül ve tablo formülü görünümden gelir

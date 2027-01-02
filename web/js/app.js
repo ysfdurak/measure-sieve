@@ -10,6 +10,8 @@ import { proofHtml, docHeadHtml, docTabsHtml, docBodyHtml, exportHtml, defaultSt
 import { proposeFixes } from './fixes.js';
 import { bpaList } from './bpa.js';
 import { MS_NAME, MS_RULES } from './bpa-microsoft.js';
+import { copyRenameBlock, buildRename, verifyRename } from './ad-degistir.js';
+import { livePlan, checkQueries } from './acik-sil.js';
 import { breakdowns, stepQuery, testQuery, readSteps, runStepQuery, runTestQuery, visualQueries } from './sorgu-uret.js';
 import { parseSettings, mergeSettings, settingsText, emptySettings, checkedHealth, acceptedFor, nodeKeys, itemKey, problemNote, isSettingsPath, SETTINGS_FILE } from './settings.js';
 import { editable } from './edit.js';
@@ -98,7 +100,7 @@ function setProjects(extractions, fresh = []) {
 function selectProject(i) {
   state.pi = i;
   const p = state.projects[i];
-  state.res = p ? analyze(p) : null; state.view = redactedView(state.res); applySettings(); resetClean(); state.lin = null; state.ex = null; state.doc.q = ''; state.doc.msg = '';
+  state.res = p ? analyze(p) : null; state.view = redactedView(state.res); applySettings(); resetClean(); if (!host) { resetRename(); state.edit = yeniEdit(); } state.lin = null; state.ex = null; state.doc.q = ''; state.doc.msg = '';
   state.selected = new Set(); state.allGroups = new Set(); state.filter = 'all'; state.q = ''; state.limit = PAGE; $('#search').value = '';
   if (state.res) {
     if (!askReports()) selectCandidates();
@@ -288,25 +290,26 @@ function renderHead() {
   const hasSize = state.view && state.view.nodes.some(n => n.size > 0); document.documentElement.classList.toggle('boyutlu', !!hasSize);
   h.innerHTML = '<span></span>' + ['name', 'table', 'kind', 'status', 'uses', 'size'].map(k => `<button type="button" data-sort="${k}" class="c-${k}" aria-pressed="${state.sort.k === k}" title="${esc(t('col.' + k + '.t'))}">${esc(t('col.' + k))}<i aria-hidden="true">${state.sort.k === k ? (state.sort.dir > 0 ? '▲' : '▼') : ''}</i></button>`).join('') + `<span class="c-why">${esc(t('col.why'))}</span>`;
 }
-/** Açık modelden silinebilecek ölçüler: seçili, aday ve silinince geride hiçbir şeyi bozmayanlar. Biri bile kuşkuluysa o ölçü çıkarılır. */
-function liveMeasures(R) {
-  let sel = selection().filter(s => s.kind === 'node').map(s => R.nodes[s.id]).filter(n => n.kind === 'measure' && n.origin === 'model' && CANDIDATE(n.status));
-  for (;;) {
-    const bad = new Set(removalPlan(R, sel.map(n => ({ kind: 'node', id: n.id }))).warnings.map(w => w.label)), next = sel.filter(n => !bad.has(nodeLabel(n)));
-    if (next.length === sel.length) return sel; sel = next;
-  }
+let livePlanOf = null;
+function planNow(R) { const k = [R, [...state.selected].sort().join(), lang]; if (!livePlanOf || livePlanOf.k.some((x, i) => x !== k[i])) livePlanOf = { k, p: livePlan(R, selection(), t('live.step')) }; return livePlanOf.p; }
+const liveCount = p => ['olcu', 'sutun', 'tablo'].filter(k => p.count(k)).map(k => t('live.n.' + k, { n: p.count(k) })).join(t('listSep'));
+function triedHtml(d) {
+  const ek = [d.calismayan && t('live.t.bad', { n: d.calismayan }), d.oynak && t('live.t.vol', { n: d.oynak }), d.atlanan && t('live.t.skip', { n: d.atlanan })].filter(Boolean).join(' ');
+  return d.kesin ? `<div class="impact" role="status" id="liveTried"><b>${esc(d.n ? t('live.t.ok', { n: d.ayni + d.oynak, m: d.n }) : t('live.t.none'))}</b><span>${esc([t('live.t.filter'), ek].join(' '))}</span></div>`
+    : `<div class="impact warn" role="alert" id="liveTried"><b>${esc(t('live.t.diff', { n: d.fark }))}</b><ul class="warnlist">${d.farkli.map(f => `<li>${esc(f.ad)}: ${esc(f.neden)}</li>`).join('')}</ul></div>`;
 }
 function liveHtml(R, plan) {
   const L = state.live, sz = plan.units.reduce((s, u) => s + [...u.members].reduce((a, i) => a + (R.nodes[i].size || 0), 0), 0), all = R.nodes.reduce((s, n) => s + (n.size || 0), 0);
   const gain = sz && all ? `<p class="gain" id="gain">${t('live.gain', { mb: esc(sizeText(sz)), p: esc(Math.max(1, Math.round(100 * sz / all))) })}</p>` : '';
   if (!host || notFullyRead(R)) return gain;
-  const ms = liveMeasures(R), busy = !!L.busy;
+  const P = planNow(R), ms = P.items, busy = !!L.busy;
   const undo = L.undo && L.undoKind !== 'duzelt' ? `<button class="btn" type="button" id="liveUndo" ${busy ? 'disabled' : ''}>${esc(t('live.undo', { n: L.undo }))}</button>` : '';
   const msg = L.err ? `<div class="impact warn" role="alert"><b>${esc(L.err)}</b></div>` : L.msg ? `<div class="impact" role="status"><b>${esc(L.msg)}</b></div>` : '';
-  const del = !ms.length ? '' : L.ask ? `<div class="impact part" id="liveAsk"><b>${esc(t('live.askTitle', { n: ms.length }))}</b><span>${esc(t('live.askText'))}</span>
+  const tried = L.tried ? triedHtml(L.tried) : '', dis_ = P.skipped.length ? `<details class="skipped"><summary>${esc(t('live.skip', { n: P.skipped.length }))}</summary><ul>${P.skipped.slice(0, 40).map(x => `<li><b>${esc(x.label)}</b> · ${esc(t('lv.no.' + x.code))}</li>`).join('')}</ul></details>` : '';
+  const del = !ms.length ? '' : L.ask ? `<div class="impact part" id="liveAsk"><b>${esc(t('live.askTitle', { list: liveCount(P) }))}</b><span>${esc(t('live.askText'))} ${esc(t(P.data ? 'live.askData' : 'live.askUndo'))}</span>
       <div class="btns two"><button class="btn danger" type="button" id="liveYes">${esc(t('live.yes'))}</button><button class="btn" type="button" id="liveNo">${esc(t('live.no'))}</button></div></div>`
-    : `<button class="btn primary" type="button" id="liveDel" ${busy ? 'disabled' : ''}>${esc(t('live.del', { n: ms.length }))}</button>`;
-  return gain + msg + (del || undo ? `<div class="btns" id="live">${del}${undo}</div>` : '');
+    : `<button class="btn primary" type="button" id="liveDel" ${busy ? 'disabled' : ''}>${esc(t('live.del', { list: liveCount(P) }))}</button>`;
+  return gain + msg + tried + dis_ + (del || undo ? `<div class="btns" id="live">${del}${undo}</div>` : '');
 }
 function renderDesk() {
   if (!pencere) return;
@@ -316,7 +319,7 @@ function renderDesk() {
     <span class="dright">${host ? `<button class="btn" type="button" id="deskRefresh" ${state.live.busy ? 'disabled' : ''}>${esc(t(state.live.busy ? 'desk.busy' : 'desk.refresh'))}</button>` : ''}<button class="link" type="button" id="deskLang" lang="${lang === 'tr' ? 'en' : 'tr'}">${esc(t('lang.switch'))}</button></span>`;
 }
 const send = m => host.postMessage(m);
-function liveBusy(what) { state.live.busy = what; state.live.ask = false; state.live.fix = ''; state.live.err = ''; renderDesk(); renderPanel(); if (state.mode === 'doc') renderDocBody(); }
+function liveBusy(what) { state.live.busy = what; state.live.ask = false; state.live.fix = ''; state.live.err = ''; state.live.tried = null; renderDesk(); renderPanel(); if (state.mode === 'doc') renderDocBody(); }
 document.addEventListener('click', e => {
   if (!pencere) return;
   const id = (e.target.closest('button') || {}).id;
@@ -326,7 +329,7 @@ document.addEventListener('click', e => {
   if (id === 'deskRefresh') { state.live.msg = ''; liveBusy('refresh'); send({ is: 'yenile' }); }
   if (id === 'liveDel') { state.live.ask = true; state.live.msg = state.live.err = ''; renderPanel(); $('#liveNo').focus(); }
   if (id === 'liveNo') { state.live.ask = false; renderPanel(); $('#liveDel').focus(); }
-  if (id === 'liveYes') { const ms = liveMeasures(state.res).map(n => ({ tablo: n.table, ad: n.name })); if (!ms.length) return; liveBusy('delete'); send({ is: 'sil', olculer: ms }); }
+  if (id === 'liveYes') { const P = planNow(state.res); if (!P.items.length) return; const kontrol = checkQueries(state.res, P, visualQueries(state.res)); liveBusy('delete'); send({ is: 'silDene', ogeler: P.items, sorgular: P.queries, kontrol }); }
   // Sağlık bulgusunu açık modelde düzeltme: önce yapılacakların tamamı gösterilir, onaydan sonra gönderilir. Değerler maskelenmemiş sonuçtan alınır
   const fix = e.target.closest('[data-fix]'); if (fix) { state.live.fix = fix.dataset.fix; state.live.msg = state.live.err = ''; renderDocBody(); $('#fixNo').focus(); return; }
   if (id === 'fixNo') { const c = state.live.fix; state.live.fix = ''; renderDocBody(); const r = document.querySelector(`[data-rule="${c}"]`); if (r) { r.open = true; r.querySelector('[data-fix]').focus(); } }
@@ -347,7 +350,7 @@ async function onHost(m) {
   if (!m || typeof m !== 'object') return;
   const L = state.live;
   if (m.is === 'sonuc') { const f = waiting.get(m.no); waiting.delete(m.no); if (f) f(m); return; }
-  if (m.is === 'veri') { L.busy = ''; state.doc.run = state.doc.times = state.doc.tests = state.doc.step = null; L.ask = false; L.fix = ''; L.undo = m.geri || 0; L.undoKind = m.geriTur || 'sil'; L.err = ''; state.edit = { ...yeniEdit(), q: state.edit.q }; L.msg = m.silinen ? t('live.done', { n: m.silinen }) : m.duzelen ? t('fix.done', { n: m.duzelen }) : m.dondu ? t(m.donen === 'duzelt' ? 'fix.undone' : 'live.undone', { n: m.dondu }) : ''; await loadDesktop(m.veri); if (m.silinen || m.dondu) $('#panel').focus({ preventScroll: true }); }
+  if (m.is === 'veri') { L.busy = ''; state.doc.run = state.doc.times = state.doc.tests = state.doc.step = null; L.ask = false; L.fix = ''; L.undo = m.geri || 0; L.undoKind = m.geriTur || 'sil'; L.err = ''; state.edit = { ...yeniEdit(), q: state.edit.q }; L.tried = m.deneme || null; L.msg = m.deneme ? (m.deneme.kesin ? t('live.done', { n: m.deneme.oge }) : '') : m.silinen ? t('live.done', { n: m.silinen }) : m.duzelen ? t('fix.done', { n: m.duzelen }) : m.dondu ? t(m.donen === 'duzelt' ? 'fix.undone' : 'live.undone', { n: m.dondu }) : ''; await loadDesktop(m.veri); if (m.silinen || m.deneme || m.dondu) $('#panel').focus({ preventScroll: true }); }
   if (m.is === 'ayar') {
     L.busy = ''; const U = state.setUi; U.msg = U.err = ''; state.desk.ayar = m.metin == null ? null : m.metin;
     if (state.deskX) state.deskX.settings = m.metin == null ? [] : [{ name: m.ad, text: m.metin, files: [...(state.desk.files || []), ...state.setBpa] }];
@@ -505,6 +508,7 @@ function cleanHtml(R) {
   }
   return `<div class="cleanbox"><h2>${esc(t('c.title'))}</h2>${body}</div>`;
 }
+const asciiName = x => x.replace(/[çÇğĞıİöÖşŞüÜ]/g, ch => ({ ç: 'c', Ç: 'C', ğ: 'g', Ğ: 'G', ı: 'i', İ: 'I', ö: 'o', Ö: 'O', ş: 's', Ş: 'S', ü: 'u', Ü: 'U' }[ch])).normalize('NFKD').replace(/[^\w.\- ]+/g, '').trim() || 'model';
 async function buildClean() {
   const R = state.res; resetClean(); state.clean = { busy: true }; renderPanel();
   try {
@@ -514,7 +518,7 @@ async function buildClean() {
     const v = await verifyCopy(R, R.source.group, out, plan);
     const bytes = await packCopy(R.source.group, out, window.JSZip);
     // Dosya adında Türkçe ve özel karakter kullanma: bazı tarayıcı ve sistemler adı bozar
-    const ascii = x => x.replace(/[çÇğĞıİöÖşŞüÜ]/g, ch => ({ ç: 'c', Ç: 'C', ğ: 'g', Ğ: 'G', ı: 'i', İ: 'I', ö: 'o', Ö: 'O', ş: 's', Ş: 'S', ü: 'u', Ü: 'U' }[ch])).normalize('NFKD').replace(/[^\w.\- ]+/g, '').trim() || 'model';
+    const ascii = asciiName;
     const base = ascii(R.source.group.label.replace(/\.(pbit|zip)$/i, ''));
     const name = R.source.format === 'pbit' ? `${base}.${lang === 'tr' ? 'temiz' : 'clean'}.pbit` : `${base}-${lang === 'tr' ? 'temiz' : 'clean'}.zip`;
     const url = URL.createObjectURL(new Blob([bytes], { type: 'application/zip' }));
@@ -543,12 +547,13 @@ function renderDoc() {
 function diagramHint() { const w = document.querySelector('.diagramwrap'), h = $('#dgHint'); if (w && h) h.hidden = w.scrollWidth <= w.clientWidth + 1; }
 window.addEventListener('resize', diagramHint);
 const yeniEdit = () => ({ ask: '', id: null, name: '', sel: new Set(), q: '', folder: '', format: '', description: '', hidden: '' });
-state.edit = yeniEdit();
-function docLive() { state.doc.live = host ? { ...state.live, ask: state.live.fix || '' } : null; state.doc.edit = state.edit; state.doc.set = { ...state.setUi, dirty: state.setOps.length, names: state.setNames || [], host: !!host, ms: msOn() }; state.doc.liveRes = host ? state.res : null; if (!host && state.doc.tab === 'edit') state.doc.tab = 'lineage'; }
+state.edit = yeniEdit(); state.renCopy = {};
+function docLive() { state.doc.live = host ? { ...state.live, ask: state.live.fix || '' } : null; state.doc.edit = state.edit; state.doc.copy = !host && state.res && state.res.hasModel && state.res.source && ['tmdl', 'pbit', 'bim'].includes(state.res.source.format) && state.res.source.group ? state.renCopy : null; state.doc.set = { ...state.setUi, dirty: state.setOps.length, names: state.setNames || [], host: !!host, ms: msOn() }; state.doc.liveRes = host ? state.res : null; if (!host && !state.doc.copy && state.doc.tab === 'edit') state.doc.tab = 'lineage'; }
 // Yazılan değer çizimler arasında durur; alan değişince eski plan ekrandan kalkar (gösterilenden başkası uygulanmasın)
 document.addEventListener('input', e => {
   const el = e.target, ed = state.edit, alan = { edId: 'id', edName: 'name', edFolder: 'folder', edFormat: 'format', edDesc: 'description', edHidden: 'hidden' }[el.id];
-  if (alan) { ed[alan] = alan === 'id' ? (el.value === '' ? null : +el.value) : el.value; if (alan === 'id' && ed.id != null) { ed.name = state.res.nodes[ed.id].name; $('#edName').value = ed.name; } }
+  if (alan && state.doc.copy) { resetRename(); document.querySelectorAll('#docBody .impact, #rcSave').forEach(x => x.remove()); }
+  if (alan) { ed[alan] = alan === 'id' ? (el.value === '' ? null : +el.value) : el.value; if (alan === 'id' && ed.id != null) { ed.name = state.res.nodes[ed.id].name; $('#edName').value = ed.name; if (state.doc.copy) { renderDocBody(); $('#edId').focus(); return; } } }
   else if (el.dataset && el.dataset.edsel) { if (el.checked) ed.sel.add(+el.dataset.edsel); else ed.sel.delete(+el.dataset.edsel); $('#edProp').textContent = t('ed.previewN', { n: ed.sel.size }); }
   else if (el.id === 'edSearch') { ed.q = el.value; const at = el.selectionStart; renderDocBody(); const y = $('#edSearch'); y.focus(); y.setSelectionRange(at, at); return; } else return;
   if (ed.ask) { ed.ask = ''; const b = $('#edAsk') || document.querySelector('#docBody [role=alert]'); if (b) b.remove(); }
@@ -727,6 +732,20 @@ function dropFile(i) {
   if (!state.extractions.length) loadSample(); else { setProjects(state.extractions, keep ? [keep] : []); render(); }
   ($(`[data-drop="${Math.min(i, state.extractions.length - 1)}"]`) || $('#pickFile')).focus();
 }
+/** Yeni ad: model ve raporun birlikte değiştiği kopya; doğrulamadan geçmeyen kopya indirilmez */
+function resetRename() { if (state.renCopy.url) URL.revokeObjectURL(state.renCopy.url); state.renCopy = {}; }
+async function buildRenameCopy() {
+  const R = state.res, ed = state.edit, n = ed.id == null ? null : R.nodes[ed.id], ad = ed.name.trim(), block = copyRenameBlock(R, n, ad); resetRename(); if (block) { state.renCopy = { block }; renderDocBody(); return; }
+  state.renCopy = { busy: true }; renderDocBody(); let c;
+  try {
+    const out = await buildRename(R, n, ad), v = await verifyRename(R, n, ad, out);
+    if (!v.ok) c = { problems: v.problems.map(x => redactSecrets(x, 'text')) };
+    else { const src = R.source, zip = src.group && !/^(?:bim)$/.test(src.format), bytes = zip ? await packCopy(src.group, out, window.JSZip) : [...out.changed.values()][0], ek = lang === 'tr' ? 'yeni-ad' : 'renamed', kok = asciiName((src.group ? src.group.label : 'model').replace(/\.(pbit|zip|bim)$/i, ''));
+      c = { from: redactSecrets(n.name, 'text'), to: ad, places: out.places, uses: n.usages.length, bytes, name: src.format === 'pbit' ? `${kok}.${ek}.pbit` : zip ? `${kok}-${ek}.zip` : `${kok}.${ek}.bim` }; c.url = URL.createObjectURL(new Blob([bytes], { type: 'application/octet-stream' })); }
+  } catch (e) { c = { err: redactSecrets(String(e && e.message || e), 'text') }; }
+  if (state.res === R) { state.renCopy = c; renderDocBody(); const b = $('#rcSave') || $('#rcGo'); if (b) b.focus(); }
+}
+document.addEventListener('click', e => { if (e.target.closest('#rcGo')) buildRenameCopy(); if (e.target.closest('#rcSave')) saveClean(state.renCopy); });
 document.addEventListener('click', e => { if (e.target.closest('#buildClean')) buildClean(); if (e.target.closest('#saveClean')) saveClean(); });
 // Belgele olayları
 document.addEventListener('click', e => {
@@ -766,8 +785,8 @@ document.addEventListener('input', e => {
 });
 
 /** Kopyayı kaydet: claude.ai içinde "downloads" yeteneğiyle, kendi sitede normal indirme bağlantısıyla. */
-async function saveClean() {
-  const c = state.clean; if (!c || !c.url) return;
+async function saveClean(c = state.clean) {
+  if (!c || !c.url) return;
   let dl = null;
   try { dl = window.claude && typeof window.claude.use === 'function' ? await window.claude.use('downloads') : null; } catch (e) { dl = null; }
   if (dl) {
@@ -775,7 +794,7 @@ async function saveClean() {
     if (/\.pbit$/i.test(name)) { const z = new window.JSZip(); z.file(name, c.bytes); data = await z.generateAsync({ type: 'blob' }); name += '.zip'; } // .pbit uzantısı burada indirilemiyor
     try { await dl.save({ filename: name, data }); c.saveMsg = /\.zip$/.test(name) && /\.pbit\.zip$/.test(name) ? t('c.savedZip') : t('c.saved'); }
     catch (e) { c.saveMsg = e && e.code === 'declined' ? '' : t('c.saveFail', { why: e && (e.code || e.message) || '' }); }
-    renderPanel(); return;
+    renderPanel(); if (c === state.renCopy) renderDocBody(); return;
   }
   const a = document.createElement('a'); a.href = c.url; a.download = c.name; document.body.appendChild(a); a.click(); a.remove();
 }

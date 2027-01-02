@@ -1,5 +1,17 @@
 # Sürüm notları
 
+## 1.13.0 · 2 Ocak 2027
+
+**Fazlalığı güvenle sil: sütun ve tablo da açık rapordan silinir, silmeden önce raporun sayıları karşılaştırılır.**
+
+- **Sütun ve tablo silme.** Power BI Desktop'taki Measure Sieve penceresi artık yalnız ölçüyü değil, kullanılmayan sütunu ve tabloyu da açık modelden siler. Veri sütununda sorguya "Kullanılmayan sütunlar çıkarıldı" adımı da yazılır; yoksa sütun bir sonraki yenilemede geri gelirdi. Silinemeyenlerin nedeni yazar: ilişki, DirectQuery, artımlı yenileme, başka sorgunun kullandığı tablo.
+- **Önce dener, sonra siler.** Silme motorda geçici olarak yapılır, görsellerin sorguları önce ve sonra çalıştırılır. Bir sayı bile değişirse silinmez, nerede değiştiği yazar. Görsel ve sayfa süzgeçleri uygulanmaz.
+- **Geri almanın sınırı.** Ölçü silme pencereden geri alınır. Sütun ve tabloda veri de gittiği için alınmaz; vazgeçersen Power BI'ı kaydetmeden kapatırsın. Onay ekranında yazar.
+- **Görselde kullanılan ölçünün adı.** PBIP klasörü, PBIT ya da model.bim'i siteye bırak, Belgele › Düzenle: ad; formüllerde, görsellerde, filtrelerde, yer imlerinde, rollerde ve çevirilerde birlikte değişir. Sonuç yeni bir kopyadır; kopya baştan okunur, bir fark varsa verilmez. Claude ile: `olcu_adini_degistir`.
+- **English.** The Power BI Desktop window now deletes unused columns and tables too, and adds a step to the query so the column does not come back on refresh. The delete is tried first: the queries of the visuals run before and after, and if even one number changes nothing is deleted. Measures can be undone from the window; columns and tables cannot, because their data goes too. A measure used in visuals can be renamed in a copy of a PBIP folder, PBIT or model.bim: formulas, visuals, filters, bookmarks, roles and translations change together and the copy is checked before you get it.
+
+Paket: `measure-sieve-1.13.0-desktop.zip` → çıkar, `Kur.cmd`.
+
 ## 1.12.0 · 2 Ocak 2027
 
 **Ölçüyü Power BI Desktop penceresinden, açık raporda adım adım hesaplat.**

@@ -5,8 +5,8 @@ import { analyze, buildProjects, decode, extractGroup, foldName, nodeLabel, norm
 import { encodeLike, patchedEntries } from './clean.js';
 import { renameRefs } from './edit.js';
 
-const same = (a, b) => norm(a) === norm(b), tirnak = s => /^[\p{L}_][\p{L}\p{N}_]*$/u.test(s) ? s : `'${s.replace(/'/g, "''")}'`;
-const ac = s => (/^'/.test(s) ? s.slice(1, -1).replace(/''/g, "'") : s);
+const sameNorm = (a, b) => norm(a) === norm(b), tmdlQuote = s => /^[\p{L}_][\p{L}\p{N}_]*$/u.test(s) ? s : `'${s.replace(/'/g, "''")}'`;
+const tmdlUnquote = s => (/^'/.test(s) ? s.slice(1, -1).replace(/''/g, "'") : s);
 
 /** Kopya üretmeyi engelleyen neden { code, names } ya da null */
 export function copyRenameBlock(res, n, name) {
@@ -25,34 +25,34 @@ export function copyRenameBlock(res, n, name) {
 /* ---------------------------------------------------------------- Model */
 
 const DAX_HEAD = /^(\t*)(measure|column|calculationItem|function|tablePermission|formatStringDefinition|detailRowsDefinition|targetExpression|statusExpression|trendExpression|noSelectionExpression|multipleOrEmptySelectionExpression|source)\b((?:\s+(?:'(?:[^']|'')*'|[^\s='][^\s=]*))?)\s*=(.*)$/;
-const indent = l => /^\t*/.exec(l)[0].length;
+const tabCount = l => /^\t*/.exec(l)[0].length;
 
 /** Bir .tmdl dosyası: ölçünün kendi başlığı, adı kullanan DAX, perspektif ve çeviri kayıtları. Değişmediyse null. Power Query koduna bakılmaz. */
 export function renameTmdl(text, n, name) {
   const nl = /\r\n/.test(text) ? '\r\n' : '\n', L = tmdlLines(text), out = [...L]; let tablo = null, bolum = '', dil = null;
-  const baslik = (i, kw) => { const m = new RegExp(`^(\\t*${kw}\\s+)('(?:[^']|'')*'|[^\\s=]+)(.*)$`).exec(out[i]); if (m && same(ac(m[2]), n.name)) out[i] = m[1] + tirnak(name) + m[3]; };
+  const baslik = (i, kw) => { const m = new RegExp(`^(\\t*${kw}\\s+)('(?:[^']|'')*'|[^\\s=]+)(.*)$`).exec(out[i]); if (m && sameNorm(tmdlUnquote(m[2]), n.name)) out[i] = m[1] + tmdlQuote(name) + m[3]; };
   for (let i = 0; i < L.length; i++) {
-    const l = L[i], d = indent(l), s = l.trim(); if (!s || s.startsWith('///')) continue;
-    const kap = /^(?:ref\s+)?(table|perspectiveTable)\s+('(?:[^']|'')*'|[^\s=]+)\s*$/.exec(s); if (kap) { tablo = ac(kap[2]); continue; }
+    const l = L[i], d = tabCount(l), s = l.trim(); if (!s || s.startsWith('///')) continue;
+    const kap = /^(?:ref\s+)?(table|perspectiveTable)\s+('(?:[^']|'')*'|[^\s=]+)\s*$/.exec(s); if (kap) { tablo = tmdlUnquote(kap[2]); continue; }
     const p = /^partition\b.*=\s*(\S+)\s*$/.exec(s); if (p) { bolum = p[1].toLowerCase(); continue; }
     if (/^linguisticMetadata\s*=/.test(s)) { dil = [i + 1, d]; continue; }
-    if (/^expression\b/.test(s) || /^annotation\b|^extendedProperty\b/.test(s)) { while (i + 1 < L.length && (!L[i + 1].trim() || indent(L[i + 1]) > d)) i++; continue; }
-    if (same(tablo, n.table) && /^measure\b/.test(s)) baslik(i, 'measure');
-    if (same(tablo, n.table) && /^perspectiveMeasure\b/.test(s)) baslik(i, 'perspectiveMeasure');
+    if (/^expression\b/.test(s) || /^annotation\b|^extendedProperty\b/.test(s)) { while (i + 1 < L.length && (!L[i + 1].trim() || tabCount(L[i + 1]) > d)) i++; continue; }
+    if (sameNorm(tablo, n.table) && /^measure\b/.test(s)) baslik(i, 'measure');
+    if (sameNorm(tablo, n.table) && /^perspectiveMeasure\b/.test(s)) baslik(i, 'perspectiveMeasure');
     const h = DAX_HEAD.exec(l); if (!h || (h[2] === 'source' && bolum !== 'calculated')) continue;
-    let j = i + 1; while (j < L.length && (!L[j].trim() || indent(L[j]) >= (/^(?:measure|column|calculationItem|function|tablePermission)$/.test(h[2]) ? d + 2 : d + 1))) j++;
+    let j = i + 1; while (j < L.length && (!L[j].trim() || tabCount(L[j]) >= (/^(?:measure|column|calculationItem|function|tablePermission)$/.test(h[2]) ? d + 2 : d + 1))) j++;
     const ilk = out[i], esit = ilk.length - h[4].length, govde = [ilk.slice(esit), ...L.slice(i + 1, j)].join('\n'), yeni = renameRefs(govde, n, name, null, n.sutunlu);
     if (yeni !== govde) { const g = yeni.split('\n'); out[i] = ilk.slice(0, esit) + g[0]; for (let k = 1; k < g.length; k++) out[i + k] = g[k]; }
     i = j - 1;
   }
   if (dil) { // Soru-cevap dil verisi: girintili JSON
-    const [a, d] = dil; let b = a; while (b < L.length && (!L[b].trim() || indent(L[b]) > d)) b++;
-    const y = linguisticText(L.slice(a, b).join('\n'), n, name); if (y != null) y.split('\n').forEach((x, k) => { out[a + k] = x; });
+    const [a, d] = dil; let b = a; while (b < L.length && (!L[b].trim() || tabCount(L[b]) > d)) b++;
+    const y = linguisticRename(L.slice(a, b).join('\n'), n, name); if (y != null) y.split('\n').forEach((x, k) => { out[a + k] = x; });
   }
   const yeni = out.join(nl), eski = L.join(nl); return yeni === eski ? null : yeni;
 }
 /** { "ConceptualEntity": "Sales", "ConceptualProperty": "Revenue" } bağlarını metin düzeni bozulmadan değiştirir */
-function linguisticText(text, n, name) {
+function linguisticRename(text, n, name) {
   const q = s => JSON.stringify(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), r = new RegExp(`("ConceptualEntity"\\s*:\\s*${q(n.table)}\\s*,\\s*"ConceptualProperty"\\s*:\\s*)${q(n.name)}`, 'g');
   const y = text.replace(r, (_, a) => a + JSON.stringify(name)); return y === text ? null : y;
 }
@@ -61,7 +61,7 @@ function linguisticText(text, n, name) {
 export function renameBim(json, n, name) {
   const m = json.model || json; let say = 0;
   const dax = (o, k) => { const v = o && o[k]; if (v == null) return; const e = Array.isArray(v) ? v.join('\n') : String(v), y = renameRefs(e, n, name, null, n.sutunlu); if (y !== e) { o[k] = Array.isArray(v) ? y.split('\n') : y; say++; } };
-  const olcu = (list, t) => (list || []).forEach(x => { if (same(t, n.table) && same(x.name, n.name)) { x.name = name; say++; } });
+  const olcu = (list, t) => (list || []).forEach(x => { if (sameNorm(t, n.table) && sameNorm(x.name, n.name)) { x.name = name; say++; } });
   (m.tables || []).forEach(t => {
     (t.measures || []).forEach(x => { dax(x, 'expression'); dax(x.detailRowsDefinition, 'expression'); dax(x.formatStringDefinition, 'expression'); ['targetExpression', 'statusExpression', 'trendExpression'].forEach(k => dax(x.kpi, k)); });
     olcu(t.measures, t.name); (t.columns || []).forEach(x => dax(x, 'expression')); dax(t.defaultDetailRowsDefinition, 'expression');
@@ -72,7 +72,7 @@ export function renameBim(json, n, name) {
   (m.perspectives || []).forEach(p => (p.tables || []).forEach(t => olcu(t.measures, t.name)));
   (m.cultures || []).forEach(c => {
     (((c.translations || {}).model || {}).tables || []).forEach(t => olcu(t.measures, t.name));
-    const lm = c.linguisticMetadata; if (!lm || lm.content == null) return; const metin = typeof lm.content === 'string', y = linguisticText(metin ? lm.content : JSON.stringify(lm.content), n, name); if (y != null) { lm.content = metin ? y : JSON.parse(y); say++; }
+    const lm = c.linguisticMetadata; if (!lm || lm.content == null) return; const metin = typeof lm.content === 'string', y = linguisticRename(metin ? lm.content : JSON.stringify(lm.content), n, name); if (y != null) { lm.content = metin ? y : JSON.parse(y); say++; }
   });
   return say;
 }
@@ -88,14 +88,14 @@ export function renameReport(json, n, name) {
     if (!o || typeof o !== 'object') return;
     if (Array.isArray(o.From)) { al = { ...al }; o.From.forEach(f => { if (f && f.Name && f.Entity) al[f.Name] = f.Entity; }); }
     const m = o.Measure, sr = m && m.Expression && m.Expression.SourceRef, tb = sr && (sr.Entity || al[sr.Source]);
-    const bizim = m && typeof m === 'object' && same(m.Property, n.name) && (tb ? same(tb, n.table) : !!sr);
+    const bizim = m && typeof m === 'object' && sameNorm(m.Property, n.name) && (tb ? sameNorm(tb, n.table) : !!sr);
     if (bizim) { m.Property = name; say++; }
     // Gösterilen ad alanla aynıysa birlikte değişir; kullanıcının görselde verdiği ad (displayName) durur
-    const alan = o.field && o.field.Measure && o.field.Measure.Property, once = alan && same(alan, n.name);
-    if ((once || bizim) && typeof o.nativeQueryRef === 'string' && same(o.nativeQueryRef, n.name)) { o.nativeQueryRef = name; say++; }
-    if (bizim && typeof o.NativeReferenceName === 'string' && same(o.NativeReferenceName, n.name)) { o.NativeReferenceName = name; say++; }
+    const alan = o.field && o.field.Measure && o.field.Measure.Property, once = alan && sameNorm(alan, n.name);
+    if ((once || bizim) && typeof o.nativeQueryRef === 'string' && sameNorm(o.nativeQueryRef, n.name)) { o.nativeQueryRef = name; say++; }
+    if (bizim && typeof o.NativeReferenceName === 'string' && sameNorm(o.NativeReferenceName, n.name)) { o.NativeReferenceName = name; say++; }
     // Rapor ölçüleri: { entity, name } başvuruları ve DAX
-    if (o.references && Array.isArray(o.references.measures)) o.references.measures.forEach(r => { if (r && same(r.name, n.name) && (r.entity == null || same(r.entity, n.table)) && !r.schema) { r.name = name; say++; } });
+    if (o.references && Array.isArray(o.references.measures)) o.references.measures.forEach(r => { if (r && sameNorm(r.name, n.name) && (r.entity == null || sameNorm(r.entity, n.table)) && !r.schema) { r.name = name; say++; } });
     for (const k of Object.keys(o)) {
       const v = o[k], k2 = ref(k); if (typeof v === 'string') o[k] = metin(v, al, k); else gez(v, al);
       if (k2 !== k) { const ciftler = Object.entries(o).map(([a, b]) => [a === k ? k2 : a, b]); Object.keys(o).forEach(a => delete o[a]); ciftler.forEach(([a, b]) => { o[a] = b; }); say++; }
@@ -112,8 +112,8 @@ export function renameReport(json, n, name) {
 
 /* ---------------------------------------------------------------- Kopya ve doğrulama */
 
-const alt = (p, root) => !root || p.toLowerCase().startsWith(root.toLowerCase() + '/');
-const girinti = t => (/\n {2}\S/.test(t) ? 2 : /\n\t\S/.test(t) ? '\t' : undefined);
+const underRoot = (p, root) => !root || p.toLowerCase().startsWith(root.toLowerCase() + '/');
+const jsonIndent = t => (/\n {2}\S/.test(t) ? 2 : /\n\t\S/.test(t) ? '\t' : undefined);
 
 /** → { changed: Map(path → bytes), deleted: Set, places: { model, report } } */
 export async function buildRename(res, n, name) {
@@ -121,13 +121,13 @@ export async function buildRename(res, n, name) {
   const src = res.source, changed = new Map(), places = { model: 0, report: 0 }, files = src.group ? src.group.entries : src.files;
   for (const e of files) {
     const p = e.path; let y = null, b;
-    if (src.format === 'tmdl' ? /\.tmdl$/i.test(p) && alt(p, src.key) : src.files.some(f => f.path === p) && /(^|\/)(datamodelschema|[^/]*\.bim)$/i.test(p)) {
+    if (src.format === 'tmdl' ? /\.tmdl$/i.test(p) && underRoot(p, src.key) : src.files.some(f => f.path === p) && /(^|\/)(datamodelschema|[^/]*\.bim)$/i.test(p)) {
       b = await e.read(); const t = decode(b);
-      if (src.format === 'tmdl') y = renameTmdl(t, n, name); else { const j = parseJson(t); if (renameBim(j, n, name)) y = JSON.stringify(j, null, girinti(t)); }
+      if (src.format === 'tmdl') y = renameTmdl(t, n, name); else { const j = parseJson(t); if (renameBim(j, n, name)) y = JSON.stringify(j, null, jsonIndent(t)); }
       if (y != null) places.model++;
     } else if (/\.json$|(^|\/)Report\/Layout$|\.pbir$/i.test(p) && !/(^|\/)(StaticResources|CustomVisuals|\.pbi)\//i.test(p) && !/diagramlayout/i.test(p)) {
       b = await e.read(); const t = decode(b); if (!t.includes(JSON.stringify(n.name).slice(1, -1)) && !/\\u/.test(t)) continue; let j; try { j = parseJson(t); } catch { continue; }
-      if (renameReport(j, n, name)) { y = JSON.stringify(j, null, girinti(t)); if (/\r\n/.test(t)) y = y.replace(/\n/g, '\r\n'); places.report++; }
+      if (renameReport(j, n, name)) { y = JSON.stringify(j, null, jsonIndent(t)); if (/\r\n/.test(t)) y = y.replace(/\n/g, '\r\n'); places.report++; }
     }
     if (y != null) changed.set(p, encodeLike(b, y));
   }

@@ -1,6 +1,7 @@
 // Pencereyi (WebView2) uzaktan sürer: node pencere.mjs <adım> <çıktı klasörü> [port]
 //   ac     liste doldu mu, boyutlar geldi mi, tanıtım bölümü gizli mi
 //   sil    adayları seçer, açık modelden siler; silinenleri yazar
+//   silveri sütun, tablo ve ölçüleri birlikte siler: önce dener, rapor sayılarını karşılaştırır
 //   geri   son silmeyi geri alır
 //   duzenle Düzenle sekmesinden ad değiştirir ve toplu özellik verir; duzeltgeri onları da geri alır
 //   sina   ölçüyü adım adım açık raporda hesaplatır, bir hücreyi açar, süreleri ölçer (model değişmez)
@@ -37,6 +38,15 @@ if (adim === 'sil' || adim === 'degisti') {
   const sonra = await olculer(), giden = once.filter(x => !sonra.includes(x)), yazi = await js("document.querySelector('#panel').innerText"), hataYazi = await js("window.__sieve.state.live.err");
   if (adim === 'sil') { K(`${giden.length} ölçü listeden gitti`, giden.length > 0 && !hataYazi, hataYazi || yazi); K('Geri alma düğmesi göründü', await js("!!document.querySelector('#liveUndo')"), yazi); await writeFile(kayit, JSON.stringify({ once, giden })); await resim('pencere-3-silindi'); }
   else { K('Model değişmişken hiçbir şey silinmedi', giden.length === 0, giden.join()); K('Nedeni yazıyor', /değişmiş|changed/.test(hataYazi), hataYazi || yazi); await resim('pencere-5-degisti'); }
+}
+if (adim === 'silveri') { // sütun, tablo ve ölçü birlikte: silme denenir, sayılar karşılaştırılır, aynıysa kesinleşir
+  await ol(bos); await js("(() => { for (const k of ['measure', 'column', 'table']) { document.querySelector(`[data-tab=${k}]`).click(); document.querySelector('#selCand').click(); } })()");
+  K('Silme düğmesi sütun ve ölçüyü birlikte yazıyor', /sütun|column/.test(await js("(document.querySelector('#liveDel') || {}).textContent || ''")), await js("document.querySelector('#panel').innerText.slice(0, 600)"));
+  await js("document.querySelector('#liveDel').click()"); await resim('pencere-10-veri-onay'); console.log(await js("document.querySelector('#liveAsk').innerText"));
+  const once = await js("(() => { const g = window.chrome.webview.postMessage; window.__giden = null; const s = m => { if (m && m.is === 'silDene') window.__giden = m; return g.call(window.chrome.webview, m); }; try { window.chrome.webview.postMessage = s; } catch { /* salt okunur */ } return window.__sieve.state.res.items.length; })()");
+  const bas = Date.now(); await js("document.querySelector('#liveYes').click()"); K('İşlem bitti', await ol(bos, 240)); const d = await js("window.__sieve.state.live.tried"), h = await js("window.__sieve.state.live.err"); console.log(`${Date.now() - bas} ms`, JSON.stringify(d), h);
+  const g = await js('window.__giden'); await writeFile(`${klasor}/silveri.json`, JSON.stringify({ items: g ? g.ogeler : [], queries: g ? g.sorgular : [] }));
+  K('Sayılar karşılaştırıldı ve silme kesinleşti', !h && d && d.kesin && d.n > 0 && d.ayni + d.oynak === d.n, JSON.stringify(d)); K('Liste kısaldı', await js('window.__sieve.state.res.items.length') < once, once); K('Veri taşıyan silmede geri alma sunulmuyor', !await js("!!document.querySelector('#liveUndo')"), ''); await resim('pencere-11-veri-silindi');
 }
 if (adim === 'geri') {
   await js("document.querySelector('#liveUndo').click()"); K('İşlem bitti', await ol(bos));
