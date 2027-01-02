@@ -29,12 +29,16 @@ function Ac-Bak([string]$ad) {
     if ($yenilendi -and $i -ge $yenilendi + 10) { break }
   }
   $s = [System.Windows.Forms.SystemInformation]::VirtualScreen; $b = New-Object System.Drawing.Bitmap $s.Width, $s.Height; [System.Drawing.Graphics]::FromImage($b).CopyFromScreen($s.Location, [System.Drawing.Point]::Empty, $s.Size); $b.Save("$Klasor\$ad.png")
-  $uy = @($yazi | Where-Object { $_ -match "wrong with one or more fields|Fix this|can't be found|Can't display|couldn't (?:open|load)|Unable to open|could not be" } | Select-Object -Unique)
-  Write-Host "--- $ad · '$((Get-Process PBIDesktop -ErrorAction SilentlyContinue | Select-Object -First 1).MainWindowTitle)' · $($yazi.Count) yazı · uyarı $($uy.Count)"; $uy | Select-Object -First 6 | ForEach-Object { Write-Host "    $($_.Substring(0, [Math]::Min(160, $_.Length)))" }
-  if (-not $uy.Count) { $yazi | Where-Object { $_.Length -gt 3 } | Select-Object -Unique -Last 120 | ForEach-Object { Write-Host "      · $($_.Substring(0, [Math]::Min(90, $_.Length)))" } }
-  return $uy.Count
+  Write-Host "--- $ad · '$((Get-Process PBIDesktop -ErrorAction SilentlyContinue | Select-Object -First 1).MainWindowTitle)' · $($yazi.Count) yazı"
+  return , ([string[]]@($yazi | Where-Object { $_.Length -gt 2 -and $_ -notmatch 'Last saved|results?$|Zoom' } | Select-Object -Unique))
 }
-$a0 = @(Ac-Bak 'asil')[-1]; $a1 = @(Ac-Bak 'yeni')[-1]; $a2 = @(Ac-Bak 'kirik')[-1]
-K 'Kırık kopyada Power BI uyarıyor (sınama görebiliyor)' ($a2 -gt $a0) "$a0 / $a2"; K 'Adı değişen kopyada yeni uyarı yok' ($a1 -le $a0) "$a0 / $a1"
+# Üç ekranın yazıları karşılaştırılır: kırık kopyada asılda olmayan bir uyarı çıkmalı, yeni adlı kopyada yalnız ad farklı olmalı
+$asil = Ac-Bak 'asil'; $yeniY = Ac-Bak 'yeni'; $kirikY = Ac-Bak 'kirik'
+$f1 = @($yeniY | Where-Object { $asil -notcontains $_ -and $_ -notmatch "Yeni ad" }); $f2 = @($kirikY | Where-Object { $asil -notcontains $_ -and $_ -notmatch "Yeni ad" }); $ol = 'error|wrong|fix|detail|missing|can.t|cannot|invalid|problem'
+Write-Host "--- yeni kopyada asılda olmayan $($f1.Count) yazı"; $f1 | Select-Object -First 25 | ForEach-Object { Write-Host "    $($_.Substring(0, [Math]::Min(160, $_.Length)))" }
+Write-Host "--- kırık kopyada asılda olmayan $($f2.Count) yazı"; $f2 | Select-Object -First 25 | ForEach-Object { Write-Host "    $($_.Substring(0, [Math]::Min(160, $_.Length)))" }
+$u1 = @($f1 | Where-Object { $_ -match $ol }); $u2 = @($f2 | Where-Object { $_ -match $ol })
+if (-not $u2.Count) { Write-Host '--- asılın rapor yazıları'; $asil | Select-Object -First 90 | ForEach-Object { Write-Host "      · $($_.Substring(0, [Math]::Min(90, $_.Length)))" } }
+K 'Kırık kopyada Power BI uyarıyor (sınama görebiliyor)' ($u2.Count -gt 0) $u2.Count; K 'Adı değişen kopyada uyarı yok' (-not $u1.Count) ($u1 -join ' / ')
 Get-Process PBIDesktop, msmdsrv -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
 if ($hata) { exit 1 }
