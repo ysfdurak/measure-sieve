@@ -1,0 +1,26 @@
+/* Kural sayfaları (kurallar.html, rules.html) */
+.kbas { display: grid; gap: 12px; max-width: 72ch }
+.kbas h1 { font-size: clamp(32px, 5vw, 44px); line-height: 1.05 }
+.kbas p { margin: 0 }
+.kara { display: grid; gap: 4px; font-weight: 600; max-width: 420px }
+.kara input { font: inherit; font-weight: 400; color: inherit; background: var(--surface); border: 1px solid var(--line); border-radius: 4px; padding: 9px 11px }
+.kliste { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr) }
+.kural { background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 16px; scroll-margin-top: 12px; min-width: 0 }
+.kural:target { border-color: var(--accent); outline: 2px solid var(--accent) }
+.kural header { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap }
+.kural h3 { font-size: 19px; flex: 1 1 auto }
+.kural p { margin: 8px 0; max-width: 78ch }
+.kural .kk { font-size: 13px }
+.ikili { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)) }
+.ikili > div { min-width: 0 }
+.ikili h4 { text-transform: none; letter-spacing: 0; margin: 4px 0 }
+.ikili pre, .kekip pre { background: var(--sunken); border: 1px solid var(--line); border-radius: 4px; padding: 10px 12px; margin: 0; overflow-x: auto }
+.kekip { display: grid; gap: 10px; min-width: 0 }
+.kekip p { margin: 0; max-width: 72ch }
+.kekip summary { cursor: pointer; font-weight: 600; padding: 6px 0 }
+.kekip li { margin: 4px 0; overflow-wrap: anywhere }
+.kgrup { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr) }
+.kgrup[hidden], .kural[hidden] { display: none }
+.kgrup h2 { margin: 18px 0 0 }
+.ikili pre, .kekip pre { white-space: pre-wrap; overflow-wrap: anywhere }
+nav.bar, footer.bar { display: flex; flex-wrap: wrap; gap: 16px; justify-content: space-between; padding: 12px 0 }

@@ -145,9 +145,9 @@ export function checkedHealth(R, s = R && R.settings, today = bugun()) {
   const off = new Set(s.off), found = [], accepted = [], hit = new Set();
   for (const f of raw) {
     if (off.has(f.code)) continue;
-    const list = f.items.length ? f.items : [''], paired = f.items.length === f.nodes.length, keep = [];   // tek satırlık bulgunun (otomatik tarih tabloları) öğesi yoktur: '*'
-    list.forEach((x, i) => { if (f.ignored && f.ignored[i]) { accepted.push({ f, i, by: TE_IGNORED }); return; } const hepsi = allFor(s, f.code, [itemKey(x), ...(paired ? nodeKeys(R.nodes[f.nodes[i]]) : [])], R.label, today); if (hepsi.length) { accepted.push({ f, i, by: hepsi[0] }); hepsi.forEach(a => hit.add(a)); } else keep.push(i); });
-    if (keep.length === list.length) found.push(f); else if (keep.length) found.push({ ...f, n: keep.length, items: keep.map(i => f.items[i]), nodes: paired ? keep.map(i => f.nodes[i]) : f.nodes });
+    const list = f.items.length ? f.items : [''], paired = f.items.length === f.nodes.length, at = f.at && f.at.length === f.items.length ? f.at : paired ? f.nodes : [], keep = [];   // tek satırlık bulgunun (otomatik tarih tabloları) öğesi yoktur: '*'
+    list.forEach((x, i) => { if (f.ignored && f.ignored[i]) { accepted.push({ f, i, by: TE_IGNORED }); return; } const hepsi = allFor(s, f.code, [itemKey(x), ...nodeKeys(at[i] == null ? null : R.nodes[at[i]])], R.label, today); if (hepsi.length) { accepted.push({ f, i, by: hepsi[0] }); hepsi.forEach(a => hit.add(a)); } else keep.push(i); });
+    if (keep.length === list.length) found.push(f); else if (keep.length) found.push({ ...f, n: keep.length, items: keep.map(i => f.items[i]), nodes: paired ? keep.map(i => f.nodes[i]) : at.length ? keep.map(i => at[i]).filter(x => x != null) : f.nodes, at: at.length ? keep.map(i => at[i]) : [] });
   }
   // Süresi dolan ve artık hiçbir bulguya uymayan kabul söylenir; başka modele ya da komut satırı kuralına ait olan söylenmez
   const stale = s.accepted.filter(a => !hit.has(a) && !EXTRA.includes(a.rule) && !off.has(a.rule) && (!a.model || norm(a.model) === norm(R.label))).map(a => ({ ...a, why: a.until && a.until < today ? 'expired' : 'gone' }));

@@ -1,5 +1,25 @@
 # Sürüm notları
 
+## 1.11.0 · 2 Ocak 2027
+
+**Formül çalışıyor ama sonuç yanlış: iş hayatında en sık yapılan hataları bulan 20 yeni kural (91 → 111).**
+
+- **Kopyalanıp değiştirilmemiş yerler.** Aynı koşul iki kez yazılmış dal, başka seçeneğin sonucunu veren dal, kendisine bölünen ya da kendisinden çıkarılan ölçü, kaynağı değiştirilmemiş kopya tablo.
+- **Hiç sağlanmayan ya da her satırı geçiren koşul.** `Kanal = "A"` ile `Kanal = "B"` birlikte; `<> … || <> …`; kendisiyle karşılaştırılan sütun. Ölçüde, Power Query süzgecinde ve satır güvenliğinde.
+- **Yanlış hesap.** Önceki dönem yerine bu döneme bölünen artış oranı, CALCULATE içinde süzülmeyen değişken, SUMX içinde genel toplam, satır satır çarpmak yerine toplamların çarpımı, iki kez uygulanan yüzde, RETURN'de unutulan deneme değişkeni.
+- **Adı ile hesabı uyuşmayan ölçü.** YTD adıyla ay başından bugüne, önceki yıl adıyla bir yıl ileri, "müşteri sayısı" adıyla işlem satırı.
+- **Power Query'de işi kaybolan adım.** Süzme adımı duruyor ama sonraki adım ondan öncekini okuyor.
+- **Formül bulgunun yanında.** "Formül" düğmesi ölçüyü açar, hatalı yer boyalıdır. Büyük modelde bulgularda arama ve konu özeti.
+- **Kural sayfası.** 111 kuralın tamamı, nedeni ve örnekleriyle: [Türkçe](https://measure-sieve.ysfdurak.com/kurallar), [English](https://measure-sieve.ysfdurak.com/rules).
+- **Gün adı da sıralanmalı.** Ay adı kuralı artık "Pazartesi, Salı…" sütununu da söylüyor.
+- **Düzeltme.** Aynı kuralda ölçü ile sorgu birlikte çıkınca ölçü adıyla verilen "bilerek böyle" kararı tutmuyordu.
+
+Daha önce bakılmamış 90 karmaşık gerçek modele 3.273 hata yerleştirildi; 1.10.1 %43'ünü, bu sürüm %92'sini buldu. Kalıpları biz seçtik; ayrıntı ve öteki araçlar: [docs/KURAL_KARSILASTIRMASI.md](docs/KURAL_KARSILASTIRMASI.md).
+
+- **English.** 20 new rules (91 → 111) for formulas that run but return the wrong number: branches copied and not changed, conditions that are never met or let every row through, growth divided by the wrong period, a variable inside CALCULATE that is not filtered, a grand total inside SUMX, a percentage applied twice, a measure whose name and period differ, and a Power Query step whose work is lost. Each finding now opens the formula with the wrong part highlighted, findings can be searched, and every rule has its own [page](https://measure-sieve.ysfdurak.com/rules). We planted 3,273 mistakes in 90 complex real models we had not looked at before: 1.10.1 found 43% of them, this version 92%. We chose the patterns ourselves.
+
+Paket: `measure-sieve-1.11.0-desktop.zip` → çıkar, `Kur.cmd`.
+
 ## 1.10.1 · 1 Ocak 2027
 
 **Acil düzeltme: birçok raporun bağlandığı ortak model dosyası.**

@@ -1,0 +1,460 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Model health rules · Measure Sieve</title>
+<meta name="description" content="Measure Sieve rules: patterns in a Power BI model that lead to wrong numbers, slow reports and confusion, with the reason and the fix.">
+<link rel="canonical" href="https://measure-sieve.ysfdurak.com/rules">
+<link rel="alternate" hreflang="tr" href="https://measure-sieve.ysfdurak.com/kurallar"><link rel="alternate" hreflang="en" href="https://measure-sieve.ysfdurak.com/rules">
+<meta property="og:title" content="Model health rules · Measure Sieve"><meta property="og:description" content="Measure Sieve rules: patterns in a Power BI model that lead to wrong numbers, slow reports and confusion, with the reason and the fix."><meta property="og:url" content="https://measure-sieve.ysfdurak.com/rules">
+<link rel="icon" href="ikon/192.png"><link rel="apple-touch-icon" href="ikon/192.png"><link rel="stylesheet" href="fonts/fonts.css"><link rel="stylesheet" href="app.css"><link rel="stylesheet" href="kurallar.css"></head>
+<body><div class="wrap">
+<nav class="bar"><a href="./?lang=en">Measure Sieve</a><a href="kurallar.html" hreflang="tr" lang="tr">Türkçe</a></nav>
+<header class="kbas"><h1>Model health rules</h1><p>111 rules. Each one says what happens, why it matters and what to do. The file is read in your browser and sent nowhere; data rows are not read.</p><p class="muted">Most important first: risk of wrong numbers on top, tidiness at the bottom.</p>
+<label class="kara"><span>Search rules</span><input type="search" id="ara" autocomplete="off"></label><p id="bos" role="status" hidden>No rule matches this word.</p></header>
+<main class="kliste">
+<section class="kgrup"><h2>Risk of wrong numbers</h2>
+<article class="kural" id="relType"><header><h3>Relationship between two different data types</h3><a class="kk" href="#relType"><code>relType</code></a></header>
+<p>Text &quot;007&quot; may not match the number 7, so rows fall into blank. Convert both columns to the same type in Power Query.</p>
+</article>
+<article class="kural" id="inactiveNever"><header><h3>Inactive relationship no formula turns on</h3><a class="kk" href="#inactiveNever"><code>inactiveNever</code></a></header>
+<p>An inactive relationship works only through USERELATIONSHIP, and no formula in the loaded files uses it. A view such as delivery date may have been forgotten. Delete it if it is not needed.</p>
+</article>
+<article class="kural" id="userelRls"><header><h3>USERELATIONSHIP and row-level security on the same table</h3><a class="kk" href="#userelRls"><code>userelRls</code></a></header>
+<p>USERELATIONSHIP can fail on a table with row-level security. View the report as a role and try these measures.</p>
+</article>
+<article class="kural" id="sumId"><header><h3>Year, code or ID column that sums by default</h3><a class="kk" href="#sumId"><code>sumId</code></a></header>
+<p>Dragged into a visual it adds up: 2025 + 2026 = 4051. Set its summarization to &quot;Don't summarize&quot;.</p>
+</article>
+<article class="kural" id="monthSort"><header><h3>Month or day names sorted alphabetically</h3><a class="kk" href="#monthSort"><code>monthSort</code></a></header>
+<p>There is no sort-by column, so April comes before January and Friday before Monday. Sort it by the month or day number.</p>
+</article>
+<article class="kural" id="switchOrder"><header><h3>SWITCH condition that never runs</h3><a class="kk" href="#switchOrder"><code>switchOrder</code></a></header>
+<p>SWITCH stops at the first true condition. The earlier condition already covers every value of the later one, so the later result never shows. Put the narrower condition first.</p>
+</article>
+<article class="kural" id="sameBranch"><header><h3>IF that returns the same result either way</h3><a class="kk" href="#sameBranch"><code>sameBranch</code></a></header>
+<p>The value is the same whether the condition is true or false. The second result was probably copied and never changed.</p>
+</article>
+<article class="kural" id="rankTable"><header><h3>RANKX ranks a table without ALL</h3><a class="kk" href="#rankTable"><code>rankTable</code></a></header>
+<p>In a visual each row is compared only with itself, so everyone ranks 1. Wrap the table in ALL or ALLSELECTED.</p>
+</article>
+<article class="kural" id="eqBlank"><header><h3>Blank check that also matches zero</h3><a class="kk" href="#eqBlank"><code>eqBlank</code></a></header>
+<p>In DAX 0 = BLANK() is true, so real zeros are treated as blank. Use ISBLANK or ==.</p>
+</article>
+<article class="kural" id="avgRatio"><header><h3>Plain average of a ratio column</h3><a class="kk" href="#avgRatio"><code>avgRatio</code></a></header>
+<p>A store with 10 sales weighs as much as one with 10,000. Sum the numerator and the denominator, then divide. It is fine if the rows are of equal size.</p>
+</article>
+<article class="kural" id="tiFactDate"><header><h3>Date calculation on the transaction table's own date</h3><a class="kk" href="#tiFactDate"><code>tiFactDate</code></a></header>
+<p>Days without sales are missing from that column, so last-year and year-to-date results can be incomplete or fail. Use the date column of the calendar table.</p>
+</article>
+<article class="kural" id="hardYear"><header><h3>Year typed into the formula</h3><a class="kk" href="#hardYear"><code>hardYear</code></a></header>
+<p>When the year changes the measure keeps showing the old one. Take the year from the calendar or a slicer.</p>
+</article>
+<article class="kural" id="dateText"><header><h3>Day/month date converted from text</h3><a class="kk" href="#dateText"><code>dateText</code></a></header>
+<p>DATEVALUE(&quot;03/04/2026&quot;) is 3 April or March 4 depending on the language setting. Write DATE(2026, 4, 3).</p>
+</article>
+<article class="kural" id="todayCol"><header><h3>TODAY or NOW in a calculated column</h3><a class="kk" href="#todayCol"><code>todayCol</code></a></header>
+<p>The column is computed only at refresh. If refresh stops, a &quot;days left&quot; number stays on the old day. Make it a measure if it must be current.</p>
+</article>
+<article class="kural" id="m2m"><header><h3>Many-to-many relationship</h3><a class="kk" href="#m2m"><code>m2m</code></a></header>
+<p>The same value repeats on both sides, so rows may not add up to the total. Put a table between them where each value appears once.</p>
+</article>
+<article class="kural" id="bidi"><header><h3>Relationship that filters both ways</h3><a class="kk" href="#bidi"><code>bidi</code></a></header>
+<p>Filters also travel backwards, so unexpected tables get filtered and the model can slow down. If only one measure needs it, use CROSSFILTER in that measure.</p>
+</article>
+<article class="kural" id="rlsUser"><header><h3>Email address typed into a security rule</h3><a class="kk" href="#rlsUser"><code>rlsUser</code></a></header>
+<p>When the person leaves or the address changes, the rule silently stops working as intended. Keep addresses in a table and match them with USERPRINCIPALNAME.</p>
+</article>
+<article class="kural" id="neverTrue"><header><h3>Condition that is never met</h3><a class="kk" href="#neverTrue"><code>neverTrue</code></a></header>
+<p>The conditions contradict each other: the same column cannot equal two values at once, or the range is empty. The measure returns blank, the query returns no rows, and with row-level security the user sees nothing. If either one is enough, write || or IN { … } instead of &amp;&amp;.</p>
+<div class="ikili"><div><h4>Triggers the warning</h4><pre>CALCULATE (
+    [Revenue],
+    Sales[Kind] = &quot;Online&quot;,
+    Sales[Kind] = &quot;Store&quot;
+)</pre></div><div><h4>No warning</h4><pre>CALCULATE (
+    [Revenue],
+    Sales[Kind] IN { &quot;Online&quot;, &quot;Store&quot; }
+)</pre></div></div>
+</article>
+<article class="kural" id="alwaysTrue"><header><h3>Condition that lets every row through</h3><a class="kk" href="#alwaysTrue"><code>alwaysTrue</code></a></header>
+<p>The condition removes nothing: a column is compared with itself, or &lt;&gt; is combined with ||. To say &quot;neither A nor B&quot; you need &amp;&amp;. When comparing with the current row, put a variable (VAR) on the right side.</p>
+<div class="ikili"><div><h4>Triggers the warning</h4><pre>CALCULATE (
+    [Revenue],
+    Sales[Kind] &lt;&gt; &quot;Return&quot; || Sales[Kind] &lt;&gt; &quot;Cancelled&quot;
+)</pre></div><div><h4>No warning</h4><pre>CALCULATE (
+    [Revenue],
+    Sales[Kind] &lt;&gt; &quot;Return&quot; &amp;&amp; Sales[Kind] &lt;&gt; &quot;Cancelled&quot;
+)</pre></div></div>
+</article>
+<article class="kural" id="deadBranch"><header><h3>Same condition written twice, the second never runs</h3><a class="kk" href="#deadBranch"><code>deadBranch</code></a></header>
+<p>SWITCH and IF stop at the first true condition. It looks like the branch was copied and its condition not changed: the second result never appears and the intended value falls to ELSE. Fix the condition or delete the branch.</p>
+<div class="ikili"><div><h4>Triggers the warning</h4><pre>SWITCH (
+    SELECTEDVALUE ( Sales[Kind] ),
+    &quot;Online&quot;, [Revenue],
+    &quot;Online&quot;, [Cost],
+    [Units]
+)</pre></div><div><h4>No warning</h4><pre>SWITCH (
+    SELECTEDVALUE ( Sales[Kind] ),
+    &quot;Online&quot;, [Revenue],
+    &quot;Store&quot;, [Cost],
+    [Units]
+)</pre></div></div>
+</article>
+<article class="kural" id="sameResult"><header><h3>Copied branch still returns another option's result</h3><a class="kk" href="#sameResult"><code>sameResult</code></a></header>
+<p>In the other branches the option name also appears in the measure it returns; this branch returns the measure of a different option. Picking this option shows the other one's number. Fix the result of the branch.</p>
+<div class="ikili"><div><h4>Triggers the warning</h4><pre>SWITCH (
+    SELECTEDVALUE ( Sales[Kind] ),
+    &quot;Revenue&quot;, [Revenue],
+    &quot;Cost&quot;, [Revenue],
+    &quot;Units&quot;, [Units]
+)</pre></div><div><h4>No warning</h4><pre>SWITCH (
+    SELECTEDVALUE ( Sales[Kind] ),
+    &quot;Revenue&quot;, [Revenue],
+    &quot;Cost&quot;, [Cost],
+    &quot;Units&quot;, [Units]
+)</pre></div></div>
+</article>
+<article class="kural" id="sameSides"><header><h3>Value divided by or subtracted from itself</h3><a class="kk" href="#sameSides"><code>sameSides</code></a></header>
+<p>The result is always 1 or 0. Usually the second measure was pasted and not changed. Put the intended measure in the denominator or after the minus sign.</p>
+<div class="ikili"><div><h4>Triggers the warning</h4><pre>DIVIDE ( [Cost], [Cost] )</pre></div><div><h4>No warning</h4><pre>DIVIDE ( [Cost], [Revenue] )</pre></div></div>
+</article>
+<article class="kural" id="growthBase"><header><h3>Change is divided by the current period, not the previous one</h3><a class="kk" href="#growthBase"><code>growthBase</code></a></header>
+<p>Growth is (current - previous) / previous. Dividing by the current period shows a 100% increase as 50%. Put the previous period in the denominator.</p>
+<p class="muted">Format: 0.0%</p>
+<div class="ikili"><div><h4>Triggers the warning</h4><pre>VAR Prev =
+    CALCULATE ( [Revenue], SAMEPERIODLASTYEAR ( 'Date'[Date] ) )
+RETURN
+    DIVIDE ( [Revenue] - Prev, [Revenue] )</pre></div><div><h4>No warning</h4><pre>VAR Prev =
+    CALCULATE ( [Revenue], SAMEPERIODLASTYEAR ( 'Date'[Date] ) )
+RETURN
+    DIVIDE ( [Revenue] - Prev, Prev )</pre></div></div>
+</article>
+<article class="kural" id="varInCalc"><header><h3>A variable inside CALCULATE is not filtered</h3><a class="kk" href="#varInCalc"><code>varInCalc</code></a></header>
+<p>A VAR is calculated once, where it is defined; the filters of CALCULATE do not change it, so you get the unfiltered value. Put the measure itself inside CALCULATE, not the variable.</p>
+<div class="ikili"><div><h4>Triggers the warning</h4><pre>VAR Total = [Revenue]
+RETURN
+    CALCULATE ( Total, Sales[Kind] = &quot;Online&quot; )</pre></div><div><h4>No warning</h4><pre>CALCULATE ( [Revenue], Sales[Kind] = &quot;Online&quot; )</pre></div></div>
+</article>
+<article class="kural" id="sumInIter"><header><h3>Grand total inside a row-by-row function</h3><a class="kk" href="#sumInIter"><code>sumInIter</code></a></header>
+<p>Functions such as SUMX go row by row, but the SUM inside does not follow the row: it returns the whole total on every row, so the result is inflated by the number of rows. Use the column without SUM, or CALCULATE ( SUM ( … ) ).</p>
+<div class="ikili"><div><h4>Triggers the warning</h4><pre>SUMX ( Sales, SUM ( Sales[Qty] ) * Sales[Price] )</pre></div><div><h4>No warning</h4><pre>SUMX ( Sales, Sales[Qty] * Sales[Price] )</pre></div></div>
+</article>
+<article class="kural" id="sumProduct"><header><h3>Totals multiplied instead of multiplying row by row</h3><a class="kk" href="#sumProduct"><code>sumProduct</code></a></header>
+<p>Price × quantity must be calculated on each row and then added up; multiplying two totals gives a much larger number. Write SUMX ( table, table[a] * table[b] ).</p>
+<div class="ikili"><div><h4>Triggers the warning</h4><pre>SUM ( Sales[Qty] ) * SUM ( Sales[Price] )</pre></div><div><h4>No warning</h4><pre>SUMX ( Sales, Sales[Qty] * Sales[Price] )</pre></div></div>
+</article>
+<article class="kural" id="wrongReturn"><header><h3>RETURN does not return the last variable</h3><a class="kk" href="#wrongReturn"><code>wrongReturn</code></a></header>
+<p>The last variable is calculated from the earlier ones but used nowhere; RETURN gives another variable. It may have been changed for a test and never changed back. If this result is right, delete the extra variable.</p>
+<div class="ikili"><div><h4>Triggers the warning</h4><pre>VAR Income = [Revenue]
+VAR Result = Income - [Cost]
+RETURN
+    Income</pre></div><div><h4>No warning</h4><pre>VAR Income = [Revenue]
+VAR Result = Income - [Cost]
+RETURN
+    Result</pre></div></div>
+</article>
+<article class="kural" id="periodName"><header><h3>Measure name and calculated period differ</h3><a class="kk" href="#periodName"><code>periodName</code></a></header>
+<p>The name says one period and the formula calculates another (a YTD name with month-to-date, or a previous-year name that moves one year forward). Readers trust the name. Fix the formula or the name.</p>
+<p class="muted">Measure name: Revenue YTD</p>
+<div class="ikili"><div><h4>Triggers the warning</h4><pre>TOTALMTD ( [Revenue], 'Date'[Date] )</pre></div><div><h4>No warning</h4><pre>TOTALYTD ( [Revenue], 'Date'[Date] )</pre></div></div>
+</article>
+<article class="kural" id="countFact"><header><h3>Rows are counted instead of distinct records</h3><a class="kk" href="#countFact"><code>countFact</code></a></header>
+<p>The column repeats in the transaction table; COUNT counts the same customer once per transaction. If you want the number of different records, write DISTINCTCOUNT.</p>
+<p class="muted">Measure name: Products sold</p>
+<div class="ikili"><div><h4>Triggers the warning</h4><pre>COUNT ( Sales[ProductID] )</pre></div><div><h4>No warning</h4><pre>DISTINCTCOUNT ( Sales[ProductID] )</pre></div></div>
+</article>
+<article class="kural" id="pctTwice"><header><h3>Percentage applied twice</h3><a class="kk" href="#pctTwice"><code>pctTwice</code></a></header>
+<p>The format already multiplies by 100 and adds %; with * 100 in the formula as well, 25% shows as 2,500%. Delete * 100 from the formula.</p>
+<p class="muted">Format: 0.0%</p>
+<div class="ikili"><div><h4>Triggers the warning</h4><pre>DIVIDE ( [Cost], [Revenue] ) * 100</pre></div><div><h4>No warning</h4><pre>DIVIDE ( [Cost], [Revenue] )</pre></div></div>
+</article>
+<article class="kural" id="rangeGap"><header><h3>Value on the boundary falls through</h3><a class="kk" href="#rangeGap"><code>rangeGap</code></a></header>
+<p>One branch takes values below the boundary and another takes values above it; a value equal to the boundary matches neither and returns blank because there is no ELSE. Add = to one of the conditions.</p>
+<div class="ikili"><div><h4>Triggers the warning</h4><pre>SWITCH (
+    TRUE (),
+    [Revenue] &lt; 100, &quot;Low&quot;,
+    [Revenue] &gt; 100, &quot;High&quot;
+)</pre></div><div><h4>No warning</h4><pre>SWITCH (
+    TRUE (),
+    [Revenue] &lt; 100, &quot;Low&quot;,
+    [Revenue] &gt;= 100, &quot;High&quot;
+)</pre></div></div>
+</article>
+<article class="kural" id="sortWrong"><header><h3>Month or day name sorted by year</h3><a class="kk" href="#sortWrong"><code>sortWrong</code></a></header>
+<p>Months of the same year get the same sort value, so they appear in alphabetical or random order. Choose the month number (year*100+month for month-year labels) as the sort column.</p>
+<p class="muted">Sort-by column of Month</p>
+<div class="ikili"><div><h4>Triggers the warning</h4><pre>Year</pre></div><div><h4>No warning</h4><pre>MonthNo</pre></div></div>
+</article>
+<article class="kural" id="fixedDays"><header><h3>Last year is found by going back 365 days</h3><a class="kk" href="#fixedDays"><code>fixedDays</code></a></header>
+<p>After a leap year the comparison shifts by one day. Use SAMEPERIODLASTYEAR or DATEADD ( … , -1, YEAR ).</p>
+<p class="muted">Measure name: Revenue LY</p>
+<div class="ikili"><div><h4>Triggers the warning</h4><pre>CALCULATE ( [Revenue], DATEADD ( 'Date'[Date], -365, DAY ) )</pre></div><div><h4>No warning</h4><pre>CALCULATE ( [Revenue], DATEADD ( 'Date'[Date], -1, YEAR ) )</pre></div></div>
+</article>
+<article class="kural" id="oneMinus"><header><h3>1 - DIVIDE: shows 100% when there is no data</h3><a class="kk" href="#oneMinus"><code>oneMinus</code></a></header>
+<p>When both parts are blank, DIVIDE returns blank and 1 - blank is 1, so a product or month without sales shows 100%. Write DIVIDE(total - part, total).</p>
+</article>
+<article class="kural" id="dateMark"><header><h3>Calendar table is not marked and its relationship is not on the date column</h3><a class="kk" href="#dateMark"><code>dateMark</code></a></header>
+<p>The date function does not clear filters on other calendar columns (year, month), so last year comes out blank or wrong when the report is filtered by year. Use Table tools → Mark as date table on the calendar.</p>
+</article>
+<article class="kural" id="deadSlicer"><header><h3>Slicer that changes nothing</h3><a class="kk" href="#deadSlicer"><code>deadSlicer</code></a></header>
+<p>The table is not related to any other table and no measure reads it. Readers make a choice and the numbers stay the same. Add a relationship or remove the slicer.</p>
+</article>
+<article class="kural" id="mapCategory"><header><h3>Place name used on a map has no data category</h3><a class="kk" href="#mapCategory"><code>mapCategory</code></a></header>
+<p>The map guesses the place: a city can be drawn in another country with the same city name. Set country, city or state under Column tools → Data category.</p>
+</article>
+<article class="kural" id="missingKey"><header><h3>Codes missing from the related table</h3><a class="kk" href="#missingKey"><code>missingKey</code></a></header>
+<p>Some codes in the transaction table do not exist here; their amounts are added up under &quot;(Blank)&quot; in the report. Add the missing codes or fix the source.</p>
+</article>
+<article class="kural" id="m2mRls"><header><h3>Many-to-many relationship on a table with row-level security</h3><a class="kk" href="#m2mRls"><code>m2mRls</code></a></header>
+<p>The security filter can reveal or hide unexpected rows when it passes through this relationship. Put a table with unique values in between and test with &quot;View as role&quot;.</p>
+</article>
+<article class="kural" id="sortDistinct"><header><h3>Query that sorts and then removes duplicates may keep the wrong row</h3><a class="kk" href="#sortDistinct"><code>sortDistinct</code></a></header>
+<p>Power Query may not keep the earlier sort when it removes duplicates: you expect the latest record but an older one can stay. Wrap the sort in Table.Buffer( … ), then remove duplicates.</p>
+</article>
+<article class="kural" id="refreshRange"><header><h3>Incremental refresh takes the boundary twice or not at all</h3><a class="kk" href="#refreshRange"><code>refreshRange</code></a></header>
+<p>If both ends are included, a record on the boundary goes into two partitions and is added twice; if both are excluded, it goes into none. Include one end only: [Date] &gt;= RangeStart and [Date] &lt; RangeEnd.</p>
+</article>
+<article class="kural" id="fixedDate"><header><h3>Fixed end date in a query</h3><a class="kk" href="#fixedDate"><code>fixedDate</code></a></header>
+<p>Records after that date never reach the report and the total is silently too low. Tie the end to a parameter or to today.</p>
+</article></section>
+<section class="kgrup"><h2>Data source</h2>
+<article class="kural" id="mSecret"><header><h3>Password or key written in a query</h3><a class="kk" href="#mSecret"><code>mSecret</code></a></header>
+<p>Anyone who can open the report or gets the .pbix file can read it in Power Query. Change the key and move it to the credentials in the data source settings.</p>
+</article>
+<article class="kural" id="dynSource"><header><h3>Source whose address or path comes from a row or a function</h3><a class="kk" href="#dynSource"><code>dynSource</code></a></header>
+<p>It works in Desktop, but the Power BI service cannot see the source in advance and may refuse to refresh. For a web address keep the fixed part as the first value and pass the rest with RelativePath and Query. For a file take the path from a parameter.</p>
+</article>
+<article class="kural" id="scriptQuery"><header><h3>Query that runs Python or R</h3><a class="kk" href="#scriptQuery"><code>scriptQuery</code></a></header>
+<p>In the Power BI service it refreshes only through a personal gateway and stops when that computer is off. If Power Query steps can do the same work, remove the script.</p>
+</article>
+<article class="kural" id="oldExcel"><header><h3>Old Excel file (.xls)</h3><a class="kk" href="#oldExcel"><code>oldExcel</code></a></header>
+<p>This format needs a separate driver; refresh fails on computers without it and in the service. Save the file as .xlsx.</p>
+</article>
+<article class="kural" id="firstN"><header><h3>&quot;Keep first rows&quot; step in a query</h3><a class="kk" href="#firstN"><code>firstN</code></a></header>
+<p>A row limit used during development may have been left in. If so, the report totals only part of the data. Delete the step in Power Query unless it is intended.</p>
+</article>
+<article class="kural" id="dropErrors"><header><h3>Query that drops rows with errors</h3><a class="kk" href="#dropErrors"><code>dropErrors</code></a></header>
+<p>Unreadable rows disappear without a trace and the total is too low. Fix the cause, or count the dropped rows in a separate query.</p>
+</article>
+<article class="kural" id="localPath"><header><h3>File on one computer's disk</h3><a class="kk" href="#localPath"><code>localPath</code></a></header>
+<p>The source is written with a drive letter (such as C:\). Refresh stops if that computer is off or the report is handed over. Move the file to SharePoint or a shared folder.</p>
+</article>
+<article class="kural" id="devSource"><header><h3>Query connected to a local or test server</h3><a class="kk" href="#devSource"><code>devSource</code></a></header>
+<p>The server is &quot;.&quot;, localhost, test or dev, so the report may not show real data. Make the server a parameter and point it to production.</p>
+</article>
+<article class="kural" id="privacyOff"><header><h3>Privacy levels are ignored</h3><a class="kk" href="#privacyOff"><code>privacyOff</code></a></header>
+<p>The setting only applies to refreshes on your computer; the Power BI service does not follow it. A refresh that works in Desktop can fail after publishing. Set the privacy levels of the sources in the service.</p>
+</article>
+<article class="kural" id="unusedQuery"><header><h3>Power Query query no table uses</h3><a class="kk" href="#unusedQuery"><code>unusedQuery</code></a></header>
+<p>The query, parameter or function is mentioned nowhere. It takes no space but misleads the reader; it can be deleted in Power Query.</p>
+</article>
+<article class="kural" id="pivotMonths"><header><h3>Months are in separate columns</h3><a class="kk" href="#pivotMonths"><code>pivotMonths</code></a></header>
+<p>Every month has to be written out to add up a year or quarter, and formulas miss the next month. Select these columns in Power Query and use Unpivot columns.</p>
+</article>
+<article class="kural" id="skippedStep"><header><h3>Query step whose work is lost</h3><a class="kk" href="#skippedStep"><code>skippedStep</code></a></header>
+<p>The step processes the previous one, but later steps read an earlier step instead. Its filter, replacement or merge never reaches the result. Point the next step to this one, or delete it if it is not needed.</p>
+<div class="ikili"><div><h4>Triggers the warning</h4><pre>let
+    Source = Sql.Database(&quot;srv01&quot;, &quot;Sales&quot;),
+    Renamed = Table.RenameColumns(Source, {{&quot;amt&quot;, &quot;Price&quot;}}),
+    OnlyValid = Table.SelectRows(Renamed, each [Qty] &gt; 0),
+    Typed = Table.TransformColumnTypes(Renamed, {{&quot;Qty&quot;, Int64.Type}})
+in
+    Typed</pre></div><div><h4>No warning</h4><pre>let
+    Source = Sql.Database(&quot;srv01&quot;, &quot;Sales&quot;),
+    Renamed = Table.RenameColumns(Source, {{&quot;amt&quot;, &quot;Price&quot;}}),
+    OnlyValid = Table.SelectRows(Renamed, each [Qty] &gt; 0),
+    Typed = Table.TransformColumnTypes(OnlyValid, {{&quot;Qty&quot;, Int64.Type}})
+in
+    Typed</pre></div></div>
+</article></section>
+<section class="kgrup"><h2>Formulas</h2>
+<article class="kural" id="divide"><header><h3>Division with &quot;/&quot;</h3><a class="kk" href="#divide"><code>divide</code></a></header>
+<p>When the denominator is zero the visual shows Infinity or NaN. DIVIDE(a, b) returns blank. It is fine if the denominator is never zero.</p>
+</article>
+<article class="kural" id="iferror"><header><h3>Measure using IFERROR</h3><a class="kk" href="#iferror"><code>iferror</code></a></header>
+<p>It hides the error and can slow the query down. If it guards a division, use DIVIDE.</p>
+</article>
+<article class="kural" id="searchNoAlt"><header><h3>SEARCH or FIND that fails when nothing is found</h3><a class="kk" href="#searchNoAlt"><code>searchNoAlt</code></a></header>
+<p>If a single row lacks the text, the whole visual shows an error. Add the fourth argument: SEARCH(&quot;x&quot;, [Name], 1, 0).</p>
+</article>
+<article class="kural" id="lookupRel"><header><h3>LOOKUPVALUE where a relationship exists</h3><a class="kk" href="#lookupRel"><code>lookupRel</code></a></header>
+<p>The table you look up is already related through this column. RELATED ( … ) returns the same value from the relationship; it is shorter and faster.</p>
+<div class="ikili"><div><h4>Triggers the warning</h4><pre>LOOKUPVALUE ( 'Product'[Name], 'Product'[ID], Sales[ProductID] )</pre></div><div><h4>No warning</h4><pre>RELATED ( 'Product'[Name] )</pre></div></div>
+</article>
+<article class="kural" id="filterTable"><header><h3>FILTER over a whole table for a column condition</h3><a class="kk" href="#filterTable"><code>filterTable</code></a></header>
+<p>Every row and column of the table is processed. Write the condition directly: CALCULATE([Sales], Product[Color] = &quot;Red&quot;). That form replaces the selection on the column; add KEEPFILTERS to keep it.</p>
+</article>
+<article class="kural" id="filterMeasure"><header><h3>FILTER that goes through the whole transaction table row by row</h3><a class="kk" href="#filterMeasure"><code>filterMeasure</code></a></header>
+<p>The measure in the condition is calculated for every row; it is slow on a large table and the result is per row. If the condition is about customers or products, write FILTER(VALUES(customer column), …).</p>
+</article>
+<article class="kural" id="intersectRel"><header><h3>Passing a filter with INTERSECT</h3><a class="kk" href="#intersectRel"><code>intersectRel</code></a></header>
+<p>TREATAS gives the same result with less work: CALCULATE([measure], TREATAS(VALUES(source), target)).</p>
+</article>
+<article class="kural" id="summarizeExt"><header><h3>Calculation inside SUMMARIZE</h3><a class="kk" href="#summarizeExt"><code>summarizeExt</code></a></header>
+<p>Microsoft advises against it; it can return unexpected results under some filters. Use SUMMARIZECOLUMNS or ADDCOLUMNS(SUMMARIZE(…), …).</p>
+</article>
+<article class="kural" id="repeatRef"><header><h3>Same measure used four or more times in a formula</h3><a class="kk" href="#repeatRef"><code>repeatRef</code></a></header>
+<p>Each use may be calculated again and the formula gets hard to read. Store it once in a VAR and reuse it.</p>
+</article>
+<article class="kural" id="formatMeasure"><header><h3>Measure turned into text with FORMAT</h3><a class="kk" href="#formatMeasure"><code>formatMeasure</code></a></header>
+<p>The result is no longer a number: charts cannot plot it and 100 sorts before 20. Use the measure's format setting or a dynamic format string.</p>
+</article>
+<article class="kural" id="evalLog"><header><h3>EVALUATEANDLOG left behind</h3><a class="kk" href="#evalLog"><code>evalLog</code></a></header>
+<p>It is a debugging function and should not stay in a published model.</p>
+</article>
+<article class="kural" id="rlsText"><header><h3>Text function in row-level security</h3><a class="kk" href="#rlsText"><code>rlsText</code></a></header>
+<p>The condition runs in every query; functions such as LOWER or LEFT slow every visual on a large table. DAX ignores letter case, so LOWER is not needed. If you must split text, make a column in Power Query.</p>
+</article>
+<article class="kural" id="dqTime"><header><h3>Date function on a DirectQuery table</h3><a class="kk" href="#dqTime"><code>dqTime</code></a></header>
+<p>Every visual sends long, slow queries to the source. Set the storage mode of the calendar table to Dual or Import.</p>
+</article></section>
+<section class="kgrup"><h2>Size and clutter</h2>
+<article class="kural" id="autoDate"><header><h3>Auto date/time is on</h3><a class="kk" href="#autoDate"><code>autoDate</code></a></header>
+<p>A hidden table is created for every date column and makes the file larger. If you have your own calendar table, turn it off in Options › Data Load.</p>
+</article>
+<article class="kural" id="relatedCol"><header><h3>Column copied with RELATED</h3><a class="kk" href="#relatedCol"><code>relatedCol</code></a></header>
+<p>The value from the other table is written to every row and takes space. You can use the other table's column in the visual.</p>
+</article>
+<article class="kural" id="calcColMeasure"><header><h3>Calculated column that uses a measure</h3><a class="kk" href="#calcColMeasure"><code>calcColMeasure</code></a></header>
+<p>The measure is computed once per row and stored; it does not react to slicers and makes refresh longer. Make it a measure if it must follow slicers.</p>
+</article>
+<article class="kural" id="sameColumn"><header><h3>The same information is used from two related tables</h3><a class="kk" href="#sameColumn"><code>sameColumn</code></a></header>
+<p>One place in the report uses one column and another place uses the other; when one is filtered, the values left in the other can differ. Use only the column in the dimension table and remove the other.</p>
+</article>
+<article class="kural" id="bidiLarge"><header><h3>Both-way relationship on a column with many values</h3><a class="kk" href="#bidiLarge"><code>bidiLarge</code></a></header>
+<p>Each selection carries this many values backwards, which slows the report. Make it single direction and use CROSSFILTER in the measure that needs it.</p>
+</article>
+<article class="kural" id="longText"><header><h3>Many long texts</h3><a class="kk" href="#longText"><code>longText</code></a></header>
+<p>A different long text in every row cannot be compressed and makes the file large. Remove it in Power Query if the report does not need it.</p>
+</article>
+<article class="kural" id="dateAndTime"><header><h3>Date stored with its time</h3><a class="kk" href="#dateAndTime"><code>dateAndTime</code></a></header>
+<p>Every second counts as a separate value, so the column grows and does not match the calendar. Split it into a date and a time column in Power Query.</p>
+</article>
+<article class="kural" id="wildDate"><header><h3>The date column contains a far-off date</h3><a class="kk" href="#wildDate"><code>wildDate</code></a></header>
+<p>The auto date table creates a row for every day between the earliest and latest date; a date such as 1015 or 9999 inflates it. Fix the date or turn auto date off.</p>
+</article>
+<article class="kural" id="bigTable"><header><h3>Very large table refreshed in one piece</h3><a class="kk" href="#bigTable"><code>bigTable</code></a></header>
+<p>Every refresh reads all rows again. With incremental refresh only the latest period is refreshed.</p>
+</article>
+<article class="kural" id="textKey"><header><h3>Large relationship on a text column</h3><a class="kk" href="#textKey"><code>textKey</code></a></header>
+<p>Text keys take more space and slow filtering on a large table. Use a numeric key if you can.</p>
+</article>
+<article class="kural" id="manyCalcCols"><header><h3>Many calculated columns</h3><a class="kk" href="#manyCalcCols"><code>manyCalcCols</code></a></header>
+<p>Calculated columns lengthen the refresh and compress less than columns from the source. Move what you can to Power Query or the source.</p>
+</article>
+<article class="kural" id="dqNoAgg"><header><h3>DirectQuery transaction table without a summary table</h3><a class="kk" href="#dqNoAgg"><code>dqNoAgg</code></a></header>
+<p>Every visual queries the detail rows. Add an aggregation table if the table is very large; it is fine if it is small.</p>
+</article>
+<article class="kural" id="sameQuery"><header><h3>Tables that load the same query</h3><a class="kk" href="#sameQuery"><code>sameQuery</code></a></header>
+<p>Two tables load exactly the same data. If one was copied and its source not changed, the report shows the wrong file. If it is loaded twice on purpose (origin and destination city), make the second query reference the first so the data is read once.</p>
+<div class="ikili"><div><h4>Triggers the warning</h4><pre>let
+    Source = Csv.Document(File.Contents(&quot;//srv/data/sales_2025.csv&quot;)),
+    Typed = Table.PromoteHeaders(Source)
+in
+    Typed</pre></div><div><h4>No warning</h4><pre>let
+    Source = Csv.Document(File.Contents(&quot;//srv/data/sales_2026.csv&quot;)),
+    Typed = Table.PromoteHeaders(Source)
+in
+    Typed</pre></div></div>
+</article></section>
+<section class="kgrup"><h2>Report</h2>
+<article class="kural" id="deadButton"><header><h3>Button that goes nowhere</h3><a class="kk" href="#deadButton"><code>deadButton</code></a></header>
+<p>The button action is on but its destination is empty or deleted. Pick a destination under Format → Action, or turn the action off.</p>
+</article>
+<article class="kural" id="deadBookmark"><header><h3>Bookmark that looks for a deleted page or visuals</h3><a class="kk" href="#deadBookmark"><code>deadBookmark</code></a></header>
+<p>Opening the bookmark does not show the expected view. Update the bookmark or delete it.</p>
+</article>
+<article class="kural" id="openPage"><header><h3>Report opens on a hidden or deleted page</h3><a class="kk" href="#openPage"><code>openPage</code></a></header>
+<p>A report opens on the page that was active when it was saved. Go to the page readers should see first and save again.</p>
+</article>
+<article class="kural" id="pinnedYear"><header><h3>Filter with a year picked by hand</h3><a class="kk" href="#pinnedYear"><code>pinnedYear</code></a></header>
+<p>When a new year starts the report stays on the old one. Use a relative date filter or a &quot;this year&quot; column in the calendar. It is fine if the year was chosen on purpose.</p>
+</article>
+<article class="kural" id="emptyVisual"><header><h3>Visual with no fields</h3><a class="kk" href="#emptyVisual"><code>emptyVisual</code></a></header>
+<p>Readers see an empty frame. Add a field or delete the visual.</p>
+</article>
+<article class="kural" id="cutVisual"><header><h3>Visual running over the page edge</h3><a class="kk" href="#cutVisual"><code>cutVisual</code></a></header>
+<p>Readers cannot see the part outside the page. Move the visual inside or make it smaller.</p>
+</article>
+<article class="kural" id="manyVisuals"><header><h3>Page with more than 20 visuals</h3><a class="kk" href="#manyVisuals"><code>manyVisuals</code></a></header>
+<p>Each visual sends its own query and the page opens slowly. Move details to a second page or a tooltip. Text boxes, images and buttons are not counted.</p>
+</article>
+<article class="kural" id="offPage"><header><h3>Visual outside the page</h3><a class="kk" href="#offPage"><code>offPage</code></a></header>
+<p>Readers cannot see it but the report still loads it. Delete it if it was kept as a spare.</p>
+</article>
+<article class="kural" id="popupPage"><header><h3>Tooltip or drillthrough page visible in the tabs</h3><a class="kk" href="#popupPage"><code>popupPage</code></a></header>
+<p>A reader who opens it from the tab sees unfiltered results for all data. Right-click the page and hide it. It is fine if the page is also meant to be opened on its own.</p>
+</article>
+<article class="kural" id="noData"><header><h3>Visual with &quot;Show items with no data&quot; on</h3><a class="kk" href="#noData"><code>noData</code></a></header>
+<p>Empty rows are calculated too, which makes the visual slower and longer. Turn it off in the field menu unless you want to show empty months or products.</p>
+</article>
+<article class="kural" id="unusedVisual"><header><h3>Custom visual that is not used in the report</h3><a class="kk" href="#unusedVisual"><code>unusedVisual</code></a></header>
+<p>It is on no page but still loads with the file. Right-click its icon in the Visualizations pane and remove it.</p>
+</article>
+<article class="kural" id="noFormat"><header><h3>Ratio or average without a format</h3><a class="kk" href="#noFormat"><code>noFormat</code></a></header>
+<p>It appears as 0.1834527 on the visual. Select the measure and set a percentage or decimal places under Measure tools.</p>
+</article>
+<article class="kural" id="noCalendar"><header><h3>Dates are used but there is no calendar table</h3><a class="kk" href="#noCalendar"><code>noCalendar</code></a></header>
+<p>Last-year and year-to-date results are not possible and days without transactions do not appear. Add a calendar table and relate it to this column.</p>
+</article></section>
+<section class="kgrup"><h2>Tidiness (low priority)</h2>
+<article class="kural" id="unusedVar"><header><h3>Unused variable</h3><a class="kk" href="#unusedVar"><code>unusedVar</code></a></header>
+<p>The variable is defined but appears nowhere. It misleads the reader and can be deleted.</p>
+<div class="ikili"><div><h4>Triggers the warning</h4><pre>VAR Old = [Cost]
+RETURN
+    [Revenue] * 2</pre></div><div><h4>No warning</h4><pre>[Revenue] * 2</pre></div></div>
+</article>
+<article class="kural" id="doubleCol"><header><h3>Approximate decimal (double) column</h3><a class="kk" href="#doubleCol"><code>doubleCol</code></a></header>
+<p>Values are stored approximately; totals can be off by cents and take more space. Use &quot;Fixed decimal number&quot; for money. It is fine for ratios and measurements.</p>
+</article>
+<article class="kural" id="wrapper"><header><h3>Measure that only repeats another measure</h3><a class="kk" href="#wrapper"><code>wrapper</code></a></header>
+<p>The same number gets two names. Keep one, unless the other name or format is intentional.</p>
+</article>
+<article class="kural" id="plusZero"><header><h3>Measure ending with &quot;+ 0&quot;</h3><a class="kk" href="#plusZero"><code>plusZero</code></a></header>
+<p>It returns zero instead of blank, so items without data fill the table and the visual slows down. If only a card needs it, make a separate measure.</p>
+</article>
+<article class="kural" id="visibleKey"><header><h3>Key column visible in the field list</h3><a class="kk" href="#visibleKey"><code>visibleKey</code></a></header>
+<p>If a report author drags this column, items without transactions are missing and the filter does not reach other tables. Hide it so the column of the other table is used.</p>
+</article>
+<article class="kural" id="hiddenSpace"><header><h3>Invisible space at the start or end of the name</h3><a class="kk" href="#hiddenSpace"><code>hiddenSpace</code></a></header>
+<p>It looks like two items have the same name, and the name does not match in formulas or source mapping. Type the name again.</p>
+</article>
+<article class="kural" id="sameFormula"><header><h3>Measures with exactly the same formula and format</h3><a class="kk" href="#sameFormula"><code>sameFormula</code></a></header>
+<p>When one is changed and the other forgotten, the same name shows two different numbers. Keep one and point the users of the others to it.</p>
+</article>
+<article class="kural" id="extCase"><header><h3>Filter on the extension skips capital letters</h3><a class="kk" href="#extCase"><code>extCase</code></a></header>
+<p>Power Query is case sensitive: with &quot;.csv&quot;, REPORT.CSV is not read and there is no warning. Write Text.Lower([Extension]) = &quot;.csv&quot;.</p>
+</article>
+<article class="kural" id="snowflake"><header><h3>Table linked in steps</h3><a class="kk" href="#snowflake"><code>snowflake</code></a></header>
+<p>The filter passes through two relationships and the field list is scattered. You can merge the small table into the one it is linked to in Power Query.</p>
+</article>
+<article class="kural" id="emptyCalcGroup"><header><h3>Calculation group without items</h3><a class="kk" href="#emptyCalcGroup"><code>emptyCalcGroup</code></a></header>
+<p>It does nothing, yet it turns off automatic totals for columns. Add an item or delete it.</p>
+</article>
+<article class="kural" id="noDesc"><header><h3>Measure without a description</h3><a class="kk" href="#noDesc"><code>noDesc</code></a></header>
+<p>Descriptions help whoever takes over the report, and Copilot. Start with the most used ones.</p>
+</article>
+<article class="kural" id="noAlt"><header><h3>Visual without alternative text</h3><a class="kk" href="#noAlt"><code>noAlt</code></a></header>
+<p>People who use a screen reader learn what the visual shows from this text. Write one sentence under Format → General → Alt text.</p>
+</article>
+<article class="kural" id="manyPages"><header><h3>Report with more than 10 pages</h3><a class="kk" href="#manyPages"><code>manyPages</code></a></header>
+<p>Readers struggle to find what they need, and the report is probably doing several jobs. Split it by topic or move details to a drill-through page. Hidden pages are not counted.</p>
+</article>
+<article class="kural" id="crowdedVisual"><header><h3>Chart with more than 6 fields</h3><a class="kk" href="#crowdedVisual"><code>crowdedVisual</code></a></header>
+<p>Many fields make a chart hard to read and its query heavier. Split it into two visuals or move fields to the tooltip. Tables and matrices are not counted.</p>
+</article>
+<article class="kural" id="manyTopN"><header><h3>Page with a Top N filter on more than four visuals</h3><a class="kk" href="#manyTopN"><code>manyTopN</code></a></header>
+<p>A Top N filter runs an extra query for each visual. Rank in a measure or use fewer visuals.</p>
+</article>
+<article class="kural" id="manyAdvanced"><header><h3>Page with an advanced filter on more than four visuals</h3><a class="kk" href="#manyAdvanced"><code>manyAdvanced</code></a></header>
+<p>When the same condition is written on each visual, changing one leaves the others behind. Move the shared condition to the page filter.</p>
+</article>
+<article class="kural" id="tallPage"><header><h3>Tall page that does not fit the screen</h3><a class="kk" href="#tallPage"><code>tallPage</code></a></header>
+<p>Visuals at the bottom are missed at first sight, or the page shrinks and becomes hard to read. Split the page in two.</p>
+</article>
+<article class="kural" id="ownColor"><header><h3>Colour typed by hand instead of the theme</h3><a class="kk" href="#ownColor"><code>ownColor</code></a></header>
+<p>When the theme changes, these visuals keep the old colour. Pick one of the theme colours in the Format pane.</p>
+</article></section>
+</main>
+<section class="kekip"><h2>Turn a rule off, accept a finding</h2><p>Put measure-sieve.json next to the model. A rule you turn off appears nowhere; a finding you keep on purpose stays in a separate list with its reason. <a href="https://github.com/ysfdurak/measure-sieve/blob/main/docs/EKIP_AYARLARI.md">Team settings (Turkish)</a></p>
+<pre>{ "off": ["noDesc"], "accepted": [{ "rule": "bidi", "item": "*", "reason": "Both directions are needed by contract" }] }</pre></section>
+<footer class="bar"><a href="https://github.com/ysfdurak/measure-sieve">GitHub</a><a href="https://ysfdurak.com">ysfdurak.com</a></footer>
+</div><script src="js/kurallar.js" type="module"></script></body></html>

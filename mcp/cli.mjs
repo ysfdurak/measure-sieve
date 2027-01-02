@@ -20,6 +20,7 @@ import { nodeLabel, norm, CANDIDATE, notFullyRead } from '../web/js/core.js';
 import { checkedHealth, acceptedFor, nodeKeys, itemKey, ruleTitle, ruleWhy, ruleLevel, problemNote, skipText } from '../web/js/settings.js';
 import { proposeFixes, fixText } from '../web/js/fixes.js';
 import { healthItems, missingNames } from '../web/js/docview.js';
+import { HEALTH_RULES } from '../web/js/health.js';
 import { makeT, noteText, reasonText } from '../web/js/i18n.js';
 import { redactedView, redactSecrets } from '../web/js/redact.js';
 
@@ -116,7 +117,7 @@ if (gosterilen.length > 60) yaz(`… ve ${gosterilen.length - 60} bulgu daha`, `
 if (opt.json) await fs.writeFile(opt.json, JSON.stringify({ tool: 'measure-sieve', version: 1, date: new Date().toISOString(), models: modeller, counts: { high: say('high'), medium: say('medium'), info: say('info') }, accepted: kabul, skippedRules: atlanan, findings }, null, 1));
 if (opt.sarif) {
   const kurallar = [...new Map(findings.map(f => [f.rule, f])).values()];
-  await fs.writeFile(opt.sarif, JSON.stringify({ $schema: 'https://json.schemastore.org/sarif-2.1.0.json', version: '2.1.0', runs: [{ tool: { driver: { name: 'Measure Sieve', informationUri: 'https://measure-sieve.ysfdurak.com', rules: kurallar.map(f => ({ id: f.rule, shortDescription: { text: f.title }, fullDescription: { text: f.why }, defaultConfiguration: { level: { high: 'error', medium: 'warning', info: 'note' }[f.severity] } })) } },
+  await fs.writeFile(opt.sarif, JSON.stringify({ $schema: 'https://json.schemastore.org/sarif-2.1.0.json', version: '2.1.0', runs: [{ tool: { driver: { name: 'Measure Sieve', informationUri: 'https://measure-sieve.ysfdurak.com', rules: kurallar.map(f => ({ id: f.rule, ...(HEALTH_RULES.some(([k]) => k === f.rule) ? { helpUri: `https://measure-sieve.ysfdurak.com/${L('kurallar', 'rules')}#${f.rule}` } : {}), shortDescription: { text: f.title }, fullDescription: { text: f.why }, defaultConfiguration: { level: { high: 'error', medium: 'warning', info: 'note' }[f.severity] } })) } },
     results: findings.map(f => ({ ruleId: f.rule, level: { high: 'error', medium: 'warning', info: 'note' }[f.severity], message: { text: `${f.title}: ${f.item}. ${f.why}` }, partialFingerprints: { measureSieve: f.key }, locations: [{ physicalLocation: { artifactLocation: { uri: encodeURI(f.file) }, region: { startLine: f.line } } }] })) }] }, null, 1));
 }
 if (opt.md) {

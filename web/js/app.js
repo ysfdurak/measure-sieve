@@ -6,7 +6,7 @@ import { sampleEntries, sampleName } from './sample.js';
 import { cleanupPlan, buildCleanFiles, verifyCopy, packCopy } from './clean.js';
 import { buildLineage } from './lineage.js';
 import { explainAll } from './explain.js';
-import { docHeadHtml, docTabsHtml, docBodyHtml, exportHtml, defaultStart, DOC_TABS, sampleByStatus, cleanResultHtml, listed, sieveHtml, mapStep, docFileName, mbText, sameExtraction, missingNames, resultTsv, scriptWarning, pendingEdits } from './docview.js';
+import { proofHtml, docHeadHtml, docTabsHtml, docBodyHtml, exportHtml, defaultStart, DOC_TABS, sampleByStatus, cleanResultHtml, listed, sieveHtml, mapStep, docFileName, mbText, sameExtraction, missingNames, resultTsv, scriptWarning, pendingEdits } from './docview.js';
 import { proposeFixes } from './fixes.js';
 import { bpaList } from './bpa.js';
 import { parseSettings, mergeSettings, settingsText, emptySettings, checkedHealth, acceptedFor, nodeKeys, itemKey, problemNote, isSettingsPath, SETTINGS_FILE } from './settings.js';
@@ -579,6 +579,15 @@ document.addEventListener('click', e => {
   if (el.id === 'setLoad') { $('#setInput').click(); return; }
   if (el.id === 'setSave' && host && !state.live.busy) { U.msg = U.err = ''; state.setSent = settingsText(state.settings || emptySettings()); liveBusy('save'); send({ is: 'ayar', metin: state.setSent, onceki: state.desk ? state.desk.ayar : null }); }
 });
+// Sağlık: formülü bulgunun altında aç, konuya git, bulgularda ara
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-fx],[data-hg]'); if (!b || !state.view) return;
+  if (b.dataset.hg) { const h = document.getElementById('hg-' + b.dataset.hg); if (h) { h.focus({ preventScroll: true }); h.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); } return; }
+  const li = b.closest('li'), eski = li.querySelector('pre.hfx'), n = state.view.nodes[+b.dataset.fx]; b.setAttribute('aria-expanded', String(!eski)); b.textContent = t(eski ? 'hl.fx' : 'hl.fxHide');
+  if (eski) { eski.remove(); return; } const pre = document.createElement('pre'); pre.className = 'dax hfx'; pre.tabIndex = 0; pre.innerHTML = proofHtml(n && n.expr, b.dataset.p); li.append(pre); const m = pre.querySelector('mark'); if (m) pre.scrollTop = Math.max(0, m.offsetTop - pre.offsetTop - 40);
+});
+let hFindWait = 0;
+document.addEventListener('input', e => { if (e.target.id !== 'hFind') return; const v = e.target.value; clearTimeout(hFindWait); hFindWait = setTimeout(() => { const at = $('#hFind') ? $('#hFind').selectionStart : v.length; state.setUi.q = v; renderDocBody(); const i = $('#hFind'); if (i) { i.focus(); i.setSelectionRange(at, at); } }, 180); });
 document.addEventListener('submit', e => {
   const f = e.target.closest('#okForm'); if (!f) return; e.preventDefault();
   const bul = checkedHealth(state.view).found.find(x => x.code === f.dataset.code); if (!bul) return;

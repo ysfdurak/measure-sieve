@@ -289,11 +289,21 @@ export function sizeLine(t, z) {
   const p = z.removable / z.total * 100, tr = t('doc.tab.health') === 'Sağlık', n = p > 0 && p < 1 ? '<1' : String(Math.round(p));
   return t('hl.sizeLead', { total: mbText(t, z.total), n: z.removableN, rem: mbText(t, z.removable), p: tr ? '%' + n : n + '%' }) + (z.auto ? ' ' + t('hl.sizeAuto', { a: mbText(t, z.auto) }) : '');
 }
+/** Bulgu satırında öğenin adı: ölçüde ad, sütunda Tablo[Sütun] (health.js ile aynı) */
+const healthName = n => (n.kind === 'column' ? `${n.table}[${n.name}]` : n.name);
+/** Formül; bulgunun gösterdiği parça boyanır. Boşluk farkı önemsizdir. p: "a && b", "a, b" ya da tek parça */
+export function proofHtml(expr, p) {
+  const s = String(expr || '').replace(/^\n+|\s+$/g, ''), at = [], low = []; for (let i = 0; i < s.length; i++) if (!/\s/.test(s[i])) { at.push(i); low.push(s[i].toLowerCase()); }
+  const L = low.join(''), on = []; if (L.length !== at.length) return esc(s); // küçük harfe çevrilince uzayan harf (İ): boyama kayar
+  const parts = String(p || '').split(/ (?:&&|\|\||→|≠) |, (?=['"\p{L}_[(])/u).map(x => x.replace(/…/g, '').replace(/\s+/g, '').toLowerCase()).filter(x => x.length > 2);
+  let from = 0; parts.forEach(x => { let k = L.indexOf(x, from); if (k < 0) k = L.indexOf(x); if (k >= 0) { on.push([at[k], at[k + x.length - 1] + 1]); from = k + x.length; } });
+  on.sort((a, b) => a[0] - b[0]); let out = '', i = 0; for (const [b, e] of on) { if (b < i) continue; out += esc(s.slice(i, b)) + '<mark>' + esc(s.slice(b, e)) + '</mark>'; i = e; } return out + esc(s.slice(i));
+}
 /** live: Power BI Desktop penceresindeki durum ({ ask, busy, undo, undoKind, msg, err }); tarayıcıda yoktur, düğme çıkmaz. */
 /** set: ekip ayarlarının ekrandaki durumu ({ ask, open, dirty, names, msg, err, host }). Yoksa (test, belge) düğmeler çıkmaz. */
 export function healthHtml(t, R, live = null, set = null) {
   const { found, accepted, stale, skipped } = checkedHealth(R), z = modelSize(R), fixes = live && !notFullyRead(R) ? proposeFixes(R, found) : [];
-  const kural = R.settings ? R.settings.rules.length : 0;
+  const kural = R.settings ? R.settings.rules.length : 0, q = String((set && set.q) || '').trim().toLocaleLowerCase('tr'), bul = x => String(x).toLocaleLowerCase('tr').includes(q);
   const fixBox = f => {
     const list = fixes.filter(x => x.code === f.code); if (!live || !FIXABLE.includes(f.code)) return '';
     const rest = new Set(f.nodes).size - list.length, partial = f.code === 'divide' && rest > 0 ? `<p class="muted fs13">${esc(t('fix.partial', { n: rest }))}</p>` : '';
@@ -304,11 +314,13 @@ export function healthHtml(t, R, live = null, set = null) {
   };
   const why = (f, i) => `<form class="okform" id="okForm" data-code="${esc(f.code)}" data-i="${i}"><label>${esc(t('set.reason'))}<input id="okReason" type="text" maxlength="300" autocomplete="off"></label><label>${esc(t('set.until'))}<input id="okUntil" type="date"></label>
       <div class="btns"><button class="btn primary" type="submit">${esc(t('set.ok'))}</button><button class="btn" type="button" id="okNo">${esc(t('set.no'))}</button></div></form>`;
-  const satir = (f, x, i) => (!set ? `<li>${esc(x)}</li>` : `<li>${esc(x)} <button class="okbtn" type="button" data-ok="${esc(f.code)}" data-i="${i}" aria-label="${esc(t('set.btn') + ': ' + x)}">${esc(t('set.btn'))}</button>${set.ask === f.code + '|' + i ? why(f, i) : ''}</li>`);
+  const fxOf = (f, i) => { const k = f.at && f.at.length === f.items.length ? f.at[i] : f.items.length === f.nodes.length ? f.nodes[i] : null, n = k == null ? null : R.nodes[k]; return n && n.expr && String(n.expr).trim() ? n : null; };
+  const fx = (f, x, i) => { const n = fxOf(f, i); return !n ? '' : ` <button class="okbtn" type="button" data-fx="${n.id}" data-p="${esc(String(x).startsWith(healthName(n) + ': ') ? String(x).slice(healthName(n).length + 2) : '')}" aria-expanded="false" aria-label="${esc(t('hl.fx') + ': ' + healthName(n))}">${esc(t('hl.fx'))}</button>`; };
+  const satir = (f, x, i) => (!set ? `<li>${esc(x)}</li>` : `<li>${esc(x)}${fx(f, x, i)} <button class="okbtn" type="button" data-ok="${esc(f.code)}" data-i="${i}" aria-label="${esc(t('set.btn') + ': ' + x)}">${esc(t('set.btn'))}</button>${set.ask === f.code + '|' + i ? why(f, i) : ''}</li>`);
   const card = f => {
-    const list = healthItems(t, f), shown = list.slice(0, HEALTH_CAP);
-    return `<details class="mcode hrule" data-rule="${esc(f.code)}"${(live && live.ask === f.code) || (set && set.open === f.code) ? ' open' : ''}><summary><b>${esc(ruleTitle(t, f))}</b> <span class="tag">${esc(f.n)}</span></summary>
-      ${ruleWhy(t, f) ? `<p class="fs135">${esc(ruleWhy(t, f))}</p>` : ''}<ul class="warnlist">${shown.map((x, i) => satir(f, x, i)).join('')}</ul>${list.length > shown.length ? `<p class="muted fs13">${esc(t('hl.more', { n: list.length - shown.length }))}</p>` : ''}${fixBox(f)}</details>`;
+    const hepsi = healthItems(t, f).map((x, i) => [x, i]), list = q && !bul(ruleTitle(t, f)) ? hepsi.filter(([x]) => bul(x)) : hepsi, shown = list.slice(0, HEALTH_CAP); if (q && !list.length) return '';
+    return `<details class="mcode hrule" data-rule="${esc(f.code)}"${(q && list.length < 40) || (live && live.ask === f.code) || (set && set.open === f.code) ? ' open' : ''}><summary><b>${esc(ruleTitle(t, f))}</b> <span class="tag">${esc(q ? list.length : f.n)}</span></summary>
+      ${ruleWhy(t, f) ? `<p class="fs135">${esc(ruleWhy(t, f))}</p>` : ''}<ul class="warnlist">${shown.map(([x, i]) => satir(f, x, i)).join('')}</ul>${list.length > shown.length ? `<p class="muted fs13">${esc(t('hl.more', { n: list.length - shown.length }))}</p>` : ''}${fixBox(f)}</details>`;
   };
   // Kabul edilenler kaybolmaz: nedeniyle burada durur, buradan geri alınır
   const adOf = a => { const h = accepted.find(k => k.by === a); return h ? ruleTitle(t, h.f) : a.rule; }, byler = [...new Set(accepted.map(k => k.by))];
@@ -320,12 +332,15 @@ export function healthHtml(t, R, live = null, set = null) {
     ${done}${bos}${atla}${set.names.length ? `<p class="muted fs13">${esc(t('set.from', { names: set.names.join(', ') }))}</p>` : ''}${set.dirty ? `<p class="fs135" id="setDirty">${esc(t('set.dirty', { n: set.dirty }))}</p>` : ''}
     <div id="setMsg" role="status">${set.err ? `<div class="impact warn"><b>${esc(set.err)}</b></div>` : set.msg ? `<div class="impact"><b>${esc(set.msg)}</b></div>` : ''}</div>
     <div class="btns">${set.host ? `<button class="btn${set.dirty ? ' primary' : ''}" type="button" id="setSave" ${live && live.busy ? 'disabled' : ''}>${esc(t('set.save'))}</button>` : ''}<button class="btn${set.dirty && !set.host ? ' primary' : ''}" type="button" id="setDown">${esc(t('set.down'))}</button><button class="btn" type="button" id="setLoad">${esc(t('set.load'))}</button></div>`;
-  const groups = ['custom', ...HEALTH_GROUPS, 'bpa'].map(g => { const fs = found.filter(f => f.group === g); return fs.length ? `<h3>${esc(t('hl.g.' + g))}</h3>${fs.map(card).join('')}` : ''; }).join('');
+  const konu = ['custom', ...HEALTH_GROUPS, 'bpa'].map(g => [g, found.filter(f => f.group === g)]).filter(([, fs]) => fs.length);
+  const groups = konu.map(([g, fs]) => { const h = fs.map(card).join(''); return h ? `<h3 id="hg-${g}" tabindex="-1">${esc(t('hl.g.' + g))}</h3>${h}` : ''; }).join('') || (q ? `<p class="muted" role="status">${esc(t('hl.findNone'))}</p>` : '');
+  // Büyük modelde yüzlerce satır olur: konu özeti ve arama
+  const bar = !set || found.length < 2 ? '' : `<div class="hbar"><nav aria-label="${esc(t('hl.jump'))}">${konu.map(([g, fs]) => `<button class="okbtn" type="button" data-hg="${g}">${esc(t('hl.g.' + g))} <b>${fs.reduce((a, f) => a + f.n, 0)}</b></button>`).join('')}</nav><label class="hfind"><span class="vh">${esc(t('hl.find'))}</span><input type="search" id="hFind" autocomplete="off" placeholder="${esc(t('hl.find'))}" value="${esc(set.q || '')}"></label></div>`;
   const size = !z ? `<p class="muted">${esc(t('hl.sizeNone'))}</p>` : `<p>${esc(sizeLine(t, z))}</p>
     <div class="tablewrap"><table class="dtable"><thead><tr><th>${esc(t('tab.column'))}</th><th class="num">${esc(t('hl.th.size'))}</th><th>${esc(t('hl.th.state'))}</th></tr></thead><tbody>${z.top.map(i => R.nodes[i]).map(n => `<tr><td>${esc(nodeText(n))}</td><td class="num">${esc(mbText(t, n.size))}</td><td>${esc(t('st.' + n.status))}</td></tr>`).join('')}</tbody></table></div><p class="muted fs13">${esc(t('hl.sizeNote'))}</p>`;
   const undo = live && live.undo && live.undoKind === 'duzelt' ? `<div class="btns"><button class="btn" type="button" id="fixUndo" ${live.busy ? 'disabled' : ''}>${esc(t('fix.undo', { n: live.undo }))}</button></div>` : '';
   const msg = !live ? '' : live.err ? `<div class="impact warn" role="alert"><b>${esc(live.err)}</b></div>` : live.msg ? `<div class="impact" role="status"><b>${esc(live.msg)}</b></div>` : '';
-  return `${msg}${undo}<p class="muted">${esc(found.length ? t('hl.lead', { n: found.length, r: HEALTH_RULES.length + kural }) : t('hl.clean', { r: HEALTH_RULES.length + kural }))}</p>${groups}${team}<h3>${esc(t('hl.size'))}</h3>${size}`;
+  return `${msg}${undo}<p class="muted">${esc(found.length ? t('hl.lead', { n: found.length, r: HEALTH_RULES.length + kural }) : t('hl.clean', { r: HEALTH_RULES.length + kural }))}${set ? ` <a href="https://measure-sieve.ysfdurak.com/${t('doc.tab.health') === 'Sağlık' ? 'kurallar' : 'rules'}" target="_blank" rel="noopener">${esc(t('hl.rules'))}</a>` : ''}</p>${bar}${groups}${team}<h3>${esc(t('hl.size'))}</h3>${size}`;
 }
 
 /* ---------------------------------------------------------------- Düzenle (yalnız Desktop penceresi) */
