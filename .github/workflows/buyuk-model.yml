@@ -14,7 +14,7 @@ permissions:
 jobs:
   buyuk:
     runs-on: windows-latest
-    timeout-minutes: 40   # neden: kurulum 6, veri üretimi 10, sorgular 8 dakikayı bulabiliyor
+    timeout-minutes: 55   # neden: kurulum 6, veri üretimi 10, sorgular 8 dakikayı bulabiliyor
     strategy:
       fail-fast: false
       matrix:

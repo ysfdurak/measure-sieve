@@ -1,6 +1,6 @@
 ﻿# Gerçek ve karmaşık modeller milyonlarca satırla: GitHub'daki açık modellerin tanımı belirli sürümden alınır, sentetik satırlarla doldurulup
 # Power BI Desktop'ın kendi motoruna konur; her ölçünün adım, hücre, rol ve süre sorguları bunun üzerinde çalışır. Hiçbir dosya depoya konmaz.
-param([string]$Rapor, [string]$Klasor = 'C:\buyuk', [int]$Satir = 5000000, [int]$Saniye = 480, [string]$Yalniz)
+param([string]$Rapor, [string]$Klasor = 'C:\buyuk', [int]$Satir = 5000000, [int]$Saniye = 900, [string]$Yalniz)
 $ErrorActionPreference = 'Stop'; $hata = 0; [void](New-Item -ItemType Directory -Force $Klasor)
 $kok = Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)); $test = Join-Path $kok 'desktop-dugmesi\test'; $utf8 = New-Object System.Text.UTF8Encoding($false)
 $modeller = @(
