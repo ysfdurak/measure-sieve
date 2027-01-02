@@ -23,6 +23,7 @@ test('sütun çıkarma adımı: let biçimi, satır sonu yorumu, tırnaklı ad, 
   const a = removeColumnsStep('let\n    Kaynak = X,\n    #"Son adım" = Y(Kaynak) // in the end\nin\n    #"Son adım"', ['A "b"', 'C'], 'Çıkarıldı');
   assert.equal(a, 'let\n    Kaynak = X,\n    #"Son adım" = Y(Kaynak) // in the end\n    ,\n    #"Çıkarıldı" = Table.RemoveColumns(#"Son adım", {"A ""b""", "C"}, MissingField.Ignore)\nin\n    #"Çıkarıldı"');
   assert.match(removeColumnsStep(a, ['D'], 'Çıkarıldı'), /#"Çıkarıldı 2" = Table\.RemoveColumns\(#"Çıkarıldı", \{"D"\}/);
+  const t0 = performance.now(); removeColumnsStep('/*' + '*//*'.repeat(5000), ['x'], 'U'); assert.ok(performance.now() - t0 < 1000, 'bozuk yorumlu sorgu pencereyi dondurmaz'); assert.match(removeColumnsStep('/* not **/ // iki\nlet a = 1 in a', ['x'], 'U'), /^\/\* not \*\*\/ \/\/ iki\nlet a = 1,\n\s+#"U"/);
   assert.match(removeColumnsStep('let a = let b = 1 in b in a', ['x'], 'U'), /^let a = let b = 1 in b,\n\s+#"U" = Table\.RemoveColumns\(a, /);
   assert.match(removeColumnsStep('let x = 1 in Foo(x)', ['x'], 'U'), /^let\n {4}Onceki =\nlet x = 1 in Foo\(x\)\n {4},\n/);
 });

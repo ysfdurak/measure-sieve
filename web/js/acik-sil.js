@@ -6,7 +6,7 @@ const isImport = m => !m || /^import$/i.test(m), mText = s => '"' + String(s).re
 
 /** Sorgunun sonuna sütun çıkarma adımı ekler. let … in Ad biçimindeyse yeni adım olarak, değilse sorgunun tamamı sarılarak. */
 export function removeColumnsStep(m, cols, name) {
-  const kod = String(m).replace(/\s+$/, ''), d = /^(\s*(?:\/\/[^\n]*\n\s*|\/\*[\s\S]*?\*\/\s*)*let\b[\s\S]*\S)(\s+)in(\s+)(#"(?:[^"]|"")*"|[\p{L}_][\p{L}\p{N}_.]*)$/u.exec(kod), liste = `{${cols.map(mText).join(', ')}}, MissingField.Ignore`;
+  const kod = String(m).replace(/\s+$/, ''), d = /^(\s*(?:\/\/[^\n]*\n\s*|\/\*(?:[^*]|\*(?!\/))*\*\/\s*)*let\b[\s\S]*\S)(\s+)in(\s+)(#"(?:[^"]|"")*"|[\p{L}_][\p{L}\p{N}_.]*)$/u.exec(kod), liste = `{${cols.map(mText).join(', ')}}, MissingField.Ignore`;
   if (!d) return `let\n    Onceki =\n${kod}\n    ,\n    #${mText(name)} = Table.RemoveColumns(Onceki, ${liste})\nin\n    #${mText(name)}`;
   let ad = name; for (let i = 2; kod.includes(`#${mText(ad)}`); i++) ad = `${name} ${i}`;
   const son = d[1].slice(d[1].lastIndexOf('\n') + 1), virgul = son.includes('//') ? '\n    ,' : ',', bosluk = (/\n([ \t]+)\S[^\n]*$/.exec(d[1]) || [0, '    '])[1];
