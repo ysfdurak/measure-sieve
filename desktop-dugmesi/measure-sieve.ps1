@@ -242,7 +242,7 @@ function Read-Siblings($list, [string]$md, [string]$rep) {
       try {
         $by = ([System.IO.File]::ReadAllText($pb, $utf8) | ConvertFrom-Json).datasetReference.byPath.path
         if (-not $by -or [System.IO.Path]::GetFullPath((Join-Path $d $by)).TrimEnd('\', '/') -ne $md.TrimEnd('\', '/')) { continue }
-        $ad = Split-Path -Leaf $d; $i = 2; while ($used -contains $ad) { $ad = (Split-Path -Leaf $d) -replace '(\.Report)?$', " ($i)`$1"; $i++ }; $used += $ad
+        $ad = Split-Path -Leaf $d; $i = 2; while ($used -contains $ad) { $ad = ((Split-Path -Leaf $d) -replace '\.Report$', '') + " ($i).Report"; $i++ }; $used += $ad
         $tmp = New-Object System.Collections.ArrayList; Read-Folder $tmp $d $ad '(?<!definition\.pbir)(\.json)$'; Add-Entry $tmp "$ad/definition.pbir" ($utf8.GetBytes('{"version":"4.0","datasetReference":{"byPath":{"path":"../' + $leaf + '"}}}'))
         foreach ($e in $tmp) { [void]$list.Add($e) }; $script:yan += ($ad -replace '\.Report$', '')
       } catch { $script:yanEksik = $true }
