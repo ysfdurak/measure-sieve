@@ -14,4 +14,4 @@ jobs:
         run: |
           npm ci --prefix mcp --no-audit --no-fund
           choco install powerbi -y --no-progress | Select-Object -Last 3
-          powershell -NoProfile -ExecutionPolicy Bypass -File desktop-dugmesi\test\ad-degistir.ps1 -Klasor C:\ad
+          powershell -NoProfile -ExecutionPolicy Bypass -File desktop-dugmesi\test\pq-deneme.ps1 -Klasor C:\ad
