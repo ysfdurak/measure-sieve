@@ -64,7 +64,8 @@ def tarayici(br, adres, dil, en, goruntu):
     kontrol('İkinci basışta kapanır', p.locator('pre.hfx').count() == 0)
     p.fill('#hFind', '')
     p.wait_for_function("() => (document.querySelector('[data-rule=divide] .tag') || {}).textContent === '2'")
-    p.click('[data-rule=divide] summary')
+    if p.get_attribute('[data-rule=divide]', 'open') is None:   # arama açık bıraktıysa yeniden basmak kapatır
+        p.click('[data-rule=divide] summary')
     p.click('[data-ok=divide][data-i="0"]')
     kontrol('Neden kutusu açılır, odak içinde', odak('#okReason'))
     p.click('#okNo')
