@@ -12,7 +12,7 @@ Bu belge, projeyi anlatabilmen ve sorulara cevap verebilmen için yazıldı. Kod
 | Depo | github.com/ysfdurak/measure-sieve · Apache-2.0 |
 | Durum | 1.5.0 (28 Aralık 2026); güncel durum `DURUM.md`'de |
 | Sunucu | Yok. Dosya tarayıcıda okunur, hiçbir yere gönderilmez |
-| Claude ile | Bilgisayarda çalışan MCP sunucusu, 11 araç |
+| Claude ile | Bilgisayarda çalışan MCP sunucusu, 12 araç |
 
 ## 1. Problem ve çözüm, bir cümlede
 
@@ -186,7 +186,7 @@ Soru: *"Silinen şeyler hiçbir görsele ulaşmıyorsa rakam neden değişsin?"*
 
 ## 10. MCP sunucusu
 
-`mcp/server.mjs`, aynı çekirdeği Claude'a on bir araçla açar: `modeli_tara`, `oge_detayi`, `soyagaci`, `devir_belgesi`, `silme_plani`, `olcu_adimlari` (ölçüyü adım adım sınar), `olcu_testleri` (beklenen değerler), `temiz_kopya_olustur`, `desktop_listele`, `degerleri_olc`, `degerleri_karsilastir`. Kurulum: [MCP.md](MCP.md).
+`mcp/server.mjs`, aynı çekirdeği Claude'a on iki araçla açar: `modeli_tara`, `oge_detayi`, `soyagaci`, `devir_belgesi`, `silme_plani`, `olcu_adimlari` (ölçüyü adım adım sınar), `olcu_testleri` (beklenen değerler), `gorsel_sureleri` (en yavaş görsel), `temiz_kopya_olustur`, `desktop_listele`, `degerleri_olc`, `degerleri_karsilastir`. Kurulum: [MCP.md](MCP.md).
 
 - **Neden yerel (stdio)?** Power BI dosyaları şirket verisi taşıyabilir. Sunucu kullanıcının bilgisayarında çalışır, ağa çıkmaz. VPS gerekmez.
 - **Neden yazma sınırlı?** Yapay zekânın asıl dosyayı değiştirmesini istemiyoruz. Tek yazan araç yeni bir kopya oluşturur, var olan dosyanın üzerine yazmaz.
@@ -411,6 +411,12 @@ Web ve MCP aynı modülleri kullanır; bu yüzden MCP'nin `devir_belgesi` aracı
 
 ### Değişiklik günlüğü
 
+- **2 Ocak 2027 · 1.12.0:** Adım adım sınama Power BI Desktop penceresinde açık raporda çalışır.
+  - **Nasıl?** Sayfa (`web/js/app.js` → `ask`) sorguyu pencere betiğine yollar, betik (`desktop-dugmesi/measure-sieve.ps1` → `Invoke-Dax`) Desktop'ın kendi motorunda çalıştırıp satırları geri verir. Sorgular sırayla gider; betik aynı anda tek iş yapar.
+  - **Neden yalnız EVALUATE?** Pencere modeli değiştirebilen bir bağlantıya sahip. Sorgu kapısından yalnız okuma geçsin diye metnin başı denetlenir; rol ve kullanıcı adı bağlantı metnine girdiği için `;` ve `=` taşıyan ad reddedilir.
+  - **Hücre.** Kırılımdaki satırın değerleri `CALCULATETABLE` ile süzgeç olur. Boşalan adım bir ölçüyse onun adımlarına inilir; "ilk nerede boşaldı" sorusunun cevabı böyle derinden gelir.
+  - **Süre neye denk?** Yalnız sorgu süresi: önbellek boşaltılır, motorun cevabı ölçülür. Çizim ve görsel süzgeci yoktur; sıralama için doğru, kullanıcının beklediği süre için değil.
+  - **Ders.** 1.11.0'da okunmayan yazı için "öteki aracın 2.082 görselinden 1.846'sı" yazıldı. 761'i üzerinde yazı olmayan düğmeydi: iki araç aynı yanlışı yapınca örtüşme başarı gibi görünür. Karşılaştırmadan önce öteki aracın bulgusu da doğru mu diye bakılır.
 - **2 Ocak 2027 · 1.11.0:** İş hatası kuralları (`web/js/is-hatasi.js`, 20 kural). Formül çalışır ama sayı yanlıştır.
   - **Nasıl bulundu?** Önce sınav yazıldı, sonra kural: gerçek modellere hata yerleştiren araç (`tools/hata-kaliplari.mjs`) bizim okuyucumuzu bilerek kullanmaz. Kullansaydı, yanlış okuduğumuz yerde sınav da aynı yanlışı yapardı.
   - **Çelişki nasıl anlaşılıyor?** Koşul, ayraç ve virgüle göre parçalara ayrılır; aynı sol taraf için sabitler karşılaştırılır. `x > 5 && x < 3` gibi aralıkların kesişimi boşsa koşul hiç sağlanmaz.

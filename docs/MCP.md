@@ -46,6 +46,9 @@ Claude Desktop'ta **Ayarlar › Geliştirici › Yapılandırmayı düzenle** il
 | `devir_belgesi` | Markdown devir belgesi (web'deki "Markdown indir" ile aynı); `kaydet` verilirse izinli klasöre yeni `.md` yazar | Yalnızca yeni `.md` |
 | `silme_plani` | Silme sırası, etkiler, Tabular Editor betiği ve Power Query adımı | Hayır |
 | `temiz_kopya_olustur` | Temizlenmiş kopyayı yazar (`X.temiz.pbit` ya da `klasör-temiz/`, veri önbelleği dahil) ve yapısal doğrulamayı çalıştırır. `raporlar`: aynı modele bağlı ayrı PBIX raporları; kullandıkları öğeler aday olmaz | Yalnızca yeni kopya |
+| `olcu_adimlari` | Ölçüyü adım adım sınar: değişken, pay, payda, süzgeçsiz sonuç. `suzgec` ile tek hücre, `derin` ile çağrılan ölçüler, `sure` ile adım süresi, `rol` ve `kullanici` ile başkasının göreceği değer; `yeni_formul` verilirse eski ile karşılaştırır. Desktop kapalıysa sorguyu verir | Hayır |
+| `olcu_testleri` | `measure-sieve.json` içindeki beklenen değerleri açık Desktop'ta sınar | Hayır |
+| `gorsel_sureleri` | Bütün görsellerin sorgu süresi, en yavaşı başta | Hayır |
 | `desktop_listele` | Açık Power BI Desktop pencerelerinin motor portları | Hayır |
 | `degerleri_olc` | Açık Desktop'ta görsellerin ve measure'ların değerlerini hesaplatıp kaydeder | Hayır |
 | `degerleri_karsilastir` | Aynı sorguları yeniden çalıştırıp kayıtla satır satır karşılaştırır | Hayır |
@@ -59,7 +62,7 @@ Claude Desktop'ta **Ayarlar › Geliştirici › Yapılandırmayı düzenle** il
 3. Claude'a: *"Değerleri karşılaştır."* → `degerleri_karsilastir` aynı sorguları tekrar çalıştırır ve farkları listeler.
 
 Ayrıntılar:
-- Sorgular yalnızca `EVALUATE` ile başlar; modele hiçbir değişiklik gönderilmez.
+- Sorgular yalnızca `EVALUATE` ile başlar (önünde yalnız o sorguya özgü `DEFINE MEASURE` olabilir); modele hiçbir değişiklik gönderilmez.
 - Bağlantı, Power BI Desktop ile gelen ADOMD istemcisiyle PowerShell üzerinden kurulur (`mcp/desktop.ps1`). DLL bulunamazsa `MEASURE_SIEVE_ADOMD` ortam değişkeniyle yolunu verebilirsin.
 - Her görsel için sütunlar + measure'lar `SUMMARIZECOLUMNS` ile en fazla 500 satır olarak hesaplanır; ayrıca her kullanılan measure'ın toplamı alınır. Görsel ve sayfa filtreleri uygulanmaz: amaç raporu birebir kopyalamak değil, önceki ve sonraki hâli karşılaştırmaktır.
 - Önceden de hata veren sorgular (ör. çok karmaşık görseller) karşılaştırmaya alınmaz ve ayrıca listelenir.

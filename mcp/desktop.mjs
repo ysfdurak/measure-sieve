@@ -12,49 +12,21 @@ import path from 'node:path';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { norm } from '../web/js/core.js';
+import { visualQueries } from '../web/js/sorgu-uret.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const qt = s => "'" + String(s).replace(/'/g, "''") + "'";
 const br = s => '[' + String(s).replace(/]/g, ']]') + ']';
-const col = n => qt(n.table) + br(n.name);
-const dstr = s => '"' + String(s).replace(/"/g, '""') + '"';
 
 /** Analiz sonucundan sorgu listesi üretir. Dönüş: [{ id, label, dax }] */
 export function buildQueries(res) {
-  const visuals = new Map();
-  res.items.forEach(n => n.usages.forEach(u => {
-    if (u.kind !== 'field' || !u.visual || typeof u.visual === 'string') return;
-    const k = [u.report, u.page, JSON.stringify(u.visual)].join('|');
-    if (!visuals.has(k)) visuals.set(k, { label: [u.report, u.page, u.visual.title || u.visual.type].filter(Boolean).join(' › '), cols: [], meas: [] });
-    const v = visuals.get(k);
-    if (n.kind === 'column' && !v.cols.includes(n)) v.cols.push(n);
-    if (n.kind === 'measure' && n.expr != null && !v.meas.includes(n)) v.meas.push(n);
-  }));
-  const qs = [];
-  let i = 0;
-  visuals.forEach(v => {
-    i++;
-    if (!v.cols.length && !v.meas.length) return;
-    const ms = v.meas.map((m, j) => `${dstr('m' + (j + 1))}, ${br(m.name)}`);
-    let dax;
-    if (!v.cols.length) dax = `EVALUATE ROW(${ms.join(', ')})`;
-    else {
-      const cs = v.cols.map(col);
-      const inner = `SUMMARIZECOLUMNS(${[...cs, ...ms].join(', ')})`;
-      dax = `EVALUATE TOPN(500, ${inner}, ${cs.map(c => c + ', 1').join(', ')}) ORDER BY ${cs.join(', ')}`;
-    }
-    qs.push({ id: 'v' + i, label: v.label, dax });
-  });
   // Her kullanılan measure'ın toplamı (görsel kurulamayan durumlar için ek güvence)
-  res.items.filter(n => n.kind === 'measure' && n.expr != null && (n.status === 'used' || n.status === 'indirect')).forEach((m, j) => {
-    qs.push({ id: 't' + j, label: `[${m.name}]`, dax: `EVALUATE ROW("v", ${br(m.name)})` });
-  });
-  return qs;
+  return [...visualQueries(res).map(({ id, label, dax }) => ({ id, label, dax })), ...res.items.filter(n => n.kind === 'measure' && n.expr != null && (n.status === 'used' || n.status === 'indirect')).map((m, j) => ({ id: 't' + j, label: `[${m.name}]`, dax: `EVALUATE ROW("v", ${br(m.name)})` }))];
 }
 
 /** PowerShell köprüsünü çalıştırır. Veri UTF-8 geçici dosyalarla taşınır. */
-export async function runQueries(port, queries, { timeoutMs = 300000 } = {}) {
-  const j = await runPs('desktop.ps1', { port, queries: queries.map(q => ({ id: q.id, dax: q.dax })) }, timeoutMs);
+/** role/user: sorgular o rol ya da kullanıcı gibi çalışır · cold: her sorgudan önce motorun önbelleği boşaltılır (veri ve model değişmez) */
+export async function runQueries(port, queries, { timeoutMs = 300000, role = '', user = '', cold = false } = {}) {
+  const j = await runPs('desktop.ps1', { port, role, user, cold, queries: queries.map(q => ({ id: q.id, dax: q.dax })) }, timeoutMs);
   return j.results;
 }
 

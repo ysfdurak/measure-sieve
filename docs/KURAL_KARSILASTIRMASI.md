@@ -12,15 +12,17 @@ Aşağıdaki iş hatası sınavında kalıpları biz seçtik. Burada tersi: dosy
 | | 2.187 bulgusunun tamamı, yalnız bizim kurallarla | 699 | **752 (%34)** |
 | | tamamı, yerleşik Microsoft kuralları da açıkken | 1.803 | **1.856 (%85)** |
 | | okunmayan yazı: 30 bulgusu | 1 | **30** |
-| Öteki araç, 357 gerçek raporda | okunmayan yazı gösteren 2.082 görselin | 726 | **1.846 (%89)** |
+| Öteki araç, 357 gerçek raporda | okunmayan yazı: üzerinde yazı olan 1.321 görselin | 1.085 (1.11.0) | **1.150 (%87, 1.12.0)** |
 | PBI Inspector: "fails" raporundaki 11 temel kural | | 10 | **10** |
 
 - **Sonradan iyileşen sayı bağımsız değildir:** 16 → 47, kaçanlar görülüp kural yazıldıktan sonraki sonuçtur. Bağımsız olan ilk sayıdır.
 - **Bilerek almadıklarımız (4):** tarihe 30 ya da 90 gün eklemek (vade hesabı da böyle yazılır), iki katlı IF, `COALESCE ( x, 0 )`. Sonuncusu denendi, gerçek modellerde 425 uyarı getirdi ve geri alındı; öteki araçta da varsayılan kapalıdır.
 - **%32 neden düşük?** Öteki aracın 2.187 bulgusunun 553'ü eksik açıklama, 467'si biçim. Biz açıklamayı yalnız rapordaki ölçülerde ararız, otomatik tarih tablolarını ve gizli nesneleri saymayız. Biçim kurallarını isteyen ekip Microsoft kurallarını tek kutuyla açar.
-- **Okunmayan yazıda kalan fark:** öteki araç düğmenin fare üzerindeyken aldığı renge, veri etiketine ve satıra göre değişen renge de bakıyor; biz bakmıyoruz. Yalnız bizim söylediğimiz 122 görselin çoğu alt başlık, eksen yazısı ve dolgulu düğme.
-- **Hata ayıklama ve ölçü sınaması:** DAX denetleyicisinde modele bağlanan bir hata ayıklayıcı var. Bizde sorgu üretilir; Desktop'ın sorgu görünümünde ya da MCP ile çalışır. Gerçek Power BI Desktop'ta sekiz ağır raporun 400 ölçüsünde 668 adım çalıştırıldı, hata yok; 40 bölmede pay ve payda sonuca eşit çıktı. Öteki aracın görsel hücresinden başlayıp ağaç çizen görünümü bizde yok.
-- **Hâlâ bizde olmayan:** gerçek kullanıcı ya da rol adına çalıştırma, sorgu süresi ölçme.
+- **Düzeltme (2 Ocak 2027):** 1.11.0'da bu satır "2.082 görselin 1.846'sı" diyordu. Görsellerin 761'i, üzerinde hiç yazı olmayan düğmeydi: iki araç da aynı yersiz uyarıyı veriyordu, biz onu başarı saymıştık. Boş düğmeler çıkarıldı; 1.12.0 onları söylemiyor.
+- **Okunmayan yazıda kalan fark:** öteki araç veri etiketine, satıra göre değişen renge ve Power BI'ın varsayılan rengine de bakıyor. Yalnız bizim söylediğimiz 139 görselin çoğu dolgulu düğme, alt başlık ve eksen yazısı.
+- **Hata ayıklama ve ölçü sınaması:** DAX denetleyicisinde modele bağlanan bir hata ayıklayıcı var. Bizde sorgu üretilir; Desktop'ın sorgu görünümünde ya da MCP ile çalışır. Gerçek Power BI Desktop'ta sekiz ağır raporun 400 ölçüsünde 668 adım çalıştırıldı, hata yok; 40 bölmede pay ve payda sonuca eşit çıktı.
+- **1.12.0'da kapananlar:** rol ve kullanıcı adına çalıştırma, görsel ve adım süresi, görselin bir hücresinden başlayıp çağrılan ölçülere inme.
+- **Hâlâ bizde olmayan:** buluttaki (Fabric) modele bağlanma, motorun iç süreleri (formül ve depolama motoru ayrı), dosyadaki görsel süzgecini hücreye kendiliğinden uygulama.
 
 **Gerçek dosyalarda:** 2.430 model ve rapor grubunda bölme kuralından 49, FILTER kuralından 58 gereksiz uyarı kalktı. Yeni kurallardan en çok konuşan "tablosuz sütun yazımı" (1.108) düzen başlığındadır; yanlış sayı başlığındaki yeniler toplam 33 kez konuştu.
 

@@ -249,6 +249,8 @@ ul.plain code { font: 13px var(--f-mono); background: var(--code); padding: 1px 
 .by.author { color: var(--used); border-color: var(--used) }
 .stepbox { display: grid; gap: 8px; margin-top: 6px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 4px }
 .stepbox select { max-width: 100% }
+.stepopts { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center }
+.stepbox .lv1 { padding-left: 14px } .stepbox .lv2 { padding-left: 28px } .stepbox .lv3 { padding-left: 42px }
 .btns.sm .btn { padding: 4px 10px; font-size: 13px }
 .pagebox { background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 10px 14px; display: grid; gap: 6px }
 .pagebox .jump { font-weight: 500 }
