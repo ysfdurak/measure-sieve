@@ -455,13 +455,12 @@ function Backup-File {
 }
 function Get-Broken($model) { $b = @{}; foreach ($t in $model.Tables) { foreach ($m in $t.Measures) { if ($m.ErrorMessage) { $b[$m.Name] = $true } } }; return $b }
 # Açık modelde değişiklik: yalnız aşağıdaki türler. Eski değerler geri almak için saklanır. Hepsi tek kayıtta yapılır: biri olmazsa hiçbiri olmaz.
-$TAG = 'MeasureSieve_Bekliyor'
 function Find-Item($tb, $w) { switch ([string]$w.oge) { 'tablo' { $tb } 'sutun' { $tb.Columns.Find([string]$w.ad) } 'olcu' { $tb.Measures.Find([string]$w.ad) } default { throw 'tur' } } }
-function Get-Tag($o) { $a = $o.Annotations.Find($TAG); return @{ gizli = [bool]$o.IsHidden; not = $(if ($a) { [string]$a.Value } else { '' }) } }
+function Get-Tag($o) { $a = $o.Annotations.Find('MeasureSieve_Bekliyor'); return @{ gizli = [bool]$o.IsHidden; not = $(if ($a) { [string]$a.Value } else { '' }) } }
 function Set-Tag($o, $v) {
-  $o.IsHidden = [bool]$v.gizli; $a = $o.Annotations.Find($TAG)
+  $o.IsHidden = [bool]$v.gizli; $a = $o.Annotations.Find('MeasureSieve_Bekliyor')
   if (-not $v.not) { if ($a) { [void]$o.Annotations.Remove($a) }; return }
-  if (-not $a) { $ty = (Load-Tom $proc).types | Where-Object { $_.Name -eq 'Annotation' -and $_.Namespace -like '*Tabular' } | Select-Object -First 1; $a = [Activator]::CreateInstance($ty); $a.Name = $TAG; $a.Value = $v.not; [void]$o.Annotations.Add($a) } else { $a.Value = $v.not }
+  if (-not $a) { $ty = (Load-Tom $proc).types | Where-Object { $_.Name -eq 'Annotation' -and $_.Namespace -like '*Tabular' } | Select-Object -First 1; $a = [Activator]::CreateInstance($ty); $a.Name = 'MeasureSieve_Bekliyor'; $a.Value = $v.not; [void]$o.Annotations.Add($a) } else { $a.Value = $v.not }
 }
 function Update-Model($wanted) {
   $before = Get-Definition $bim

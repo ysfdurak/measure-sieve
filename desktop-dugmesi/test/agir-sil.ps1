@@ -16,6 +16,7 @@ try {
   if (@($q.asil.ogeler).Count) {
     [void](Tanim); $sw = [System.Diagnostics.Stopwatch]::StartNew(); $r = Remove-Tried $q.asil; Write-Host "  $(@($q.asil.ogeler).Count) öğe, $([math]::Round($sw.Elapsed.TotalSeconds, 1)) sn: $(Ozet $r)"; @($r.farkli) | Select-Object -First 8 | ForEach-Object { Write-Host "    $($_.ad): $($_.neden)" }
     K 'Adayların silinmesi hiçbir sayıyı değiştirmedi' $r.kesin 'kesinleşmedi'
+    K 'Sorguların çoğu süreye sığdı' ($r.atlanan -le $r.n) "$($r.atlanan) sorguya süre yetmedi"
   }
 } catch { Write-Host "HATA  $(Get-Message $_)"; Write-Host $_.ScriptStackTrace; $hata++ }
 if ($hata) { exit 1 }
