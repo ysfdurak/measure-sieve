@@ -799,14 +799,14 @@
       "id": "ms-30",
       "unite": "u7",
       "tur": "bosluk",
-      "soru": "MCP sunucusu Claude'a ___ araç açar; bunlardan yalnız biri dosya yazar.",
+      "soru": "MCP sunucusu Claude'a ___ araç açar; bunlardan yalnız ikisi yeni bir kopya yazar.",
       "secenekler": [
-        "12",
+        "13",
         "5",
         "9",
         "3"
       ],
-      "cevap": "12",
+      "cevap": "13",
       "anahtar": [
         "13|on üç"
       ],
