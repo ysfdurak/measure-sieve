@@ -34,6 +34,7 @@ m.tables = m.tables.filter(t => !/^(?:LocalDateTable|DateTableTemplate)_/.test(t
 for (const t of m.tables) {
   delete t.annotations; delete t.refreshPolicy; delete t.lineageTag; delete t.changedProperties; delete t.extendedProperties;
   for (const c of [...(t.columns || []), ...(t.measures || [])]) { delete c.annotations; delete c.variations; delete c.changedProperties; delete c.extendedProperties; delete c.relatedColumnDetails; delete c.alternateOf; }
+  delete t.excludeFromModelRefresh; // hesaplanmış tabloda bu işaretle model kurulmaz
   (t.columns || []).forEach(c => { delete c.sortByColumn; if (c.type === 'calculated' && tek.has(k(t.name, c.name))) { c.type = 'data'; delete c.expression; if (!c.dataType) c.dataType = 'string'; } }); // üretilen veri sıralama kuralına uymaz; ilişkinin "bir" ucu tekil olmalı
   if (hesap(t)) continue;
   const veri = (t.columns || []).filter(c => c.type !== 'calculated' && c.type !== 'rowNumber'), n = N.get(t.name); toplam += n;
