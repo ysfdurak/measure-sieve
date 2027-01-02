@@ -28,7 +28,7 @@ foreach ($u in $raporlar) {
   Write-Host "=== $no. $ad · $([math]::Round((Get-Item $yol).Length/1MB,1)) MB · açılış $acilis sn · başlık '$baslik' · port $port"; Ekran "$no"
   if (-not $port) { Write-Host 'HATA  Desktop raporu açmadı'; $hata++; Yazilar } else {
     $s = Measure-Command { & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $paket 'measure-sieve.ps1') -Server "localhost:$port" -Database 'x' -NoOpen -OutFile $sayfa 2>&1 | Out-String | Write-Host }
-    if (Test-Path $sayfa) { Write-Host "betik $([math]::Round($s.TotalSeconds,1)) sn · sayfa $([int]((Get-Item $sayfa).Length/1KB)) KB"; & node (Join-Path $kok 'desktop-dugmesi\test\karsilastir.mjs') $sayfa $yol; if ($LASTEXITCODE) { $hata++ }; & node (Join-Path $kok 'desktop-dugmesi\test\adimlar.mjs') $port $yol; if ($LASTEXITCODE) { $hata++ } } else { Write-Host 'HATA  sayfa üretilmedi'; $hata++ }
+    if (Test-Path $sayfa) { Write-Host "betik $([math]::Round($s.TotalSeconds,1)) sn · sayfa $([int]((Get-Item $sayfa).Length/1KB)) KB"; & node (Join-Path $kok 'desktop-dugmesi\test\karsilastir.mjs') $sayfa $yol; if ($LASTEXITCODE) { $hata++ }; & node (Join-Path $kok 'desktop-dugmesi\test\adimlar.mjs') $port $yol; if ($LASTEXITCODE) { $hata++ }; & node (Join-Path $kok 'desktop-dugmesi\test\sil-plan.mjs') $sayfa "$Klasor\$no-sil.json"; & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $kok 'desktop-dugmesi\test\agir-sil.ps1') -Port $port -Istek "$Klasor\$no-sil.json"; if ($LASTEXITCODE) { $hata++ } } else { Write-Host 'HATA  sayfa üretilmedi'; $hata++ }
   }
   Get-Process PBIDesktop, msmdsrv -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue; Start-Sleep 3; Remove-Item $yol -Force -ErrorAction SilentlyContinue
 }
