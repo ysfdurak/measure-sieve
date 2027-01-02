@@ -34,7 +34,7 @@ function Ac-Bak([string]$ad) {
 }
 # Üç ekranın yazıları karşılaştırılır: kırık kopyada asılda olmayan bir uyarı çıkmalı, yeni adlı kopyada yalnız ad farklı olmalı
 $asil = Ac-Bak 'asil'; $yeniY = Ac-Bak 'yeni'; $kirikY = Ac-Bak 'kirik'
-$f1 = @($yeniY | Where-Object { $asil -notcontains $_ -and $_ -notmatch "Yeni ad" }); $f2 = @($kirikY | Where-Object { $asil -notcontains $_ -and $_ -notmatch "Yeni ad" }); $ol = 'error|wrong|fix|detail|missing|can.t|cannot|invalid|problem'
+$f1 = @($yeniY | Where-Object { $asil -notcontains $_ -and $_ -notmatch "Yeni ad" }); $f2 = @($kirikY | Where-Object { $asil -notcontains $_ -and $_ -notmatch "Yeni ad" }); $ol = 'Visual error|error|wrong|fix|detail|missing|can.t|cannot|invalid|problem'
 Write-Host "--- yeni kopyada asılda olmayan $($f1.Count) yazı"; $f1 | Select-Object -First 25 | ForEach-Object { Write-Host "    $($_.Substring(0, [Math]::Min(160, $_.Length)))" }
 Write-Host "--- kırık kopyada asılda olmayan $($f2.Count) yazı"; $f2 | Select-Object -First 25 | ForEach-Object { Write-Host "    $($_.Substring(0, [Math]::Min(160, $_.Length)))" }
 $u1 = @($f1 | Where-Object { $_ -match $ol }); $u2 = @($f2 | Where-Object { $_ -match $ol })
