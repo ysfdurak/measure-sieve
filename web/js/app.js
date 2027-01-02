@@ -295,9 +295,21 @@ function planNow(R) { const k = [R, [...state.selected].sort().join(), lang]; if
 const liveCount = p => ['olcu', 'sutun', 'tablo'].filter(k => p.count(k)).map(k => t('live.n.' + k, { n: p.count(k) })).join(t('listSep'));
 function triedHtml(d) {
   const ek = [d.calismayan && t('live.t.bad', { n: d.calismayan }), d.oynak && t('live.t.vol', { n: d.oynak }), d.atlanan && t('live.t.skip', { n: d.atlanan })].filter(Boolean).join(' ');
-  return d.kesin ? `<div class="impact" role="status" id="liveTried"><b>${esc(d.n ? t('live.t.ok', { n: d.ayni + d.oynak, m: d.n }) : t('live.t.none'))}</b><span>${esc([t('live.t.filter'), ek].join(' '))}</span></div>`
+  return d.kesin ? `<div class="impact" role="status" id="liveTried"><b>${esc(d.n ? t('live.t.ok', { n: d.ayni + d.oynak, m: d.n }) : t('live.t.none'))}</b><span>${esc([t('live.t.filter'), ek].join(' '))}</span><span id="liveNext"><b>${esc(t('live.t.save'))}</b> ${esc(t('live.t.backup'))}</span></div>`
     : `<div class="impact warn" role="alert" id="liveTried"><b>${esc(t('live.t.diff', { n: d.fark }))}</b><ul class="warnlist">${d.farkli.map(f => `<li>${esc(f.ad)}: ${esc(f.neden)}</li>`).join('')}</ul></div>`;
 }
+/** Onay: yalnız ölçü silinirken kısa; veri taşıyan silmede kırmızı, neyin gideceği ve nasıl geri döneceği yazılı, yedek kutusu işaretlenmeden düğme açılmaz */
+function liveAskHtml(R, P) {
+  const boy = new Map(P.units.map((u, i) => [P.items[i], [...u.members].reduce((a, k) => a + (R.nodes[k].size || 0), 0)])), bas = (k, l) => `<li><b>${esc(t('live.n.' + k, { n: l.length }))}</b>: ${esc(l.slice(0, 60).map(x => (k === 'sutun' ? `${x.tablo}[${x.ad}]` : x.ad) + (boy.get(x) >= 102400 ? ` (${sizeText(boy.get(x))})` : '')).join(', '))}${l.length > 60 ? ' …' : ''}</li>`;
+  const grup = ['tablo', 'sutun', 'olcu'].map(k => [k, P.items.filter(x => x.tur === k).sort((a, b) => boy.get(b) - boy.get(a))]).filter(([, l]) => l.length), top = [...boy.values()].reduce((a, b) => a + b, 0), hesap = P.units.some(u => u.kind === 'node' && R.nodes[u.id].kind === 'column' && R.nodes[u.id].calculated);
+  const geri = [P.queries.length && t('live.w.col', { step: t('live.step') }), (P.count('tablo') || hesap) && t('live.w.tab'), t('live.w.other')].filter(Boolean);
+  return `<div class="impact ${P.data ? 'warn' : 'part'}" id="liveAsk" role="alertdialog" aria-labelledby="liveAskT"><b id="liveAskT">${esc(t(P.data ? 'live.askTitleData' : 'live.askTitle', { list: liveCount(P) }))}</b>
+    <details id="liveList" ${P.items.length <= 12 ? 'open' : ''}><summary>${esc(top >= 102400 ? t('live.listGain', { mb: sizeText(top) }) : t('live.list'))}</summary><ul>${grup.map(([k, l]) => bas(k, l)).join('')}</ul></details>
+    <ul>${(P.data ? geri : [t('live.askUndo'), t('live.w.other')]).map(x => `<li>${esc(x)}</li>`).join('')}</ul><small class="muted">${esc(t('live.w.try'))} ${esc(t('live.w.page'))}</small>
+    ${P.data ? `<label class="livebak"><input type="checkbox" id="liveBak"> ${esc(t('live.bak'))}</label>` : ''}
+    <div class="btns two"><button class="btn" type="button" id="liveNo">${esc(t('live.no'))}</button><button class="btn danger" type="button" id="liveYes" ${P.data ? 'disabled' : ''}>${esc(t(P.data ? 'live.yesData' : 'live.yes'))}</button></div></div>`;
+}
+document.addEventListener('change', e => { if (e.target.id === 'liveBak') $('#liveYes').disabled = !e.target.checked; });
 function liveHtml(R, plan) {
   const L = state.live, sz = plan.units.reduce((s, u) => s + [...u.members].reduce((a, i) => a + (R.nodes[i].size || 0), 0), 0), all = R.nodes.reduce((s, n) => s + (n.size || 0), 0);
   const gain = sz && all ? `<p class="gain" id="gain">${t('live.gain', { mb: esc(sizeText(sz)), p: esc(Math.max(1, Math.round(100 * sz / all))) })}</p>` : '';
@@ -306,8 +318,7 @@ function liveHtml(R, plan) {
   const undo = L.undo && L.undoKind !== 'duzelt' ? `<button class="btn" type="button" id="liveUndo" ${busy ? 'disabled' : ''}>${esc(t('live.undo', { n: L.undo }))}</button>` : '';
   const msg = L.err ? `<div class="impact warn" role="alert"><b>${esc(L.err)}</b></div>` : L.msg ? `<div class="impact" role="status"><b>${esc(L.msg)}</b></div>` : '';
   const tried = L.tried ? triedHtml(L.tried) : '', dis_ = P.skipped.length ? `<details class="skipped"><summary>${esc(t('live.skip', { n: P.skipped.length }))}</summary><ul>${P.skipped.slice(0, 40).map(x => `<li><b>${esc(x.label)}</b> · ${esc(t('lv.no.' + x.code))}</li>`).join('')}</ul></details>` : '';
-  const del = !ms.length ? '' : L.ask ? `<div class="impact part" id="liveAsk"><b>${esc(t('live.askTitle', { list: liveCount(P) }))}</b><span>${esc(t('live.askText'))} ${esc(t(P.data ? 'live.askData' : 'live.askUndo'))}</span>
-      <div class="btns two"><button class="btn danger" type="button" id="liveYes">${esc(t('live.yes'))}</button><button class="btn" type="button" id="liveNo">${esc(t('live.no'))}</button></div></div>`
+  const del = !ms.length ? '' : L.ask ? liveAskHtml(R, P)
     : `<button class="btn primary" type="button" id="liveDel" ${busy ? 'disabled' : ''}>${esc(t('live.del', { list: liveCount(P) }))}</button>`;
   return gain + msg + tried + dis_ + (del || undo ? `<div class="btns" id="live">${del}${undo}</div>` : '');
 }
@@ -329,7 +340,7 @@ document.addEventListener('click', e => {
   if (id === 'deskRefresh') { state.live.msg = ''; liveBusy('refresh'); send({ is: 'yenile' }); }
   if (id === 'liveDel') { state.live.ask = true; state.live.msg = state.live.err = ''; renderPanel(); $('#liveNo').focus(); }
   if (id === 'liveNo') { state.live.ask = false; renderPanel(); $('#liveDel').focus(); }
-  if (id === 'liveYes') { const P = planNow(state.res); if (!P.items.length) return; const kontrol = checkQueries(state.res, P, visualQueries(state.res)); liveBusy('delete'); send({ is: 'silDene', ogeler: P.items, sorgular: P.queries, kontrol }); }
+  if (id === 'liveYes') { const P = planNow(state.res), bak = $('#liveBak'); if (!P.items.length || (bak && !bak.checked)) return; const kontrol = checkQueries(state.res, P, visualQueries(state.res)); liveBusy('delete'); send({ is: 'silDene', ogeler: P.items, sorgular: P.queries, kontrol }); }
   // Sağlık bulgusunu açık modelde düzeltme: önce yapılacakların tamamı gösterilir, onaydan sonra gönderilir. Değerler maskelenmemiş sonuçtan alınır
   const fix = e.target.closest('[data-fix]'); if (fix) { state.live.fix = fix.dataset.fix; state.live.msg = state.live.err = ''; renderDocBody(); $('#fixNo').focus(); return; }
   if (id === 'fixNo') { const c = state.live.fix; state.live.fix = ''; renderDocBody(); const r = document.querySelector(`[data-rule="${c}"]`); if (r) { r.open = true; r.querySelector('[data-fix]').focus(); } }
