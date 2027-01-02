@@ -24,7 +24,7 @@ test('MCP: araçlar listelenir ve örnek PBIT taranır', async () => {
   await client.connect(new StdioClientTransport({ command: process.execPath, args: [path.join(here, '../mcp/server.mjs'), dir] }));
   try {
     const tools = (await client.listTools()).tools.map(t => t.name).sort();
-    assert.deepEqual(tools, ['degerleri_karsilastir', 'degerleri_olc', 'desktop_listele', 'devir_belgesi', 'modeli_tara', 'oge_detayi', 'silme_plani', 'soyagaci', 'temiz_kopya_olustur']);
+    assert.deepEqual(tools, ['degerleri_karsilastir', 'degerleri_olc', 'desktop_listele', 'devir_belgesi', 'modeli_tara', 'oge_detayi', 'olcu_adimlari', 'olcu_testleri', 'silme_plani', 'soyagaci', 'temiz_kopya_olustur']);
     // Belgele: soyağacı (görselden kaynağa, kaynaktan görsele) ve devir belgesi
     const up = (await client.callTool({ name: 'soyagaci', arguments: { yollar: [file], ad: 'Genel Bakış › Ürün Tablosu' } })).content[0].text;
     assert.match(up, /2 kaynaktan/); assert.match(up, /Excel dosyası: C:\\Ortak\\Satış\\Ürün Listesi\.xlsx/); assert.match(up, /SQL Server: sql-satis-01/);
@@ -43,6 +43,10 @@ test('MCP: araçlar listelenir ve örnek PBIT taranır', async () => {
     assert.match(det, /Brüt Kâr/);
     const plan = (await client.callTool({ name: 'silme_plani', arguments: { yollar: [file], dil: 'en' } })).content[0].text;
     assert.match(plan, /Measures\["Hedefe Uzaklık"\]\.Delete\(\);/);
+    // Adım adım sınama: sorgu döner, model değişmez; yeni formül verilirse eski ile karşılaştırır
+    const adim = async a => (await client.callTool({ name: 'olcu_adimlari', arguments: { yollar: [file], calistir: false, ...a } })).content[0].text;
+    assert.match(await adim({ olcu: 'Hedefe Uzaklık' }), /```dax[\s\S]*EVALUATE\nROW\(/); assert.match(await adim({ olcu: 'Hedefe Uzaklık', yeni_formul: '1 + 1' }), /NOT \( \[Eski\] == \[Yeni\] \)/); assert.match(await adim({ olcu: 'Böyle Bir Ölçü Yok' }), /böyle bir ölçü yok/);
+    assert.match((await client.callTool({ name: 'olcu_testleri', arguments: { yollar: [file] } })).content[0].text, /"tests" yazılmamış/);
     const outside = await client.callTool({ name: 'modeli_tara', arguments: { yollar: [os.homedir() === dir ? '/' : path.join(os.tmpdir(), '..')] } });
     assert.equal(outside.isError, true, 'izinli klasör dışı reddedilir');
   } finally { await client.close(); await rm(dir, { recursive: true, force: true }); }

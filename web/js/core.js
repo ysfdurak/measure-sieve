@@ -15,6 +15,7 @@
 //   unknown  Rapor yüklenmedi, karar verilemiyor
 
 import { modelFromPbix } from './pbix.js';
+import { faintText, tabOrderPages, pickTheme } from './okunurluk.js';
 
 export const STATUS_ORDER = ['unused', 'chain', 'review', 'indirect', 'used', 'unknown'];
 export const CANDIDATE = s => s === 'unused' || s === 'chain';
@@ -796,7 +797,7 @@ function pageStateOf(cfg, sec) {
   const v = cfg && cfg.visibility; if (v === 1 || v === 'HiddenInViewMode') return 'hidden';
   return 'normal';
 }
-function newReport(name) { return { name, refs: [], ext: [], pages: 0, visuals: 0, modelRef: null, pageOrder: [], unread: [], offPage: [], pageVisuals: {}, custom: [], types: [], popups: [], noData: [], nav: { secs: new Map(), names: new Set(), marks: [], buttons: [], active: null }, navBad: [], pinned: [], bare: [], cut: [], alt: {}, lim: {} }; }
+function newReport(name) { return { name, refs: [], ext: [], pages: 0, visuals: 0, modelRef: null, pageOrder: [], unread: [], offPage: [], pageVisuals: {}, custom: [], types: [], popups: [], noData: [], nav: { secs: new Map(), names: new Set(), marks: [], buttons: [], active: null, hid: [], seen: new Set(), groups: new Map() }, navBad: [], pinned: [], bare: [], cut: [], search: [], picked: [], faint: [], tabs: [], look: { pages: [], visuals: [] }, hid: [], alt: {}, lim: {} }; }
 const DECOR = /^(?:visual|textbox|shape|basicShape|image|actionButton|group|bookmarkNavigator|pageNavigator|)$/i;
 /** Yerleşik veri görselinde hiç alan yok: okuyucu boş çerçeve görür. Özel görsel ve düğme türleri alan istemeyebilir, sayılmaz. */
 const NEEDS_FIELD = /^(?:card|multiRowCard|kpi|gauge|tableEx|pivotTable|slicer|listSlicer|textSlicer|advancedSlicerVisual|cardVisual|pieChart|donutChart|funnel|treemap|map|filledMap|azureMap|ribbonChart|waterfallChart|scatterChart|lineChart|areaChart|stackedAreaChart|barChart|columnChart|(?:clustered|stacked|hundredPercentStacked)(?:Bar|Column)Chart|line(?:Clustered|Stacked)ColumnComboChart)$/;
@@ -835,8 +836,18 @@ function offPage(rep, page, w, h, v, visual) {
   if (![x, y, vw, vh, w, h].every(Number.isFinite) || !(w > 0) || !(h > 0)) return;
   if (x >= w || y >= h || x + vw <= 0 || y + vh <= 0) rep.offPage.push({ page, type: visual.type, title: visual.title });
   // Kenardan taşan veri görseli: genişliğinin ya da yüksekliğinin onda birinden çoğu sayfada yok
-  else if (!DECOR.test(visual.type || '')) { const pay = Math.max((Math.max(0, -x) + Math.max(0, x + vw - w)) / vw, (Math.max(0, -y) + Math.max(0, y + vh - h)) / vh); if (pay >= 0.1) rep.cut.push({ page, type: visual.type, title: visual.title, pct: Math.round(pay * 100) }); }
+  else if (!DECOR.test(visual.type || '') || visual.type === 'textbox') { const pay = Math.max((Math.max(0, -x) + Math.max(0, x + vw - w)) / vw, (Math.max(0, -y) + Math.max(0, y + vh - h)) / vh); if (pay >= 0.1) rep.cut.push({ page, type: visual.type, title: visual.title, pct: Math.round(pay * 100) }); }
 }
+/** Sayfa görünümü için not: yazı karşıtlığı ve klavye sırası rapor bitince, tema bilinince hesaplanır (okunurluk.js). */
+const lookPage = (rep, page, objects, gizli) => rep.look.pages.push({ page, objects, gizli });
+const lookVisual = (rep, page, visual, id, group, o, hidden, objects, boxes) => { const p = o || {}; rep.look.visuals.push({ page, id, group: group || '', type: visual.type || '', title: visual.title, x: +p.x, y: +p.y, w: +p.width, h: +p.height, tab: p.tabOrder == null ? NaN : +p.tabOrder, hidden, objects: objects || {}, boxes: boxes || {} }); };
+function lookDone(rep, collection, themes) { rep.faint = faintText(rep.look.pages, rep.look.visuals, pickTheme(collection, themes)); rep.tabs = tabOrderPages(rep.look.pages, rep.look.visuals); delete rep.look; }
+/** Dilimleyicinin arama kutusunda unutulmuş sözcük: okuyucu listenin yalnız bir bölümünü görür. Sözcüğün kendisi yazılmaz. */
+const searched = (rep, page, visual, v) => { if (/slicer/i.test(visual.type || '') && (Array.isArray(v && v.objects && v.objects.general) ? v.objects.general : []).some(g => { const s = g && g.properties && g.properties.selfFilter, q = s && (s.filter || s); return !!(q && Array.isArray(q.Where) && q.Where.length) && literalOf(g.properties.selfFilterEnabled) !== 'false'; })) rep.search.push({ page, type: visual.type, title: visual.title }); };
+/** Dilimleyici bir seçimle kaydedilmiş: rapor herkese o seçimle açılır */
+const pickedIn = (rep, page, visual, v) => { if (/slicer/i.test(visual.type || '') && (Array.isArray(v && v.objects && v.objects.general) ? v.objects.general : []).some(g => { const f = g && g.properties && g.properties.filter, q = f && (f.filter || f); return !!(q && Array.isArray(q.Where) && q.Where.length); }) && !rep.picked.includes(page)) rep.picked.push(page); };
+/** Gizli ama alanı olan görsel; hiçbir yer iminin durumunda geçmiyorsa okuyucu onu açamaz. */
+const hideNote = (rep, page, visual, id, group) => rep.nav.hid.push({ page, type: visual.type, title: visual.title, id, group });
 /** Araç ipucu ya da detaya inme sayfası okuyucunun sekmelerinde duruyor: tek başına açılınca süzgeçsiz görünür. */
 const popup = (rep, page, state, cfg) => { const v = cfg && cfg.visibility; if ((state === 'tooltip' || state === 'drill') && v !== 1 && v !== 'HiddenInViewMode') rep.popups.push({ page, state }); };
 /** "Verisi olmayan öğeleri göster" açık görsel */
@@ -869,14 +880,16 @@ function buttonAction(node, ctx, rep) {
   });
 }
 const isHid = cfg => { const v = cfg && cfg.visibility; return v === 1 || v === 'HiddenInViewMode'; };
-function noteBookmark(rep, b) { const e = b.explorationState || {}, o = b.options || {}; rep.nav.marks.push({ name: b.name, title: b.displayName || b.name || '', section: o.suppressActiveSection ? null : e.activeSection || null, targets: o.applyOnlyToTargetVisuals && Array.isArray(o.targetVisualNames) ? o.targetVisualNames : [] }); }
+function noteBookmark(rep, b) { const e = b.explorationState || {}, o = b.options || {}; Object.values(e.sections || {}).forEach(s => ['visualContainers', 'visualContainerGroups'].forEach(k => (function gez(z) { Object.entries(z || {}).forEach(([n, y]) => { const g = y && y.singleVisual && y.singleVisual.display && y.singleVisual.display.mode === 'hidden'; if (!o.suppressDisplay && !g && !(y && y.isHidden === true)) rep.nav.seen.add(n); if (y && y.children) gez(y.children); }); })(s && s[k]))); rep.nav.marks.push({ name: b.name, title: b.displayName || b.name || '', section: o.suppressActiveSection ? null : e.activeSection || null, targets: o.applyOnlyToTargetVisuals && Array.isArray(o.targetVisualNames) ? o.targetVisualNames : [] }); }
 /** Hedefi olmayan düğme, silinmiş sayfayı ya da görseli arayan yer imi, gizli açılış sayfası. Raporun bir parçası okunamadıysa "yok" denmez. */
 function navProblems(rep) {
+  if (!rep.unread.length) rep.hid = rep.nav.hid.filter(h => { let gizli = !h.group; if (rep.nav.seen.has(h.id)) return false; for (let g = h.group, n = 0; g && n < 20; n++) { const o = rep.nav.groups.get(g) || {}; if (rep.nav.seen.has(g)) return false; if (o.hid) gizli = true; g = o.up; } return gizli; }).map(({ page, type, title }) => ({ page, type, title }));
   const { secs, names, marks, buttons, active } = rep.nav, tam = !rep.unread.length && secs.size > 0, ids = new Set(marks.map(m => m.name));
   buttons.forEach(b => { if (b.target === null) return; const yok = b.target && tam && (b.type === 'PageNavigation' ? !secs.has(b.target) : b.type === 'Bookmark' && !ids.has(b.target)); if (!b.target || yok) rep.navBad.push({ code: 'deadButton', page: b.page, visual: b.visual, type: b.type, why: b.target ? 'gone' : 'empty' }); });
   if (!tam) return;
   marks.forEach(m => { if (m.section && !secs.has(m.section)) rep.navBad.push({ code: 'deadBookmark', title: m.title, why: 'page' }); else if (m.targets.length && !m.targets.some(t => names.has(t))) rep.navBad.push({ code: 'deadBookmark', title: m.title, why: 'visuals' }); });
   if (active && !secs.has(active)) rep.navBad.push({ code: 'openPage', why: 'gone', page: '' }); else if (active && secs.size > 1 && secs.get(active).hid) rep.navBad.push({ code: 'openPage', why: 'hidden', page: secs.get(active).name });
+  if (active && secs.has(active) && !secs.get(active).hid) { const ilk = rep.pageOrder.find(p => [...secs.values()].some(x => x.name === p && !x.hid)); if (ilk && ilk !== secs.get(active).name) rep.opens = secs.get(active).name; }
 }
 /** Gizli sayfalardan, görünen bir sayfadan (dolaylı da olsa) ulaşılanların durumunu düzeltir. */
 function reachPages(rep, links, hidden) {
@@ -955,7 +968,7 @@ function queryRefs(projections, ctx, rep) {
   });
 }
 /** Eski rapor biçimi: PBIT/PBIX içindeki Report/Layout ve PBIP'de X.Report/report.json */
-export function readLegacyReport(json, name) {
+export function readLegacyReport(json, name, themes = []) {
   const rep = newReport(name), links = [], hidden = new Set(), root = { page: null, state: 'normal', visual: null, kind: null };
   walk(embedded(json.filters, rep, `${name} › filters`), { ...root, kind: 'filter', visual: { type: 'reportFilter' } }, rep, {});
   walk(embedded(json.config, rep, `${name} › config`), root, rep, {});
@@ -966,15 +979,16 @@ export function readLegacyReport(json, name) {
   secs.forEach(sec => {
     rep.pages++;
     const page = sec.displayName || sec.name, cfg = embedded(sec.config, rep, page) || {}, state = pageStateOf(cfg, sec), pc = { page, state, visual: null, kind: null, sec: sec.name, links };
-    rep.nav.secs.set(sec.name, { name: page, hid: isHid(cfg) }); if (state === 'hidden') hidden.add(sec.name); popup(rep, page, state, cfg); sayfaBilgi(rep, page, sec, isHid(cfg) || state !== 'normal');
+    rep.nav.secs.set(sec.name, { name: page, hid: isHid(cfg) }); if (state === 'hidden') hidden.add(sec.name); popup(rep, page, state, cfg); sayfaBilgi(rep, page, sec, isHid(cfg) || state !== 'normal'); lookPage(rep, page, cfg.objects, isHid(cfg) || state !== 'normal');
     walk(embedded(sec.filters, rep, `${page} › filters`), { ...pc, kind: 'filter', visual: { type: 'pageFilter' } }, rep, {}); walk(cfg, pc, rep, {}); walk(sec.pageBinding, { ...pc, kind: 'filter' }, rep, {});
     (sec.visualContainers || []).forEach(v => {
       const at = `${page} › #${(sec.visualContainers || []).indexOf(v) + 1}`, vc0 = embedded(v.config, rep, at);
       const vc = vc0 || {}, sv = vc.singleVisual || (vc.singleVisualGroup ? { visualType: 'group' } : {}), visual = visualInfo(sv.visualType, sv.vcObjects, vc.name), c = { ...pc, visual }; if (vc.name) rep.nav.names.add(vc.name); const n0 = rep.refs.length;
       if (!vc.singleVisualGroup && !vc.parentGroupName) offPage(rep, page, sec.width, sec.height, v, visual);
-      if (!vc.singleVisualGroup) { countVisual(rep, page, sv.visualType, sv.display && sv.display.mode === 'hidden'); noData(rep, page, visual, sv); noteAlt(rep, page, sv.visualType, sv.vcObjects); gorselSinir(rep, page, visual, sv.projections, tryParse(v.filters) || v.filters, [sv.objects, sv.vcObjects]); } // grup bir görsel değil, içindekileri toplayan çerçevedir
+      { const g = vc.singleVisualGroup; lookVisual(rep, page, visual, vc.name || at, vc.parentGroupName, { ...(((vc.layouts || [])[0] || {}).position || {}), ...v }, (sv.display && sv.display.mode === 'hidden') || (!!g && g.isHidden === true), g ? g.objects : sv.objects, g ? g.objects : sv.vcObjects); }
+      if (!vc.singleVisualGroup) { countVisual(rep, page, sv.visualType, sv.display && sv.display.mode === 'hidden'); searched(rep, page, visual, sv); pickedIn(rep, page, visual, sv); noData(rep, page, visual, sv); noteAlt(rep, page, sv.visualType, sv.vcObjects); gorselSinir(rep, page, visual, sv.projections, tryParse(v.filters) || v.filters, [sv.objects, sv.vcObjects]); } // grup bir görsel değil, içindekileri toplayan çerçevedir
       if (sv.projections && !sv.prototypeQuery) queryRefs(sv.projections, c, rep);
-      walk(vc, c, rep, {}); walk(embedded(v.filters, rep, `${at} › filters`), { ...c, kind: 'filter' }, rep, {}); walk(embedded(v.query, rep, `${at} › query`), c, rep, {}); walk(embedded(v.dataTransforms, rep, `${at} › dataTransforms`), c, rep, {}); if (!sv.projections || !Object.values(sv.projections).some(x => x && x.length)) bare(rep, page, visual, n0);
+      walk(vc, c, rep, {}); walk(embedded(v.filters, rep, `${at} › filters`), { ...c, kind: 'filter' }, rep, {}); walk(embedded(v.query, rep, `${at} › query`), c, rep, {}); walk(embedded(v.dataTransforms, rep, `${at} › dataTransforms`), c, rep, {}); if (!sv.projections || !Object.values(sv.projections).some(x => x && x.length)) bare(rep, page, visual, n0); { const g = vc.singleVisualGroup, gizli = (sv.display && sv.display.mode === 'hidden') || (g && g.isHidden === true); if (g) rep.nav.groups.set(vc.name, { up: vc.parentGroupName, hid: gizli === true }); else if (!DECOR.test(sv.visualType || '') && rep.refs.length > n0 && (gizli || vc.parentGroupName)) hideNote(rep, page, visual, vc.name, gizli ? null : vc.parentGroupName); }
     });
   });
   // Detaya inme (drillthrough) ve araç ipucu parametreleri: alan çoğunlukla sayfa süzgecinde de yazar; yalnız burada geçen de kullanılıyordur
@@ -985,7 +999,7 @@ export function readLegacyReport(json, name) {
     tmp.unread.forEach(x => unreadable(rep, x));
     rep.refs.push(...tmp.refs.filter(x => !rep.refs.some(y => y.type === x.type && y.name === x.name && y.table === x.table)));
   });
-  navProblems(rep); reachPages(rep, links, hidden);
+  lookDone(rep, kok && kok.themeCollection, themes); navProblems(rep); reachPages(rep, links, hidden);
   return rep;
 }
 /** Çeviri dosyasından yalnız ad ve "çeviri var mı" bilgisi gerekir; dil modeli (linguisticMetadata) megabaytlarca olabilir */
@@ -994,14 +1008,14 @@ const cultureHead = t => { const ad = /^(?:cultureInfo|culture)\s+(.+)$/m.exec(t
  *  readPbirTexts eşzamanlıdır ve metin alır: Sorgu Haritası aynı işlevi kendi (eşzamanlı) taramasında kullanır.
  *  Sayfa bir alt klasörde de olabilir (pages/<sayfa>/<alt>/page.json); görsel kendi klasörünün sayfasına bağlanır. */
 const PBIR_FILE = /(\/pages\/.+\/page\.json|\/pages\/pages\.json|\/visuals\/[^/]+\/(?:visual|mobile)\.json|\/bookmarks\/[^/]+\.bookmark\.json|(^|\/)definition\/report\.json|(^|\/)reportextensions\.json)$/;
-export function readPbirTexts(files, name) {
+export function readPbirTexts(files, name, themes = []) {
   const rep = newReport(name), pages = {}, links = [], hidden = new Set(), lp = f => f.path.toLowerCase();
   const get = f => { try { return parseJson(f.text); } catch (err) { unreadable(rep, f.path); return null; } };
   for (const f of files.filter(f => /\/pages\/.+\/page\.json$/.test('/' + lp(f)))) {
     const j = get(f); if (!j) continue; rep.pages++;
     const dir = f.path.replace(/page\.json$/i, '').toLowerCase(), st = pageStateOf(j, null);
     const sec = j.name || dir.split('/').filter(Boolean).pop();
-    pages[dir] = { name: j.displayName || j.name, state: st, sec, w: j.width, h: j.height }; rep.nav.secs.set(sec, { name: j.displayName || j.name, hid: isHid(j) }); if (st === 'hidden') hidden.add(sec); popup(rep, j.displayName || j.name, st, j); sayfaBilgi(rep, j.displayName || j.name, j, isHid(j) || st !== 'normal');
+    pages[dir] = { name: j.displayName || j.name, state: st, sec, w: j.width, h: j.height }; rep.nav.secs.set(sec, { name: j.displayName || j.name, hid: isHid(j) }); if (st === 'hidden') hidden.add(sec); popup(rep, j.displayName || j.name, st, j); sayfaBilgi(rep, j.displayName || j.name, j, isHid(j) || st !== 'normal'); lookPage(rep, j.displayName || j.name, j.objects, isHid(j) || st !== 'normal');
     const pc = { page: j.displayName || j.name, state: st, visual: null, kind: null, sec, links };
     walk(j.filterConfig, { ...pc, kind: 'filter', visual: { type: 'pageFilter' } }, rep, {}); walk(j.objects, pc, rep, {}); walk(j.visualInteractions, pc, rep, {}); walk(j.pageBinding, { ...pc, kind: 'filter' }, rep, {});
   }
@@ -1011,10 +1025,12 @@ export function readPbirTexts(files, name) {
   for (const f of files.filter(f => /\/visuals\/[^/]+\/visual\.json$/.test('/' + lp(f)))) {
     const j = get(f); if (!j) continue; if (j.name) rep.nav.names.add(j.name);
     const pdir = f.path.replace(/visuals\/[^/]+\/visual\.json$/i, '').toLowerCase(), p = pages[pdir] || { name: '?', state: 'normal' }, v = j.visual || {};
-    const visual = visualInfo(v.visualType || (j.visualGroup ? 'group' : ''), v.visualContainerObjects, j.name); if (!j.visualGroup) { countVisual(rep, p.name, v.visualType, j.isHidden === true); noData(rep, p.name, visual, v); noteAlt(rep, p.name, v.visualType, v.visualContainerObjects); gorselSinir(rep, p.name, visual, v.query && v.query.queryState, j.filterConfig && j.filterConfig.filters, [v.objects, v.visualContainerObjects]); }
+    const visual = visualInfo(v.visualType || (j.visualGroup ? 'group' : ''), v.visualContainerObjects, j.name); if (!j.visualGroup) { countVisual(rep, p.name, v.visualType, j.isHidden === true); searched(rep, p.name, visual, v); pickedIn(rep, p.name, visual, v); noData(rep, p.name, visual, v); noteAlt(rep, p.name, v.visualType, v.visualContainerObjects); gorselSinir(rep, p.name, visual, v.query && v.query.queryState, j.filterConfig && j.filterConfig.filters, [v.objects, v.visualContainerObjects]); }
+    lookVisual(rep, p.name, visual, j.name, j.parentGroupName, j.position, j.isHidden === true, j.visualGroup ? j.visualGroup.objects : v.objects, j.visualGroup ? j.visualGroup.objects : v.visualContainerObjects);
     const ctx = { page: p.name, state: p.state, visual, kind: null, sec: p.sec, links };
     if (!j.visualGroup && !j.parentGroupName && j.position) offPage(rep, p.name, p.w, p.h, j.position, visual);
-    const n0 = rep.refs.length; walk(j, ctx, rep, {}); bare(rep, p.name, visual, n0);
+    if (j.visualGroup) rep.nav.groups.set(j.name, { up: j.parentGroupName, hid: j.isHidden === true });
+    const n0 = rep.refs.length; walk(j, ctx, rep, {}); bare(rep, p.name, visual, n0); if (!j.visualGroup && !DECOR.test(v.visualType || '') && rep.refs.length > n0 && (j.isHidden === true || j.parentGroupName)) hideNote(rep, p.name, visual, j.name, j.isHidden === true ? null : j.parentGroupName);
     // Telefon düzeni kendi biçimlendirmesini ayrı dosyada tutar (renk, başlık bir ölçüye bağlı olabilir)
     const mob = files.find(x => lp(x) === lp(f).replace(/visual\.json$/, 'mobile.json')), mj = mob && get(mob);
     if (mj) walk(mj, ctx, rep, {});
@@ -1023,19 +1039,22 @@ export function readPbirTexts(files, name) {
     const j = get(f); if (!j) continue; noteBookmark(rep, j);
     walk(j.explorationState || j, { page: null, state: 'normal', visual: j.displayName || j.name || '', kind: 'bookmark', locked: true }, rep, {});
   }
-  const main = files.find(f => /(^|\/)definition\/report\.json$/.test(lp(f)));
-  if (main) { const j = get(main); if (j) { rep.custom = (j.publicCustomVisuals || []).filter(x => typeof x === 'string'); walk(j.filterConfig, { page: null, state: 'normal', visual: { type: 'reportFilter' }, kind: 'filter' }, rep, {}); walk(j.objects, { page: null, state: 'normal', visual: null, kind: 'format' }, rep, {}); } }
+  const main = files.find(f => /(^|\/)definition\/report\.json$/.test(lp(f))); let tema = null;
+  if (main) { const j = get(main); if (j) { tema = j.themeCollection; rep.custom = (j.publicCustomVisuals || []).filter(x => typeof x === 'string'); walk(j.filterConfig, { page: null, state: 'normal', visual: { type: 'reportFilter' }, kind: 'filter' }, rep, {}); walk(j.objects, { page: null, state: 'normal', visual: null, kind: 'format' }, rep, {}); } }
   const ext = files.find(f => /(^|\/)reportextensions\.json$/.test(lp(f)));
   if (ext) { const j = get(ext); if (j) readExtensions(j, rep); }
-  rep.nav.active = sira.activePageName || null; navProblems(rep);
+  rep.nav.active = sira.activePageName || null; lookDone(rep, tema, themes); navProblems(rep);
   reachPages(rep, links, hidden);
   return rep;
 }
-export async function readPbir(entries, name) {
+/** Tema dosyaları (StaticResources): yalnız yazı karşıtlığı için. Okunamayan tema bulgu üretmez, hata da değildir. */
+const THEME_FILE = /(^|\/)staticresources\/(?:sharedresources\/basethemes|registeredresources)\/[^/]+\.json$/i;
+async function readThemes(entries) { const out = []; for (const e of entries.filter(e => THEME_FILE.test(e.path))) { try { const json = parseJson(decode(await e.read())); if (json && typeof json === 'object') out.push({ path: e.path, json }); } catch { /* tema bilinmiyor sayılır */ } } return out; }
+export async function readPbir(entries, name, themes = []) {
   const files = [];
   const lost = [];
   for (const e of entries.filter(e => PBIR_FILE.test('/' + e.path.toLowerCase()))) { try { files.push({ path: e.path, text: decode(await e.read()) }); } catch (err) { lost.push(e.path); } }
-  const rep = readPbirTexts(files, name); lost.forEach(x => unreadable(rep, x));
+  const rep = readPbirTexts(files, name, themes); lost.forEach(x => unreadable(rep, x));
   return rep;
 }
 
@@ -1113,6 +1132,7 @@ export async function extractGroup(g) {
 
   // Raporlar
   // Adı ne olursa olsun kökteki .json dosyasına içeriğinden bakılır: "sections" varsa eski biçim rapordur; yoksa atlandığı söylenir
+  const temalar = await readThemes(g.entries), temaOf = root => temalar.filter(x => x.path.toLowerCase().startsWith(root.toLowerCase()));
   const known = /^(report|layout|version|page|pages|visual|mobile|bookmarks|reportextensions|definition|diagramlayout|.*\.bookmark|localsettings|editorsettings|metadata|settings|measure-sieve)(\.json)?$/i, otherReports = [];
   for (const e of es.filter(e => !e.path.includes('/') && /\.json$/i.test(e.path) && !known.test(e.path) && !/^\[/.test(e.path))) {
     let j = null, s = ''; try { s = decode(await e.read()); j = parseJson(s); } catch (err) { /* aşağıda bildirilir */ }
@@ -1143,7 +1163,7 @@ export async function extractGroup(g) {
   for (const e of legacy) {
     try {
       const j = parseJson(decode(await e.read())), root = reportRootOf(e.path); if (!j.sections) { if (root && !hasPages(root)) await lose(e.path, root); continue; }
-      const rep = readLegacyReport(j, root ? stem(root.split('/').pop()) : stem(otherReports.includes(e) ? e.path : g.label));
+      const rep = readLegacyReport(j, root ? stem(root.split('/').pop()) : stem(otherReports.includes(e) ? e.path : g.label), temaOf(root));
       rep.modelRef = await bindingOf(root); if (brokenBinding.has(root)) rep.bindingUnread = root + '/definition.pbir'; res.reports.push(rep);
     } catch (err) { await lose(e.path, reportRootOf(e.path)); }
   }
@@ -1151,7 +1171,7 @@ export async function extractGroup(g) {
   es.forEach(e => { const m = /^(.*?)definition\/pages\//i.exec(e.path); if (m) pbirRoots.add(m[1]); });
   for (const r of pbirRoots) {
     const sub = es.filter(e => e.path.startsWith(r) && !MODEL_ROOT.test(e.path.slice(r.length)));
-    const root = r.replace(/\/$/, ''), rep = await readPbir(sub, root ? stem(root.split('/').pop()) : stem(g.label));
+    const root = r.replace(/\/$/, ''), rep = await readPbir(sub, root ? stem(root.split('/').pop()) : stem(g.label), temaOf(r));
     rep.modelRef = await bindingOf(REPORT_ROOT.test(r) ? root : ''); if (brokenBinding.has(root)) rep.bindingUnread = root + '/definition.pbir';
     if (rep.modelRef == null && !REPORT_ROOT.test(r) && res.models.length === 1) rep.modelRef = res.models[0].key;
     res.reports.push(rep);
@@ -1731,7 +1751,7 @@ export function analyze(project) {
   const roleFindings = roleAudit(model);
   return {
     label: project.label, source: project.source || null, hasModel, hasReport, blankReport, modelUnread, reportUnread: unread, splitLayout, bareTail, nodes, items, tables, tableItems, duplicates, sameExpr, broken, autoDate,
-    reports: reports.map(r => ({ name: r.name, pages: r.pages, visuals: r.visuals, pageOrder: r.pageOrder || [], offPage: r.offPage || [], pageVisuals: r.pageVisuals || {}, custom: r.custom || [], types: r.types || [], popups: r.popups || [], noData: r.noData || [], navBad: r.navBad || [], pinned: r.pinned || [], bare: r.bare || [], cut: r.cut || [], alt: r.alt || {}, lim: r.lim || {} })), fastCombine: !!(model && model.fastCombine), raw: model || null, functions: model ? (model.functions || []) : [],
+    reports: reports.map(r => ({ name: r.name, pages: r.pages, visuals: r.visuals, pageOrder: r.pageOrder || [], offPage: r.offPage || [], pageVisuals: r.pageVisuals || {}, custom: r.custom || [], types: r.types || [], popups: r.popups || [], noData: r.noData || [], navBad: r.navBad || [], pinned: r.pinned || [], bare: r.bare || [], cut: r.cut || [], search: r.search || [], faint: r.faint || [], picked: r.picked || [], tabs: r.tabs || [], opens: r.opens || '', ext: (r.ext || []).map(x => x.name), hid: r.hid || [], alt: r.alt || {}, lim: r.lim || {} })), fastCombine: !!(model && model.fastCombine), raw: model || null, functions: model ? (model.functions || []) : [],
     missing: [...missing.values()], notes: [...(project.notes || []), ...(unread.length ? [{ code: 'reportPartUnreadable', err: true, args: { name: unread.join(', ') } }] : []), ...(modelUnread.length ? [{ code: 'modelPartUnreadable', err: true, args: { name: modelUnread.join(', '), items: modelUnread, why: modelUnread.map(x => (model.unreadWhy || {})[x] || 'unknown') } }] : []), ...(bareTail && !modelUnread.length ? [{ code: 'bareTail', args: {} }] : []), ...(splitLayout ? [{ code: 'splitLayout', args: { name: project.label } }] : []), ...roleFindings.map(roleNote)], binary: !!project.binary, live: !!project.live, roleFindings,
     relationships: model ? model.relationships : [], roles: model ? model.roles : [], roleDefs: model ? (model.roleDefs || []) : [], expressions: model ? (model.expressions || []) : [], dataSources: model ? (model.dataSources || []).map(d => (d.type ? d : dataSourceOf(d))) : []
   };

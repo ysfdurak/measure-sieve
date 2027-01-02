@@ -7,3 +7,7 @@ everything published from 14 December 2026 on is Apache-2.0.
 
 Third-party components:
 - JSZip (MIT), the Xpress9 decompressor (Microsoft, MIT) and logic adapted from pbixray (MIT); see web/vendor/README.md.
+- Best Practice Analyzer rules for Power BI (web/js/bpa-microsoft.js): Copyright (c) 2016 Microsoft, MIT License,
+  https://github.com/microsoft/Analysis-Services. Permission is hereby granted, free of charge, to any person obtaining a copy of this
+  software and associated documentation files, to deal in the Software without restriction, subject to including the copyright notice and
+  this permission notice in all copies or substantial portions. THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND.

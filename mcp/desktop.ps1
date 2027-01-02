@@ -3,7 +3,7 @@
 # Girdi (-InFile, UTF-8 JSON):  { "port": 51234, "queries": [ { "id": "v1", "dax": "EVALUATE ..." } ] }
 # Çıktı (-OutFile, UTF-8 JSON): { "ok": true, "results": [ { "id": "v1", "columns": [...], "rows": [[...]], "error": null } ] }
 # Veri, Türkçe karakterler bozulmasın diye konsol yerine UTF-8 geçici dosyalarla taşınır (Windows PowerShell 5.1 konsolu UTF-8 değildir).
-# Yalnızca EVALUATE sorguları çalıştırılır; modeli değiştiren hiçbir komut gönderilmez.
+# Yalnızca EVALUATE sorguları çalıştırılır (başında yalnız o sorguya özgü DEFINE MEASURE olabilir); modeli değiştiren hiçbir komut gönderilmez.
 param([Parameter(Mandatory = $true)][string]$InFile, [Parameter(Mandatory = $true)][string]$OutFile)
 $ErrorActionPreference = 'Stop'
 $utf8 = New-Object System.Text.UTF8Encoding($false)
@@ -68,7 +68,7 @@ try {
   foreach ($q in $req.queries) {
     if (-not $first) { [void]$out.Append(',') }; $first = $false
     [void]$out.Append('{"id":' + (J $q.id) + ',')
-    if ($q.dax -notmatch '^\s*EVALUATE\b') { [void]$out.Append('"columns":[],"rows":[],"error":"only EVALUATE"}'); continue }
+    if ($q.dax -notmatch '^\s*(?:DEFINE\s+MEASURE\b[\s\S]*?\n)?EVALUATE\b') { [void]$out.Append('"columns":[],"rows":[],"error":"only EVALUATE"}'); continue }
     try {
       if ($env:MEASURE_SIEVE_MOCK) {
         $h = 0; foreach ($ch in $q.dax.ToCharArray()) { $h = ($h * 31 + [int]$ch) % 1000003 }
@@ -78,18 +78,22 @@ try {
       }
       $cmd = $conn.CreateCommand(); $cmd.CommandText = $q.dax; $cmd.CommandTimeout = 120
       $r = $cmd.ExecuteReader()
+      # Satır okurken de hata çıkabilir: sonuç önce ayrı yazılır, yarım kalırsa çıktıya hiç girmez (2 Ocak 2027: bozuk bir ölçü bütün ölçümü okunmaz yapıyordu)
+      $one = New-Object System.Text.StringBuilder
       $cols = @(); for ($i = 0; $i -lt $r.FieldCount; $i++) { $cols += (J $r.GetName($i)) }
-      [void]$out.Append('"columns":[' + ($cols -join ',') + '],"rows":[')
+      [void]$one.Append('"columns":[' + ($cols -join ',') + '],"rows":[')
       $rf = $true; $n = 0
       while ($r.Read() -and $n -lt 5000) {
-        if (-not $rf) { [void]$out.Append(',') }; $rf = $false; $n++
+        if (-not $rf) { [void]$one.Append(',') }; $rf = $false; $n++
         $vals = @(); for ($i = 0; $i -lt $r.FieldCount; $i++) { $vals += (J $r.GetValue($i)) }
-        [void]$out.Append('[' + ($vals -join ',') + ']')
+        [void]$one.Append('[' + ($vals -join ',') + ']')
       }
       $r.Close()
-      [void]$out.Append('],"error":null}')
+      [void]$one.Append('],"error":null}')
+      [void]$out.Append($one.ToString())
     } catch {
-      [void]$out.Append('"columns":[],"rows":[],"error":' + (J $_.Exception.Message) + '}')
+      $why = $_.Exception.Message; if ($r) { try { $r.Close() } catch { }; $r = $null }   # açık kalan okuyucu sonraki sorguyu engeller
+      [void]$out.Append('"columns":[],"rows":[],"error":' + (J $why) + '}')
     }
   }
   [void]$out.Append(']}')
