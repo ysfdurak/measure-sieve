@@ -290,7 +290,7 @@ export function applyTmdlFile(path, text, rm) {
 
 const enc16 = s => { const b = new Uint8Array(s.length * 2); for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); b[2 * i] = c & 255; b[2 * i + 1] = c >> 8; } return b; };
 const enc8 = s => new TextEncoder().encode(s);
-function encodeLike(orig, text) {
+export function encodeLike(orig, text) {
   if (orig[0] === 0xFF && orig[1] === 0xFE) { const b = enc16(text), o = new Uint8Array(b.length + 2); o.set([0xFF, 0xFE]); o.set(b, 2); return o; }
   if (orig[0] === 0xEF && orig[1] === 0xBB && orig[2] === 0xBF) { const b = enc8(text), o = new Uint8Array(b.length + 3); o.set([0xEF, 0xBB, 0xBF]); o.set(b, 3); return o; }
   if (orig.length > 3 && orig[1] === 0 && orig[3] === 0) return enc16(text);
