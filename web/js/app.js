@@ -10,7 +10,7 @@ import { proofHtml, docHeadHtml, docTabsHtml, docBodyHtml, exportHtml, defaultSt
 import { proposeFixes } from './fixes.js';
 import { bpaList } from './bpa.js';
 import { MS_NAME, MS_RULES } from './bpa-microsoft.js';
-import { breakdowns, stepQuery, testQuery, readSteps, runStepQuery, visualQueries } from './sorgu-uret.js';
+import { breakdowns, stepQuery, testQuery, readSteps, runStepQuery, runTestQuery, visualQueries } from './sorgu-uret.js';
 import { parseSettings, mergeSettings, settingsText, emptySettings, checkedHealth, acceptedFor, nodeKeys, itemKey, problemNote, isSettingsPath, SETTINGS_FILE } from './settings.js';
 import { editable } from './edit.js';
 import { handoverMarkdown, handoverHtml } from './docgen.js';
@@ -633,7 +633,7 @@ async function timeVisuals() {
 }
 async function runTests() {
   if (!host || state.live.busy) return; const q = testQuery(state.res, state.settings.tests, t), kotu = q.bad.length ? ' ' + t('tst.bad', { list: q.bad.map(b => `${b.name}: ${b.why}`).join(', ') }) : ''; if (!q.rows.length) { state.doc.tests = { msg: kotu }; renderDocBody(); return; }
-  working(true); const r = await ask(q.dax); state.doc.tests = r.hata ? { msg: t('dbg.err', { why: r.hata }) } : { rows: r.satirlar, msg: t('tst.sum', { ok: r.satirlar.filter(k => k[4] === t('tst.ok')).length, n: r.satirlar.length + q.bad.length }) + kotu }; working(false);
+  working(true); const r = await runTestQuery(async dax => { const k = await ask(dax); return { error: k.hata || '', rows: k.satirlar || [] }; }, state.res, q, t); state.doc.tests = r.error ? { msg: t('dbg.err', { why: r.error }) } : { rows: r.rows, msg: t('tst.sum', { ok: r.rows.filter(k => k[4] === t('tst.ok')).length, n: r.rows.length + q.bad.length }) + kotu + r.failed.map(b => ' ' + t('dbg.err', { why: `${b.name}: ${b.why}` })).join('') }; working(false);
 }
 const runOpt = (id, o) => { const D = state.doc, eski = D.run && D.run.id === id ? D.run : { id }; D.run = { ...eski, total: null, by: null, says: [], err: '', times: null, skip: null, ...o }; };
 document.addEventListener('change', e => {

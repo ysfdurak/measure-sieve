@@ -191,10 +191,18 @@ export function testQuery(R, tests, t) {
     rows.push({ name, id: m.id, measure: m.name, expect: x.expect, dax: f.length ? `CALCULATE(${br(m.name)}, ${f.join(', ')})` : br(m.name), tol: x.tolerance ?? Math.max(1e-6, Math.abs(x.expect || 0) * 1e-9) });
   });
   if (!rows.length) return { rows, bad, dax: '' };
-  const [T, B, F, D, S] = ['name', 'expect', 'found', 'tol', 'state'].map(k => t('tst.' + k)), defs = reportDefs(R, rows.map(r => r.id));
-  const row = r => `ROW(${str(T)}, ${str(r.name)}, ${str(B)}, ${lit(r.expect)}, ${str(F)}, ${r.dax}, ${str(D)}, ${r.tol})`, l = rows.map(row), tablo = l.length > 1 ? `UNION(\n        ${l.join(',\n        ')}\n    )` : l[0];
+  const [T, B, F, D, S] = ['name', 'expect', 'found', 'tol', 'state'].map(k => t('tst.' + k));
+  const row = r => `ROW(${str(T)}, ${str(r.name)}, ${str(B)}, ${lit(r.expect)}, ${str(F)}, ${r.dax}, ${str(D)}, ${r.tol})`, birles = l => l.length > 1 ? `UNION(\n        ${l.join(',\n        ')}\n    )` : l[0];
   const esit = `IF(ISBLANK(${br(B)}) || ISBLANK(${br(F)}), ISBLANK(${br(B)}) && ISBLANK(${br(F)}), ABS(${br(F)} - ${br(B)}) <= ${br(D)})`;
-  return { rows, bad, dax: `${defs.length ? `DEFINE\n${defs.join('\n')}\n` : ''}EVALUATE\nADDCOLUMNS(\n    ${tablo},\n    ${str(S)}, IF(${esit}, ${str(t('tst.ok'))}, ${str(t('tst.fail'))})\n)\n` };
+  const yaz = l => { const defs = reportDefs(R, l.map(r => r.id)); return `${defs.length ? `DEFINE\n${defs.join('\n')}\n` : ''}EVALUATE\nADDCOLUMNS(\n    ${birles(l.map(row))},\n    ${str(S)}, IF(${esit}, ${str(t('tst.ok'))}, ${str(t('tst.fail'))})\n)\n`; };
+  return { rows, bad, dax: yaz(rows), one: r => yaz([r]) };
+}
+
+/** Sınamaları çalıştırır: bir ölçü hesaplanamazsa sorgunun tamamı düşer, o zaman her sınama ayrı sorulur ve yalnız o kalır. → { rows, failed: [{ name, why }], error } */
+export async function runTestQuery(run, R, q, t) {
+  const a = await run(q.dax); if (!a.error) return { rows: a.rows, failed: [], error: '' };
+  const rows = [], failed = []; for (const r of q.rows) { const k = await run(q.one(r)); if (k.error) { failed.push({ name: r.name, why: k.error }); rows.push([r.name, r.expect, null, r.tol, t('tst.fail')]); } else rows.push(...k.rows); }
+  return failed.length < q.rows.length ? { rows, failed, error: '' } : { rows: [], failed, error: a.error };
 }
 
 /** Motordan dönen toplam satırını yorumlar: sonuç boşsa nerede boşaldığı, hangi süzgecin sildiği; payda sıfırsa o. Boşalan adım bir ölçüyse onun adımlarına iner. → [metin] */

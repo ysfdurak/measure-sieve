@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { modelFromBim, analyze, readPbirTexts, tokenizeDax } from '../web/js/core.js';
 import { ornekModel } from '../tools/kural-ornekleri.mjs';
-import { stepsOf, stepQuery, compareQuery, testQuery, readSteps, readFilters, runStepQuery, visualQueries } from '../web/js/sorgu-uret.js';
+import { stepsOf, stepQuery, compareQuery, testQuery, readSteps, readFilters, runStepQuery, runTestQuery, visualQueries } from '../web/js/sorgu-uret.js';
 import { parseSettings, mergeSettings, checkedHealth, settingsText } from '../web/js/settings.js';
 import { modelHealth } from '../web/js/health.js';
 import { makeT } from '../web/js/i18n.js';
@@ -50,6 +50,10 @@ test('Ölçü sınamaları: ayar dosyasından okunur, modelde olmayan söylenir,
   const p = parseSettings(metin); assert.deepEqual(p.problems.map(x => x.code), ['testExpect', 'testMeasure', 'testFilter']); const S = mergeSettings([p.settings]); assert.equal(S.tests.length, 4); assert.equal(JSON.parse(settingsText(S)).tests.length, 7);
   const q = testQuery(R('1'), S.tests, t); assert.equal(q.rows.length, 2); assert.deepEqual(q.bad.map(b => b.why), ['Yok', 'Date[Yok]']);
   assert.match(q.dax, /CALCULATE\(\[Revenue\], 'Date'\[Year\] = 2025, 'Sales'\[Kind\] IN \{ "Online", "Store" \}\)/); assert.match(q.dax, /UNION\(/); assert.match(q.dax, /"Beklenen", BLANK\(\)/);
+});
+test('Ölçü sınamaları: hesaplanamayan bir ölçü ötekilerin sonucunu götürmez', async () => {
+  const r = R('1'), q = testQuery(r, [{ measure: 'Revenue', expect: 10 }, { measure: 'Cost', expect: 5 }], t), z = await runTestQuery(async dax => (/\[Cost\]/.test(dax) ? { error: 'motor hatası', rows: [] } : { error: '', rows: [['1. Revenue', 10, 10, 0, t('tst.ok')]] }), r, q, t);
+  assert.equal(z.error, ''); assert.deepEqual(z.failed.map(b => b.name), ['2. Cost']); assert.deepEqual(z.rows.map(k => k[4]), [t('tst.ok'), t('tst.fail')]);
 });
 test('Microsoft kuralları: adı yazılınca dosyasız açılır, bizim söylediğimiz tekrar edilmez', () => {
   assert.equal(JSON.parse(MS_RULES).length, 71); const p = parseSettings('{"version":1,"bpaFiles":["microsoft"]}'); assert.deepEqual(p.problems, []); assert.equal(p.settings.rules.length, 71);

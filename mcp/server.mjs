@@ -25,7 +25,7 @@ import { chainFor, sourceLabel, visualLabel, queryLabel, missingNames, scriptWar
 import { modelSize } from '../web/js/health.js';
 import { checkedHealth, ruleTitle, ruleWhy, problemNote, skipText } from '../web/js/settings.js';
 import { proposeFixes, fixText } from '../web/js/fixes.js';
-import { stepQuery, compareQuery, testQuery, readSteps, readFilters, runStepQuery, visualQueries } from '../web/js/sorgu-uret.js';
+import { stepQuery, compareQuery, testQuery, readSteps, readFilters, runStepQuery, runTestQuery, visualQueries } from '../web/js/sorgu-uret.js';
 import { redactedView, redactSecrets } from '../web/js/redact.js';
 import { handoverMarkdown } from '../web/js/docgen.js';
 import { yerelGun } from '../web/js/ortak-zaman.js';
@@ -486,7 +486,7 @@ server.registerTool('olcu_testleri', {
   const q = testQuery(x, list, t), out = q.bad.map(b => `! ${safe(b.name)}: ${t('tst.unknown', { x: safe(b.why) })}`); if (!q.rows.length) return text(out.join('\n'));
   const sorgu = ['```dax', safe(q.dax).trim(), '```'].join('\n'), masaustu = calistir !== false && (process.platform === 'win32' || process.env.MEASURE_SIEVE_MOCK), yer = !masaustu ? null : port ? { port } : await pickPort(x, await findDesktopPorts());
   if (!yer) return text([...out, t('dbg.paste'), '', sorgu].join('\n'));
-  const [r] = await runQueries(yer.port, [{ id: 'tests', dax: q.dax }]); if (r.error) return text([...out, t('dbg.err', { why: safe(r.error) }), '', sorgu].join('\n'));
+  const r = await runTestQuery(async dax => (await runQueries(yer.port, [{ id: 'tests', dax }]))[0], x, q, t); r.failed.forEach(b => out.push(`! ${safe(b.name)}: ${t('dbg.err', { why: safe(b.why.slice(0, 200)) })}`)); if (r.error) return text([...out, t('dbg.err', { why: safe(r.error) }), '', sorgu].join('\n'));
   const ok = r.rows.filter(k => k[4] === t('tst.ok')).length; out.push(t('tst.sum', { ok, n: r.rows.length + q.bad.length }), ...r.rows.map(k => `- ${k[4] === t('tst.ok') ? '✓' : '✗'} ${safe(k[0])}: ${t('tst.expect')} ${k[1] ?? t('dbg.blank')}, ${t('tst.found')} ${k[2] ?? t('dbg.blank')}`));
   return text(out.join('\n'));
 });
