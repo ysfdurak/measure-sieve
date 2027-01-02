@@ -16,6 +16,8 @@ const ws = new WebSocket(sayfa.webSocketDebuggerUrl); await new Promise((r, x) =
 let no = 0; const bekleyen = new Map(); ws.onmessage = e => { const m = JSON.parse(e.data); if (bekleyen.has(m.id)) { bekleyen.get(m.id)(m.result); bekleyen.delete(m.id); } };
 const cdp = (method, params = {}) => new Promise(r => { const id = ++no; bekleyen.set(id, r); ws.send(JSON.stringify({ id, method, params })); });
 const js = async s => { const r = await cdp('Runtime.evaluate', { expression: s, returnByValue: true, awaitPromise: true }); if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || 'js'); return r.result.value; };
+// Sayfada çalışacak koda gömülen metin: tırnaklı yazım yetmez, < > ve satır ayırıcılar da kaçış koduyla yazılır
+const metinKod = v => JSON.stringify(String(v)).replace(/[<>\u2028\u2029]/g, c => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0'));
 const ol = async (s, sn = 60) => { for (let i = 0; i < sn * 4; i++) { if (await js(s)) return true; await bekle(250); } return false; };
 const resim = async ad => { const r = await cdp('Page.captureScreenshot', { format: 'png' }); await writeFile(`${klasor}/${ad}.png`, Buffer.from(r.data, 'base64')); };
 let hata = 0; const K = (ad, ok, ek = '') => { console.log((ok ? '  ok  ' : 'HATA  ') + ad + (ok ? '' : `  (${ek})`)); if (!ok) hata++; };
@@ -65,7 +67,7 @@ if (adim === 'duzelt') {
 }
 if (adim === 'duzenle') {
   await js("(() => { const b = document.querySelector('#askNo'); if (b) b.click(); document.querySelector('#mode-doc').click(); document.querySelector('[data-dtab=edit]').click(); })()");
-  const yaz = (q, v) => js(`(() => { const e = document.querySelector('${q}'); e.value = ${JSON.stringify(String(v))}; e.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+  const yaz = (q, v) => js(`(() => { const e = document.querySelector('${q}'); e.value = ${metinKod(v)}; e.dispatchEvent(new Event('input', { bubbles: true })); })()`);
   const onayla = async ad => { const n = await js("document.querySelectorAll('.fixlist li').length"); console.log(await js("document.querySelector('#docBody #edAsk') ? document.querySelector('#edAsk').innerText : document.querySelector('#docBody').innerText.slice(0, 600)")); await resim('pencere-8-' + ad); if (!n) return K(ad + ': plan çıktı', false, 'boş'); await js("document.querySelector('#edYes').click()"); const bitti = await ol(bos), h = await js("window.__sieve.state.live.err"); K(`${ad}: ${n} değişiklik yapıldı`, bitti && !h && await js("window.__sieve.state.live.undoKind") === 'duzelt', h); };
   // Görselde kullanılmayan, başka ölçünün kullandığı bir ölçü seçilir; engellenenler için nedenin yazdığı da görülür
   const aday = await js("(() => { const R = window.__sieve.state.res; return R.nodes.filter(n => n.kind === 'measure' && n.origin === 'model').sort((a, b) => b.usedBy.size - a.usedBy.size).map(n => ({ id: n.id, ad: n.name, by: n.usedBy.size })); })()");
