@@ -1,0 +1,17 @@
+name: Deneme sutun
+on: { push: { branches: [deneme-sutun] } }
+permissions: { contents: read }
+jobs:
+  d:
+    runs-on: windows-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v7
+        with: { node-version: '26' }
+      - shell: powershell
+        run: |
+          npm ci --prefix mcp --no-audit --no-fund
+          choco install powerbi -y --no-progress | Select-Object -Last 3
+          powershell -NoProfile -ExecutionPolicy Bypass -File desktop-dugmesi\test\ad-degistir.ps1 -Klasor C:\ad
