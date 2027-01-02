@@ -7,6 +7,14 @@ foreach ($k in 'HKLM:\SOFTWARE\Microsoft\Microsoft Power BI Desktop', 'HKLM:\SOF
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Windows.Forms, System.Drawing; $A = [System.Windows.Automation.AutomationElement]; $HER = [System.Windows.Automation.Condition]::TrueCondition
 & git clone -q --filter=blob:none "https://github.com/$Depo" "$Klasor\asil" 2>&1 | Out-Null; & git -C "$Klasor\asil" checkout -q $Surum 2>&1 | Out-Null
 & node (Join-Path $test 'ad-kopya.mjs') "$Klasor\asil" "$Klasor\yeni" "$Klasor\kirik"; if ($LASTEXITCODE) { exit 1 }
+# Adı verilen düğmelere basar; kalıbı olmayan düğmede odak verip Enter'a basar. Dönüş: kaç düğmeye basıldı
+function Bas([int]$surec, [string]$ad) {
+  $n = 0
+  foreach ($w in $A::RootElement.FindAll('Children', (New-Object System.Windows.Automation.PropertyCondition($A::ProcessIdProperty, $surec)))) { foreach ($x in $w.FindAll('Descendants', (New-Object System.Windows.Automation.PropertyCondition($A::NameProperty, $ad)))) {
+    if ($x.Current.ControlType.ProgrammaticName -eq 'ControlType.Text') { continue }; $o = $null
+    try { if ($x.TryGetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern, [ref]$o)) { $o.Invoke() } elseif ($x.TryGetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern, [ref]$o)) { $o.Select() } else { $x.SetFocus(); [System.Windows.Forms.SendKeys]::SendWait('{ENTER}') }; $n++; Start-Sleep 2 } catch { Write-Host "    $ad ($($x.Current.ControlType.ProgrammaticName)): $($_.Exception.Message)" } } }
+  return $n
+}
 function Ac-Bak([string]$ad) {
   Get-Process PBIDesktop, msmdsrv -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue; Start-Sleep 5
   $p = (Get-ChildItem "$Klasor\$ad" -Recurse -Filter '*.pbip' | Select-Object -First 1).FullName; Start-Process "$env:ProgramFiles\Microsoft Power BI Desktop\bin\PBIDesktop.exe" -ArgumentList "`"$p`""
@@ -16,8 +24,9 @@ function Ac-Bak([string]$ad) {
     $yazi = @(); foreach ($w in $A::RootElement.FindAll('Children', (New-Object System.Windows.Automation.PropertyCondition($A::ProcessIdProperty, $pr.Id)))) { foreach ($x in $w.FindAll('Descendants', $HER)) {
       $t = [string]$x.Current.Name; if ($t -eq 'Enter your email address') { $o = $null; if ($x.TryGetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern, [ref]$o)) { $o.Close() } }; if ($t) { $yazi += $t } } }
     # Rapor açılınca veri yüklenir; görsel ancak o zaman çizilir ya da uyarı verir
-    if ($pr.MainWindowTitle -like "*$kok*" -and $i -ge 9 -and -not $yenilendi) { foreach ($x in $A::RootElement.FindAll('Descendants', (New-Object System.Windows.Automation.PropertyCondition($A::NameProperty, 'Refresh')))) { $o = $null; if (-not $yenilendi -and $x.Current.ProcessId -eq $pr.Id -and $x.TryGetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern, [ref]$o)) { $o.Invoke(); $yenilendi = $i; Write-Host '    veri yenileniyor' } } }
-    if ($yenilendi -and $i -ge $yenilendi + 9) { break }
+    if ($pr.MainWindowTitle -like "*$kok*" -and $i -ge 9 -and -not $yenilendi) { [void](Bas $pr.Id 'Report view'); Start-Sleep 3; $n = Bas $pr.Id 'Refresh now'; if (-not $n) { $n = Bas $pr.Id 'Refresh' }; if ($n) { $yenilendi = $i; Write-Host "    veri yenileniyor ($n düğme)" } }
+    if ($yenilendi -and $i -eq $yenilendi + 6) { [void](Bas $pr.Id 'Report view') }
+    if ($yenilendi -and $i -ge $yenilendi + 10) { break }
   }
   $s = [System.Windows.Forms.SystemInformation]::VirtualScreen; $b = New-Object System.Drawing.Bitmap $s.Width, $s.Height; [System.Drawing.Graphics]::FromImage($b).CopyFromScreen($s.Location, [System.Drawing.Point]::Empty, $s.Size); $b.Save("$Klasor\$ad.png")
   $uy = @($yazi | Where-Object { $_ -match "wrong with one or more fields|Fix this|can't be found|Can't display|couldn't (?:open|load)|Unable to open|could not be" } | Select-Object -Unique)
