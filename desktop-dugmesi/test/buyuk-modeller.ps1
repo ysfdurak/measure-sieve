@@ -16,7 +16,8 @@ $port = $null; for ($i = 0; $i -lt 60 -and -not $port; $i++) { Start-Sleep 5; $m
 if (-not $port) { Write-Host 'HATA  Desktop açılmadı'; exit 1 }; Start-Sleep 20; Write-Host "Desktop motoru: port $port"
 $tipler = @(); foreach ($d in (Get-ChildItem $bin -Filter '*Tabular*.dll')) { try { $tipler += [System.Reflection.Assembly]::LoadFrom($d.FullName).GetExportedTypes() } catch { Write-Host "  $($d.Name): $($_.Exception.Message)" } }
 function Tip([string]$ad) { $tipler | Where-Object { $_.Name -eq $ad -and $_.Namespace -like '*Tabular*' } | Select-Object -First 1 }
-$Server = Tip 'Server'; $Json = Tip 'JsonSerializer'; $Tmdl = Tip 'TmdlSerializer'; Write-Host "TOM: $($Server.Assembly.GetName().Version) · TMDL: $([bool]$Tmdl)"
+$Tmdl = Tip 'TmdlSerializer'; $tipler = $Tmdl.Assembly.GetExportedTypes()   # iki kitaplıkta aynı adlı tür var: hepsi aynı kitaplıktan alınır
+$Server = Tip 'Server'; $Json = Tip 'JsonSerializer'; Write-Host "TOM: $($Server.Assembly.GetName().Version) · TMDL: $([bool]$Tmdl)"
 foreach ($x in $modeller) {
   Write-Host "=== $($x.ad) · $($x.depo)"; $d = Join-Path $Klasor $x.ad; [void](New-Item -ItemType Directory -Force $d); $ad = "zor_$($x.ad)"; $srv = $null
   try {
