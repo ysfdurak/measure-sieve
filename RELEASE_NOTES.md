@@ -1,5 +1,20 @@
 # Sürüm notları
 
+## 1.12.0 · 2 Ocak 2027
+
+**Ölçüyü Power BI Desktop penceresinden, açık raporda adım adım hesaplat.**
+
+- **Çalıştır düğmesi.** Power BI Desktop'taki Measure Sieve penceresinde Belgele › Ölçüler › **Adım adım sına** artık sorguyu kendisi çalıştırır. Her değişken, pay, payda ve süzgeçsiz sonuç değeriyle görünür; değerin ilk nerede boşaldığı yazıyla söylenir. Yalnız okunur, model değişmez.
+- **Bir hücreyi aç.** Kırılımdaki satırı seç: o hücre tek başına hesaplanır ve çağrılan ölçülerin adımlarına kadar inilir.
+- **Rol adına dene.** Satır güvenliği rolünü ve kullanıcı adını seç, ölçü o kişinin göreceği değeri versin.
+- **Yavaş olanı bul.** Belgele › Sayfalar'da bütün görsellerin sorgu süresi ölçülür, en yavaşı başa gelir. Ölçüde her adımın süresi ayrı ayrı ölçülür. Çizim süresi, görsel ve sayfa süzgeçleri sayılmaz.
+- **Ölçü sınamaları** pencerede tek düğmeyle çalışır.
+- **Claude ile.** `olcu_adimlari` aracına hücre, rol, süre ve çağrılan ölçülere inme eklendi; yeni araç `gorsel_sureleri`.
+- **Daha az gereksiz uyarı.** Üzerinde yazı olmayan düğme "okunmuyor" diye gösterilmiyor. Düğmenin fare üzerindeyken ve basılıyken aldığı renge de bakılır.
+- **English.** The Power BI Desktop window now runs the step-by-step debugger itself: every part of a measure with its value, the first step that goes blank, one cell of a visual opened down to the measures it calls, and the same measure seen as a security role. It also times the query of every visual and every step of a measure. All of it is read only. Buttons without text are no longer reported as hard to read.
+
+Paket: `measure-sieve-1.12.0-desktop.zip` → çıkar, `Kur.cmd`.
+
 ## 1.11.0 · 2 Ocak 2027
 
 **Formül çalışıyor ama sonuç yanlış: iş hayatında en sık yapılan hataları bulan 36 yeni kural (91 → 127) ve ölçüyü adım adım sınama.**

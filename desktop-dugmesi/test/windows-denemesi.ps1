@@ -106,6 +106,7 @@ $env:MEASURE_SIEVE_DENEME_PORT = '9333'
 $surec = Start-Process powershell -PassThru -WindowStyle Hidden -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$ps1`"", '-Server', $Server, '-Database', 'model'
 Start-Sleep 1; $env:MEASURE_SIEVE_DENEME_PORT = $null; $sur = Join-Path $kok 'desktop-dugmesi\test\pencere.mjs'
 & node $sur ac $Cikti; if ($LASTEXITCODE) { Ekran '3-baglanilamadi'; Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe'" | Where-Object { $_.CommandLine -match 'MeasureSieve' -and $_.CommandLine -notmatch '--type=' } | ForEach-Object { Write-Host "    komut: $($_.CommandLine)" }; try { Write-Host (Invoke-WebRequest 'http://127.0.0.1:9333/json' -UseBasicParsing).Content } catch { Write-Host "    9333: $($_.Exception.Message)" }; if (Test-Path $gunluk) { Write-Host ([System.IO.File]::ReadAllText($gunluk)) } }; if ($LASTEXITCODE) { $hata++ }
+& node $sur sina $Cikti; if ($LASTEXITCODE) { $hata++ }; Kontrol 'Sınama ve süre ölçümü modeli değiştirmedi' ((Model) -ceq $ilk) ''
 & node $sur sil $Cikti; if ($LASTEXITCODE) { $hata++ }
 $ara = Model; $giden = @((Get-Content (Join-Path $Cikti 'silinen.json') -Raw -Encoding UTF8 | ConvertFrom-Json).giden)
 Kontrol 'Ölçüler açık modelden gerçekten silindi' ($ara.Length -lt $ilk.Length -and $giden.Count -gt 0) "$($ara.Length) $($giden.Count)"

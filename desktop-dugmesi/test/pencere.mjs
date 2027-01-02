@@ -3,6 +3,7 @@
 //   sil    adayları seçer, açık modelden siler; silinenleri yazar
 //   geri   son silmeyi geri alır
 //   duzenle Düzenle sekmesinden ad değiştirir ve toplu özellik verir; duzeltgeri onları da geri alır
+//   sina   ölçüyü adım adım açık raporda hesaplatır, bir hücreyi açar, süreleri ölçer (model değişmez)
 //   duzelt sağlık bulgularını açık modelde düzeltir (gizle, toplama, biçim, formül); duzeltgeri hepsini geri alır
 //   degisti model dışarıdan değişmişken silmeyi dener: hiçbir şey silinmemeli
 import { writeFile, readFile } from 'node:fs/promises';
@@ -68,5 +69,16 @@ if (adim === 'duzeltgeri') {
   const { kodlar } = JSON.parse(await readFile(`${klasor}/duzelen.json`, 'utf8'));
   for (let i = 0; i < kodlar.length; i++) { const v = await js("(() => { const b = document.querySelector('#fixUndo'); if (!b) return false; b.click(); return true; })()"); K(`Geri alma ${i + 1}`, v && await ol(bos) && !await js("window.__sieve.state.live.err"), await js("window.__sieve.state.live.err")); }
   K('Geri alınacak bir şey kalmadı', !await js("!!document.querySelector('#fixUndo')"), ''); await js("document.querySelector('#mode-clean').click()");
+}
+if (adim === 'sina') { // adım adım sınama, hücre, süre: pencerenin kendisinde, açık raporda
+  await js("(() => { const b = document.querySelector('#askNo'); if (b) b.click(); document.querySelector('#mode-doc').click(); document.querySelector('[data-dtab=measures]').click(); })()");
+  const id = await js("(() => { const R = window.__sieve.state.res; const l = [...document.querySelectorAll('[data-step]')].map(b => +b.dataset.step).filter(i => R.nodes[i].usages.some(u => u.kind === 'field')); return l.sort((a, b) => R.nodes[b].uses.size - R.nodes[a].uses.size)[0]; })()");
+  await js(`document.querySelector('[data-step="${id}"]').click()`); await js("document.querySelector('#stepDeep').click()"); await js("document.querySelector('#stepRun').click()"); K('Sorgu çalıştı', await ol(bos));
+  const r = await js("(() => { const o = window.__sieve.state.doc.run; return { err: o.err, n: (o.total || []).length, ilk: (o.total || [])[0], by: (o.by || []).length, satir: document.querySelectorAll('#stepTable tbody tr').length }; })()"); console.log(JSON.stringify(r));
+  K('Adımlar değerleriyle göründü', !r.err && r.n > 0 && r.satir === r.n && r.ilk !== null, JSON.stringify(r)); await resim('pencere-9-adimlar');
+  if (r.by) { await js("document.querySelector('[data-cell]').click()"); K('Hücre açıldı', await ol(bos) && !await js("window.__sieve.state.doc.run.err") && await js("window.__sieve.state.doc.run.cell.length > 0"), await js("window.__sieve.state.doc.run.err")); await resim('pencere-10-hucre'); }
+  await js("document.querySelector('#stepTime').click()"); K('Adımların süresi ölçüldü', await ol(bos) && await js("window.__sieve.state.doc.run.times.length > 0 && window.__sieve.state.doc.run.times.every(x => typeof x === 'number')"), await js("JSON.stringify(window.__sieve.state.doc.run.times)"));
+  await js("document.querySelector('[data-dtab=pages]').click()"); await js("document.querySelector('#timesRun').click()"); K('Görsellerin süresi ölçüldü', await ol(bos, 180) && await js("window.__sieve.state.doc.times.rows.some(x => x.ms > 0)"), await js("JSON.stringify(window.__sieve.state.doc.times.rows.slice(0, 3))")); await resim('pencere-11-sureler');
+  await js("document.querySelector('#mode-clean').click()");
 }
 ws.close(); process.exit(hata ? 1 : 0);

@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { modelFromBim, analyze, readPbirTexts, tokenizeDax } from '../web/js/core.js';
 import { ornekModel } from '../tools/kural-ornekleri.mjs';
-import { stepsOf, stepQuery, compareQuery, testQuery, readSteps } from '../web/js/sorgu-uret.js';
+import { stepsOf, stepQuery, compareQuery, testQuery, readSteps, readFilters, runStepQuery, runTestQuery, visualQueries } from '../web/js/sorgu-uret.js';
 import { parseSettings, mergeSettings, checkedHealth, settingsText } from '../web/js/settings.js';
 import { modelHealth } from '../web/js/health.js';
 import { makeT } from '../web/js/i18n.js';
@@ -51,12 +51,30 @@ test('Ölçü sınamaları: ayar dosyasından okunur, modelde olmayan söylenir,
   const q = testQuery(R('1'), S.tests, t); assert.equal(q.rows.length, 2); assert.deepEqual(q.bad.map(b => b.why), ['Yok', 'Date[Yok]']);
   assert.match(q.dax, /CALCULATE\(\[Revenue\], 'Date'\[Year\] = 2025, 'Sales'\[Kind\] IN \{ "Online", "Store" \}\)/); assert.match(q.dax, /UNION\(/); assert.match(q.dax, /"Beklenen", BLANK\(\)/);
 });
+test('Ölçü sınamaları: hesaplanamayan bir ölçü ötekilerin sonucunu götürmez', async () => {
+  const r = R('1'), q = testQuery(r, [{ measure: 'Revenue', expect: 10 }, { measure: 'Cost', expect: 5 }], t), z = await runTestQuery(async dax => (/\[Cost\]/.test(dax) ? { error: 'motor hatası', rows: [] } : { error: '', rows: [['1. Revenue', 10, 10, 0, t('tst.ok')]] }), r, q, t);
+  assert.equal(z.error, ''); assert.deepEqual(z.failed.map(b => b.name), ['2. Cost']); assert.deepEqual(z.rows.map(k => k[4]), [t('tst.ok'), t('tst.fail')]);
+});
 test('Microsoft kuralları: adı yazılınca dosyasız açılır, bizim söylediğimiz tekrar edilmez', () => {
   assert.equal(JSON.parse(MS_RULES).length, 71); const p = parseSettings('{"version":1,"bpaFiles":["microsoft"]}'); assert.deepEqual(p.problems, []); assert.equal(p.settings.rules.length, 71);
   const r = R('[Revenue] / [Cost]'), H = checkedHealth(r, mergeSettings([p.settings])).found; assert.ok(H.some(f => f.group === 'bpa')); assert.ok(H.some(f => f.code === 'divide')); assert.ok(!H.some(f => /DIVIDE_FUNCTION/.test(f.code)));
   const kapali = parseSettings('{"version":1,"bpaFiles":["microsoft"],"off":["divide"]}').settings; assert.ok(checkedHealth(r, kapali).found.some(f => /DIVIDE_FUNCTION/.test(f.code)), 'bizimki kapalıysa hazır kural konuşur');
 });
 
+test('Hücre ve derinlik: süzgeç bütün satıra uygulanır, çağrılan ölçünün adımları altına yazılır', () => {
+  const r = R('DIVIDE([Revenue], [Cost])'), F = readFilters(r, { 'Date[Year]': 2025, 'Sales[Kind]': ['A', 'B'], "'Date'[Date]": '2025-01-31T00:00:00' }); assert.equal(readFilters(r, { 'Date[Yok]': 1 }).bad, 'Date[Yok]');
+  const q = stepQuery(r, id(r), t, [r.nodes.find(n => n.name === 'Year')], { deep: 3, filters: F.list }); assert.equal(q.by, '', 'tek hücrede kırılım yok');
+  assert.match(q.total, /FILTER\(\s*SUMMARIZECOLUMNS\(\s*'Date'\[Year\],\s*'Date'\[Date\],\s*TREATAS\(\{ "A", "B" \}, 'Sales'\[Kind\]\)/); assert.match(q.total, /'Date'\[Year\] = 2025 && /); assert.match(q.total, /'Date'\[Date\] = DATE\(2025, 1, 31\)/);
+  assert.match(stepQuery(r, id(r), t, [], { filters: [[r.nodes.find(n => n.name === 'Kind'), null]] }).total, /ISBLANK\('Sales'\[Kind\]\)/); assert.equal(q.each.length, q.steps.length + 1);
+  const M = ornekModel({ x: '[Ara] * 2' }); M.model.tables[0].measures.push({ name: 'Ara', expression: 'DIVIDE([Revenue], [Cost])' }); const r2 = analyze({ label: 'm', model: modelFromBim(M), reports: [] }), q2 = stepQuery(r2, id(r2), t, [], { deep: 3 });
+  const no = q2.steps.map(s => s.no); assert.ok(no.includes('1.1') && no.includes('1.2'), no.join()); const satir = [null, ...q2.steps.map(s => (s.no === '1.1' ? 5 : s.no.startsWith('1') ? null : 3))];
+  const l = readSteps(q2, satir, t); assert.ok(l.some(x => /Boşalan ilk adım: 1\. /.test(x)) && l.some(x => /Payda sıfır ya da boş: 1\.2\. /.test(x)), l.join(' | '));
+});
+test('Tek başına çalışmayan adım ayrılır, kalanı görünür; yalnız yorumdan oluşan ölçü bozmaz', async () => {
+  const r = R('DIVIDE([Revenue], [Cost])'), c = [r.nodes.find(n => n.name === 'Year')], z = await runStepQuery(async dax => (/\[Cost\]/.test(dax) ? { error: 'tek değer bekleniyordu', rows: [] } : { error: '', rows: [[1, 2]] }), skip => stepQuery(r, id(r), t, c, { skip }));
+  assert.deepEqual(z.bad.map(b => b.name), ['2. Payda']); assert.deepEqual(z.total, [1, 2]); assert.deepEqual(z.q.steps.map(s => s.name), ['1. Pay']);
+  const y = R('// yalnız not'); assert.deepEqual(stepsOf(y, id(y), t), []); assert.match(compareQuery(y, id(y), '// not', t, []).total, /=\s+BLANK\(\)/);
+});
 /* --- Rapor görünümü --- */
 const L = v => ({ expr: { Literal: { Value: v } } }), renk = h => ({ solid: { color: L(`'${h}'`) } }), T = (i, p = 0) => ({ solid: { color: { expr: { ThemeDataColor: { ColorId: i, Percent: p } } } } });
 const BASE = { path: 'StaticResources/SharedResources/BaseThemes/Ana.json', json: { foreground: '#252423', background: '#FFFFFF', dataColors: ['#118DFF'], visualStyles: { '*': { '*': { background: [{ show: true, transparency: 0 }] } }, page: { '*': { background: [{ transparency: 100 }] } } } } };
@@ -80,8 +98,10 @@ test('Karşıtlık: zemin kesin değilse susar', () => {
   assert.equal(kod(rapor([yazi('#BBBBBB', { ust: { isHidden: true } })]), 'lowContrast').length, 0, 'gizli görsel');
 });
 test('Karşıtlık: düğme yazısı bakılır, boş başlık ve alt başlık sayılmaz', () => {
-  const dugme = { tip: 'actionButton', objects: { text: [{ properties: { show: L('true') } }, { selector: { id: 'default' }, properties: { fontColor: renk('#FFFFFF') } }], fill: [{ properties: { show: L('true') } }, { selector: { id: 'default' }, properties: { fillColor: renk('#E9ECF0') } }] } };
+  const dugme = { tip: 'actionButton', objects: { text: [{ properties: { show: L('true') } }, { selector: { id: 'default' }, properties: { text: L("'Git'"), fontColor: renk('#FFFFFF') } }], fill: [{ properties: { show: L('true') } }, { selector: { id: 'default' }, properties: { fillColor: renk('#E9ECF0') } }] } };
   assert.equal(kod(rapor([dugme]), 'lowContrast').length, 1);
+  const bos = JSON.parse(JSON.stringify(dugme)); bos.objects.text[1].properties.text = L("''"); assert.equal(kod(rapor([bos]), 'lowContrast').length, 0, 'üzerinde yazı yok'); delete bos.objects.text[1].properties.text; assert.equal(kod(rapor([bos]), 'lowContrast').length, 0);
+  const uzeri = JSON.parse(JSON.stringify(dugme)); uzeri.objects.fill[1].properties.fillColor = renk('#202020'); assert.equal(kod(rapor([uzeri]), 'lowContrast').length, 0); uzeri.objects.fill.push({ selector: { id: 'hover' }, properties: { fillColor: renk('#F5F5F5') } }); assert.equal(kod(rapor([uzeri]), 'lowContrast').length, 1, 'fare üzerindeyken okunmuyor');
   const baslik = text => ({ tip: 'card', kutu: { title: [{ properties: { show: L('true'), text: L(text), fontColor: renk('#FFFFFF') } }], subTitle: [{ properties: { show: L('true'), fontColor: renk('#FFFFFF') } }] } });
   assert.equal(kod(rapor([baslik("' '")]), 'lowContrast').length, 0); assert.equal(kod(rapor([baslik("'Ciro'")]), 'lowContrast').length, 1);
 });

@@ -400,19 +400,36 @@ export function measuresHtml(t, R, L, EX, ds) {
       <div class="btns sm">${n.expr && n.kind === 'measure' ? `<button class="btn" type="button" data-step="${esc(n.id)}" aria-expanded="${ds.step === n.id}">${esc(t('dbg.btn'))}</button>` : ''}<button class="btn" type="button" data-lin="node:${esc(n.id)}">${esc(t('ms.toLineage'))}</button><button class="btn" type="button" data-toclean="n:${esc(n.id)}">${esc(t('ms.toClean'))}</button></div>${ds.step === n.id ? stepBox(t, R, n, ds) : ''}
     </li>`;
   }).join('');
-  const sina = R.settings && R.settings.tests && R.settings.tests.length ? `<div class="stepbox"><p class="fs135 m0">${esc(t('tst.lead', { n: R.settings.tests.length }))}</p><div class="btns sm"><button class="btn primary" type="button" id="testCopy">${esc(t('tst.copy'))}</button></div><p class="fs13 m0" id="testMsg" role="status"></p></div>` : '';
+  const sina = R.settings && R.settings.tests && R.settings.tests.length ? `<div class="stepbox"><p class="fs135 m0">${esc(t('tst.lead', { n: R.settings.tests.length }))}</p><div class="btns sm"><button class="btn primary" type="button" id="testCopy">${esc(t('tst.copy'))}</button>${ds.live ? `<button class="btn primary" type="button" id="testRun" ${ds.live.busy ? 'disabled' : ''}>${esc(t('tst.run'))}</button>` : ''}</div><p class="fs13 m0" id="testMsg" role="status">${ds.tests ? esc(ds.tests.msg) : ''}</p>${ds.tests && ds.tests.rows ? `<div class="tablewrap"><table class="dtable" id="testTable"><thead><tr>${['name', 'expect', 'found', 'state'].map(k => `<th>${esc(t('tst.' + k))}</th>`).join('')}</tr></thead><tbody>${ds.tests.rows.map(r => `<tr><td>${esc(r[0])}</td><td class="num">${esc(runVal(t, r[1]))}</td><td class="num">${esc(runVal(t, r[2]))}</td><td>${esc(r[4])}</td></tr>`).join('')}</tbody></table></div>` : ''}</div>` : '';
   return `<p class="muted">${esc(t('ms.lead', { a: EX.size, n: all.length, au: author, ru: rule }))}</p>${sina}
     <div class="listhead"><input class="search" id="msSearch" type="search" value="${esc(ds.q || '')}" placeholder="${esc(t('ms.filter'))}" aria-label="${esc(t('ms.filter'))}">
     ${missing ? `<label class="check"><input type="checkbox" id="msNoExp" ${ds.noExp ? 'checked' : ''}> ${esc(t('ms.noExp', { n: missing }))}</label>` : ''}</div>
     <ul class="mlist">${items || `<li class="empty">${esc(t('empty'))}</li>`}</ul>${list.length > 300 ? `<p class="muted fs13">+${list.length - 300}</p>` : ''}`;
 }
 
-/** Adım adım sına: hazır DAX sorgusu. Sorgu burada çalışmaz; Power BI Desktop'ın DAX sorgu görünümüne yapıştırılır. */
+const runVal = (t, v) => (v === null || v === undefined || v === '' ? t('dbg.blank') : typeof v === 'number' ? (+v.toPrecision(12)).toLocaleString(t('doc.tab.health') === 'Sağlık' ? 'tr-TR' : 'en-US', { maximumFractionDigits: 6 }) : typeof v === 'string' ? v.replace(/T00:00:00$/, '') : String(v));
+/** Adım adım sına. Tarayıcıda hazır DAX sorgusu verir; Power BI penceresinde (ds.live) sorguyu açık raporda çalıştırır ve değerleri gösterir. */
 function stepBox(t, R, n, ds) {
-  const list = breakdowns(R, n.id), cols = list[ds.stepBy || 0] || [], q = stepQuery(R, n.id, t, cols);
-  return `<div class="stepbox" id="stepBox"><p class="fs135 m0">${esc(t(q.steps.length ? 'dbg.lead' : 'dbg.simple'))}</p>${list.length > 1 ? `<label class="fs13">${esc(t('dbg.by'))} <select id="stepBy">${list.map((l, i) => `<option value="${i}"${i === (ds.stepBy || 0) ? ' selected' : ''}>${esc(l.map(nodeText).join(' + '))}</option>`).join('')}</select></label>` : ''}
-    <div class="btns sm"><button class="btn primary" type="button" id="stepCopy" data-id="${esc(n.id)}">${esc(t('dbg.copy'))}</button></div><p class="fs13 m0" id="stepMsg" role="status"></p><pre class="dax" id="stepDax" tabindex="0">${esc(q.dax)}</pre></div>`;
+  const o = ds.run && ds.run.id === n.id ? ds.run : {}, cell = o.cell || [], list = breakdowns(R, n.id), cols = list[ds.stepBy || 0] || [], q = stepQuery(R, n.id, t, cols, { deep: o.deep ? 3 : 0, filters: cell, skip: o.skip ? new Set(o.skip.map(b => b.no)) : null }), canli = !!ds.live, mesgul = canli && ds.live.busy, roller = (R.roleDefs || []).map(r => r.name);
+  const sure = o.times || [], v = o.total;
+  const tablo = !v ? '' : `<div class="tablewrap"><table class="dtable" id="stepTable"><thead><tr><th>${esc(t('dbg.step'))}</th><th class="num">${esc(t('dbg.value'))}</th>${sure.length ? `<th class="num">${esc(t('dbg.ms'))}</th>` : ''}</tr></thead><tbody>${[{ name: t('dbg.result'), level: 0, kind: '' }, ...q.steps].map((s, i) => `<tr><td><span class="lv${Math.min(3, s.level)}">${i ? esc(s.name) : `<b>${esc(s.name)}</b>`}</span></td><td class="num">${esc(runVal(t, v[i]))}</td>${sure.length ? `<td class="num">${sure[i] == null ? '…' : esc(sure[i])}</td>` : ''}</tr>`).join('')}</tbody></table></div>`;
+  const by = !(o.by && o.by.length) ? '' : `<p class="fs135 m0">${esc(t('dbg.rowsLead'))}</p><div class="tablewrap"><table class="dtable" id="stepBy2"><thead><tr>${cols.map(c => `<th>${esc(nodeText(c))}</th>`).join('')}<th class="num">${esc(t('dbg.result'))}</th><th></th></tr></thead><tbody>${o.by.slice(0, 50).map((r, i) => `<tr>${cols.map((c, k) => `<td>${esc(runVal(t, r[k]))}</td>`).join('')}<td class="num">${esc(runVal(t, r[cols.length]))}</td><td><button class="okbtn" type="button" data-cell="${i}" ${mesgul ? 'disabled' : ''}>${esc(t('dbg.open'))}</button></td></tr>`).join('')}</tbody></table></div>${o.by.length > 50 ? `<p class="muted fs13 m0">${esc(t('dbg.first', { n: 50 }))}</p>` : ''}`;
+  return `<div class="stepbox" id="stepBox"><p class="fs135 m0">${esc(t(canli ? 'dbg.leadLive' : q.steps.length ? 'dbg.lead' : 'dbg.simple'))}</p>
+    ${cell.length ? `<p class="fs135 m0"><b>${esc(t('dbg.cell'))}</b> ${esc(cell.map(([c, x]) => `${nodeText(c)} = ${runVal(t, x)}`).join(', '))} <button class="okbtn" type="button" id="cellNo">${esc(t('dbg.cellNo'))}</button></p>` : ''}
+    <div class="stepopts">${list.length > 1 && !cell.length ? `<label class="fs13">${esc(t('dbg.by'))} <select id="stepBy">${list.map((l, i) => `<option value="${i}"${i === (ds.stepBy || 0) ? ' selected' : ''}>${esc(l.map(nodeText).join(' + '))}</option>`).join('')}</select></label>` : ''}
+    ${canli && roller.length ? `<label class="fs13">${esc(t('dbg.role'))} <select id="stepRole"><option value="">${esc(t('dbg.noRole'))}</option>${roller.map(r => `<option${o.role === r ? ' selected' : ''}>${esc(r)}</option>`).join('')}</select></label><label class="fs13">${esc(t('dbg.user'))} <input id="stepUser" type="text" autocomplete="off" maxlength="200" value="${esc(o.user || '')}"></label>` : ''}
+    <label class="check fs13"><input type="checkbox" id="stepDeep" ${o.deep ? 'checked' : ''}> ${esc(t('dbg.deep'))}</label></div>
+    <div class="btns sm">${canli ? `<button class="btn primary" type="button" id="stepRun" data-id="${esc(n.id)}" ${mesgul ? 'disabled' : ''}>${esc(t(mesgul ? 'dbg.running' : 'dbg.run'))}</button>${v ? `<button class="btn" type="button" id="stepTime" data-id="${esc(n.id)}" ${mesgul ? 'disabled' : ''}>${esc(t('dbg.time'))}</button>` : ''}` : ''}<button class="btn${canli ? '' : ' primary'}" type="button" id="stepCopy" data-id="${esc(n.id)}">${esc(t('dbg.copy'))}</button></div><p class="fs13 m0" id="stepMsg" role="status">${o.err ? esc(t('dbg.err', { why: o.err })) : ''}</p>
+    ${(o.says || []).length ? `<ul class="warnlist" id="stepSays">${o.says.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}${tablo}${by}
+    ${canli ? `<details><summary>${esc(t('dbg.query'))}</summary><pre class="dax" id="stepDax" tabindex="0">${esc(q.dax)}</pre></details>` : `<pre class="dax" id="stepDax" tabindex="0">${esc(q.dax)}</pre>`}</div>`;
 }
+/** Power BI penceresinde: görsellerin sorgu süresi, en yavaşı başta */
+function timesBox(t, ds) {
+  if (!ds.live) return ''; const o = ds.times || {}, l = [...(o.rows || [])].sort((a, b) => (b.ms || 0) - (a.ms || 0));
+  return `<div class="stepbox" id="timesBox"><p class="fs135 m0">${esc(t('tim.lead'))}</p><div class="btns sm">${o.busy ? `<button class="btn" type="button" id="timesStop">${esc(t('tim.stop'))}</button>` : `<button class="btn primary" type="button" id="timesRun" ${ds.live.busy ? 'disabled' : ''}>${esc(t('tim.run'))}</button>`}</div><p class="fs13 m0" id="timesMsg" role="status">${o.n ? esc(t('tim.prog', { i: o.rows.length, n: o.n })) : ''}</p>
+    ${l.length ? `<div class="tablewrap"><table class="dtable" id="timesTable"><thead><tr><th>${esc(t('tim.visual'))}</th><th>${esc(t('tim.measures'))}</th><th class="num">${esc(t('dbg.ms'))}</th></tr></thead><tbody>${l.slice(0, 40).map(x => `<tr><td>${esc(x.page)} › ${esc(visualLabelOf(t, x.visual))}</td><td>${esc(listNames(t, x.meas, 3) || '–')}</td><td class="num">${x.err ? esc(t('tim.err')) : esc(x.ms)}</td></tr>`).join('')}</tbody></table></div>` : ''}</div>`;
+}
+const visualLabelOf = (t, v) => (v.title ? `${v.title} (${visualName(t, v.type)})` : visualName(t, v.type));
 
 /* ---------------------------------------------------------------- Sayfalar */
 
@@ -426,10 +443,10 @@ export function pagesByReport(L) {
   return [...out.values()];
 }
 
-export function pagesHtml(t, R, L) {
+export function pagesHtml(t, R, L, ds = {}) {
   const pages = pagesByReport(L), multi = new Set(pages.map(p => p.report)).size > 1;
   const nv = pages.reduce((a, p) => a + p.visuals.filter(v => v.type !== 'pageFilter').length, 0);
-  return `<p class="muted">${esc(t('pg.lead', { p: pages.length, v: nv }))}</p>` + pages.map(p => {
+  return `<p class="muted">${esc(t('pg.lead', { p: pages.length, v: nv }))}</p>` + timesBox(t, ds) + pages.map(p => {
     const st = p.state && p.state !== 'normal' ? ` <span class="tag">${esc(t('pg.' + p.state))}</span>` : '';
     return `<section class="pagebox"><h3>${multi ? esc(p.report) + ' › ' : ''}${esc(p.page)}${st}</h3><ul class="plain">${p.visuals.map(v =>
       `<li><button class="jump" type="button" data-lin="visual:${esc(v.id)}">${esc(visualLabel(t, v))}</button> <span class="muted fs13">${esc(visualFields(t, R, v))}</span></li>`).join('')}</ul></section>`;
@@ -443,7 +460,7 @@ export function docBodyHtml(t, R, L, EX, ds) {
     case 'model': return modelHtml(t, R, L);
     case 'health': return healthHtml(t, R, ds.live || null, ds.set || null);
     case 'measures': return measuresHtml(t, R, L, EX, ds);
-    case 'pages': return pagesHtml(t, R, L);
+    case 'pages': return pagesHtml(t, R, L, ds);
     case 'edit': return ds.live ? editHtml(t, ds.liveRes || R, ds.live, ds.edit) : lineageHtml(t, R, L, ds);
     default: return lineageHtml(t, R, L, ds);
   }

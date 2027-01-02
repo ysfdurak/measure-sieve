@@ -86,6 +86,7 @@ export function stepsOf(R, id, t) {
     else if (w && w.fn === 'CALCULATE' && w.args.length > 1) { value(t('dbg.bare'), w.args[0]); w.args.slice(1).forEach((f, i) => { if (w.args.length > 2) put(t('dbg.without', { x: short(f) }), wrap(head, `CALCULATE(\n    ${w.args.filter((_, j) => j !== i + 1).join(',\n    ')}\n)`), 'nofilter'); }); }
     else if (o && o.sides.length <= 6 && o.sides.every(Boolean)) o.sides.forEach((x, i) => value(o.ops.length === 1 && o.ops[0] === '/' ? t(i ? 'dbg.den' : 'dbg.num') : x, x, i && o.ops[i - 1] === '/' ? 'den' : 'part'));
   };
+  if (!parts(src).length) return out; // yalnız yorumdan oluşan ölçü
   if (V) {
     V.vars.forEach(v => { const tb = table(src.slice(v.from, v.to)); isTbl.set(norm(v.name), tb); if (tb === null) return; const head = src.slice(0, V.ret).replace(/RETURN\s*$/i, ''); put(tb ? t('dbg.rows', { x: v.name }) : v.name, wrap(head, tb ? `COUNTROWS(${v.name})` : v.name), tb ? 'rows' : 'var'); const o = out.find(q => q.label === v.name && !q.ad); if (o && !tb) o.ad = v.name; });
     const body = src.slice(V.ret).trim(), head = V.vars.length ? src.slice(0, V.ret).replace(/RETURN\s*$/i, '') : '', tek = strip(body).a, son = tek.length === 1 && tek[0].k === 'w' && V.vars.findLast(v => norm(v.name) === norm(tek[0].v));
@@ -106,17 +107,72 @@ function reportDefs(R, ids) {
 const indent = s => '        ' + tokenizeDax(String(s).trim()).map(k => (k.t === 'string' ? k.v : k.v.replace(/\n/g, '\n        '))).join('');
 const grouped = (cols, pairs) => `EVALUATE\nTOPN(\n    200,\n    SUMMARIZECOLUMNS(\n        ${[...cols.map(colRef), ...pairs].join(',\n        ')}\n    ),\n    ${cols.map(c => colRef(c) + ', 1').join(', ')}\n)\nORDER BY ${cols.map(colRef).join(', ')}`;
 
-/** { dax, total, by, steps }: total ve by tek EVALUATE'li (motora ayrı gönderilir), dax ikisi birden (yapıştırmak için) */
-export function stepQuery(R, id, t, cols = breakdowns(R, id)[0] || []) {
-  const n = R.nodes[id], steps = stepsOf(R, id, t).map((s, i) => ({ ...s, name: `${i + 1}. ${s.label}` })), home = qt(n.table);
-  const defs = [...reportDefs(R, [id]), ...steps.filter(s => s.kind !== 'ref').map(s => `    MEASURE ${home}${br(s.name)} =\n${indent(s.dax)}`)], define = defs.length ? `DEFINE\n${defs.join('\n')}\n` : '';
-  const pairs = [`${str(t('dbg.result'))}, ${br(n.name)}`, ...steps.map(s => `${str(s.name)}, ${s.kind === 'ref' ? s.dax : br(s.name)}`)];
-  const row = `EVALUATE\nROW(\n    ${pairs.join(',\n    ')}\n)`, by = cols.length ? grouped(cols, pairs) : '';
-  return { steps, cols, total: define + row, by: by ? define + by : '', dax: `// ${t('dbg.head', { name: n.name }).replace(/[\r\n]+/g, ' ')}\n${define}${row}${by ? '\n\n' + by : ''}\n` };
+const measureByName = (R, ad) => R.nodes.find(n => n.kind === 'measure' && norm(n.name) === norm(ad));
+/** Adımlar ve (deep > 0 ise) çağrılan ölçülerin kendi adımları: [{ …adım, no, level, of }]. of: adımın ait olduğu ölçü */
+export function stepTree(R, id, t, deep = 0) {
+  const out = [], seen = new Set([id]);
+  const gez = (i, on, level) => stepsOf(R, i, t).forEach((s, k) => {
+    if (out.length >= 80) return; const no = on + (k + 1); out.push({ ...s, no, level, of: i, name: `${no}. ${s.label}` });
+    const m = /^\[((?:[^\]]|\]\])+)\]$/.exec(s.dax), c = m && measureByName(R, m[1].replace(/\]\]/g, ']')); if (c && c.expr && level < deep && !seen.has(c.id)) { seen.add(c.id); gez(c.id, no + '.', level + 1); }
+  });
+  gez(id, '', 0); return out;
+}
+/** Hücre süzgeci: [[sütun, değer | [değerler]]] → DAX koşulları */
+export const cellFilter = list => (list || []).map(([c, v]) => (v === null || v === undefined ? `ISBLANK(${colRef(c)})` : Array.isArray(v) ? `${colRef(c)} IN { ${v.map(lit).join(', ')} }` : `${colRef(c)} = ${lit(v)}`));
+/** "Tablo[Sütun]" yazan süzgeç nesnesi → [[sütun, değer]]; modelde olmayan ad: { bad } */
+export function readFilters(R, o) {
+  const out = []; for (const [k, v] of Object.entries(o || {})) { const q = /^'?(.+?)'?\[(.+)\]$/.exec(k.trim()), c = q && R.nodes.find(n => n.kind === 'column' && norm(n.table) === norm(q[1]) && norm(n.name) === norm(q[2])); if (!c) return { bad: k }; out.push([c, v]); }
+  return { list: out };
+}
+
+/** { dax, total, by, steps }: total ve by tek EVALUATE'li (motora ayrı gönderilir), dax ikisi birden (yapıştırmak için).
+ *  deep: çağrılan ölçülerin de adımları (kaç kat) · filters: görselin bir hücresi, [[sütun, değer]] */
+export function stepQuery(R, id, t, cols = breakdowns(R, id)[0] || [], { deep = 0, filters = [], skip = null } = {}) {
+  const n = R.nodes[id], all = stepTree(R, id, t, deep), steps = skip ? all.filter(s => !skip.has(s.no)) : all, plain = s => /^\[(?:[^\]]|\]\])+\]$/.test(s.dax);
+  const defs = [...reportDefs(R, [id]), ...steps.filter(s => !plain(s)).map(s => `    MEASURE ${qt(R.nodes[s.of].table)}${br(s.name)} =\n${indent(s.dax)}`)], define = defs.length ? `DEFINE\n${defs.join('\n')}\n` : '';
+  const pairs = [`${str(t('dbg.result'))}, ${br(n.name)}`, ...steps.map(s => `${str(s.name)}, ${plain(s) ? s.dax : br(s.name)}`)];
+  // Hücre: görselin sorgusu aynen kurulur, yalnız o satır alınır. Süzgeçle taklit etmek ALLSELECTED, ISINSCOPE ve yıl başından bugüne hesaplarında başka sayı verir (gerçek motorda görüldü). Liste verilen sütun dilimleyici sayılır.
+  const axis = filters.filter(([, v]) => !Array.isArray(v)), slicer = filters.filter(([, v]) => Array.isArray(v)).map(([c, v]) => `TREATAS({ ${v.map(lit).join(', ')} }, ${colRef(c)})`);
+  const cellOf = l => `SELECTCOLUMNS(\n    FILTER(\n        SUMMARIZECOLUMNS(\n            ${[...axis.map(([c]) => colRef(c)), ...slicer, ...l].join(',\n            ')}\n        ),\n        ${cellFilter(axis).join(' && ')}\n    ),\n    ${l.map(x => { const ad = x.slice(0, x.indexOf('", ') + 1); return `${ad}, ${br(ad.slice(1, -1).replace(/""/g, '"'))}`; }).join(',\n    ')}\n)`;
+  const table = l => (axis.length ? cellOf(l) : slicer.length ? `CALCULATETABLE(\n    ROW(${l.join(', ')}),\n    ${slicer.join(',\n    ')}\n)` : `ROW(\n    ${l.join(',\n    ')}\n)`);
+  const row = `EVALUATE\n${table(pairs)}`, by = cols.length && !filters.length ? grouped(cols, pairs) : '';
+  // Süre ölçümü: her adım tek başına, görselin kırılımıyla
+  const each = [br(n.name), ...steps.map(s => (plain(s) ? s.dax : br(s.name)))].map(x => define + (by ? `EVALUATE\nSUMMARIZECOLUMNS(${[...cols.map(colRef), `"v", ${x}`].join(', ')})` : `EVALUATE\n${table([`"v", ${x}`])}`));
+  return { steps, cols, each, total: define + row, by: by ? define + by : '', dax: `// ${t('dbg.head', { name: n.name }).replace(/[\r\n]+/g, ' ')}\n${define}${row}${by ? '\n\n' + by : ''}\n` };
+}
+/**
+ * Adımları çalıştırır: run(dax) → { error, rows }. Bir adım tek başına hata veriyorsa (ör. yalnız satır içinde anlamlı bir ölçü) bütün sorgu düşer;
+ * o zaman adımlar tek tek denenir, hata verenler ayrılır ve kalanı birlikte çalışır. → { q, total, by, bad: [{ name, why }], error }
+ */
+export async function runStepQuery(run, make) {
+  let q = make(null), a = await run(q.total), b = q.by && !a.error ? await run(q.by) : null; const bad = [];
+  if ((a.error || (b && b.error)) && q.steps.length) {
+    const say = async list => { const skip = new Set(bad.map(x => x.no)); for (let i = 0; i < q.steps.length && i < 80; i++) { if (skip.has(q.steps[i].no)) continue; const r = await run(list(i)); if (r.error) bad.push({ no: q.steps[i].no, name: q.steps[i].name, why: r.error }); } };
+    const ilk = q; await say(i => ilk.each[i + 1]);
+    if (bad.length) { q = make(new Set(bad.map(x => x.no))); a = await run(q.total); b = q.by && !a.error ? await run(q.by) : null; }
+  }
+  return { q, total: a.error ? null : a.rows[0] || [null, ...q.steps.map(() => null)], by: b && !b.error ? b.rows : null, bad, error: a.error || (b && b.error) || '' };
+}
+/** Görsellerin ve ölçülerin sorguları: [{ id, label, dax }]. Görsel ve sayfa süzgeci uygulanmaz. */
+export function visualQueries(res) {
+  const visuals = new Map();
+  res.items.forEach(n => n.usages.forEach(u => {
+    if (u.kind !== 'field' || !u.visual || typeof u.visual === 'string') return;
+    const k = [u.report, u.page, JSON.stringify(u.visual)].join('|');
+    if (!visuals.has(k)) visuals.set(k, { label: [u.report, u.page, u.visual.title || u.visual.type].filter(Boolean).join(' › '), page: u.page, visual: u.visual, cols: [], meas: [] });
+    const v = visuals.get(k); if (n.kind === 'column' && !v.cols.includes(n)) v.cols.push(n); if (n.kind === 'measure' && n.expr != null && !v.meas.includes(n)) v.meas.push(n);
+  }));
+  const out = []; let i = 0;
+  visuals.forEach(v => {
+    i++; if (!v.cols.length && !v.meas.length) return; const ms = v.meas.map((m, j) => `${str('m' + (j + 1))}, ${br(m.name)}`), cs = v.cols.map(colRef);
+    out.push({ id: 'v' + i, label: v.label, page: v.page, visual: v.visual, meas: v.meas, cols: v.cols, dax: cs.length ? `EVALUATE TOPN(500, SUMMARIZECOLUMNS(${[...cs, ...ms].join(', ')}), ${cs.map(c => c + ', 1').join(', ')}) ORDER BY ${cs.join(', ')}` : `EVALUATE ROW(${ms.join(', ')})` });
+  });
+  return out;
 }
 
 /** Ölçünün eski ve yeni yazımı aynı sayıyı veriyor mu: yalnız farklı satırlar döner, boş sonuç "fark yok" demektir */
 export function compareQuery(R, id, expr, t, cols = breakdowns(R, id)[0] || []) {
+  if (!parts(expr).length) expr = 'BLANK()'; // yalnız yorum ya da boş
   const n = R.nodes[id], a = t('dbg.old'), b = t('dbg.new'), pairs = [`${str(a)}, ${br(n.name)}`, `${str(b)}, ${br(b + ' · ' + n.name)}`];
   const define = `DEFINE\n${[...reportDefs(R, [id]), `    MEASURE ${qt(n.table)}${br(b + ' · ' + n.name)} =\n${indent(expr)}`].join('\n')}\n`, fark = `NOT ( ${br(a)} == ${br(b)} )`;
   const total = `EVALUATE\nFILTER(\n    ROW(${pairs.join(', ')}),\n    ${fark}\n)`, by = cols.length ? `EVALUATE\nFILTER(\n    SUMMARIZECOLUMNS(\n        ${[...cols.map(colRef), ...pairs].join(',\n        ')}\n    ),\n    ${fark}\n)` : '';
@@ -125,26 +181,40 @@ export function compareQuery(R, id, expr, t, cols = breakdowns(R, id)[0] || []) 
 
 /* ---------------------------------------------------------------- Beklenen değer sınamaları (measure-sieve.json → "tests") */
 
-const lit = v => (v === null ? 'BLANK()' : typeof v === 'number' ? String(v) : typeof v === 'boolean' ? (v ? 'TRUE()' : 'FALSE()') : /^\d{4}-\d{2}-\d{2}$/.test(v) ? `DATE(${v.split('-').map(Number).join(', ')})` : str(v));
+const lit = v => (v === null ? 'BLANK()' : typeof v === 'number' ? String(v) : typeof v === 'boolean' ? (v ? 'TRUE()' : 'FALSE()') : /^\d{4}-\d{2}-\d{2}(?:T00:00:00(?:\.0+)?)?$/.test(v) ? `DATE(${v.slice(0, 10).split('-').map(Number).join(', ')})` : /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/.test(v) ? `(DATE(${v.slice(0, 10).split('-').map(Number).join(', ')}) + TIME(${v.slice(11, 19).split(':').map(Number).join(', ')}))` : str(v));
 /** tests → { rows: [{ name, measure, expect, dax }], bad: [{ name, why }], dax }. Modelde olmayan ölçü ya da sütun sorguya girmez, söylenir. */
 export function testQuery(R, tests, t) {
   const rows = [], bad = [];
   (tests || []).forEach((x, i) => {
     const m = R.nodes.find(n => n.kind === 'measure' && norm(n.name) === norm(String(x.measure).replace(/^\[|\]$/g, ''))), name = `${i + 1}. ${x.name || x.measure}`; if (!m) { bad.push({ name, why: x.measure }); return; }
-    const f = []; for (const [k, v] of Object.entries(x.filters || {})) { const q = /^'?(.+?)'?\[(.+)\]$/.exec(k.trim()), c = q && R.nodes.find(n => n.kind === 'column' && norm(n.table) === norm(q[1]) && norm(n.name) === norm(q[2])); if (!c) { bad.push({ name, why: k }); return; } f.push(Array.isArray(v) ? `${colRef(c)} IN { ${v.map(lit).join(', ')} }` : `${colRef(c)} = ${lit(v)}`); }
+    const q = readFilters(R, x.filters); if (q.bad) { bad.push({ name, why: q.bad }); return; } const f = cellFilter(q.list);
     rows.push({ name, id: m.id, measure: m.name, expect: x.expect, dax: f.length ? `CALCULATE(${br(m.name)}, ${f.join(', ')})` : br(m.name), tol: x.tolerance ?? Math.max(1e-6, Math.abs(x.expect || 0) * 1e-9) });
   });
   if (!rows.length) return { rows, bad, dax: '' };
-  const [T, B, F, D, S] = ['name', 'expect', 'found', 'tol', 'state'].map(k => t('tst.' + k)), defs = reportDefs(R, rows.map(r => r.id));
-  const row = r => `ROW(${str(T)}, ${str(r.name)}, ${str(B)}, ${lit(r.expect)}, ${str(F)}, ${r.dax}, ${str(D)}, ${r.tol})`, l = rows.map(row), tablo = l.length > 1 ? `UNION(\n        ${l.join(',\n        ')}\n    )` : l[0];
+  const [T, B, F, D, S] = ['name', 'expect', 'found', 'tol', 'state'].map(k => t('tst.' + k));
+  const row = r => `ROW(${str(T)}, ${str(r.name)}, ${str(B)}, ${lit(r.expect)}, ${str(F)}, ${r.dax}, ${str(D)}, ${r.tol})`, birles = l => l.length > 1 ? `UNION(\n        ${l.join(',\n        ')}\n    )` : l[0];
   const esit = `IF(ISBLANK(${br(B)}) || ISBLANK(${br(F)}), ISBLANK(${br(B)}) && ISBLANK(${br(F)}), ABS(${br(F)} - ${br(B)}) <= ${br(D)})`;
-  return { rows, bad, dax: `${defs.length ? `DEFINE\n${defs.join('\n')}\n` : ''}EVALUATE\nADDCOLUMNS(\n    ${tablo},\n    ${str(S)}, IF(${esit}, ${str(t('tst.ok'))}, ${str(t('tst.fail'))})\n)\n` };
+  const yaz = l => { const defs = reportDefs(R, l.map(r => r.id)); return `${defs.length ? `DEFINE\n${defs.join('\n')}\n` : ''}EVALUATE\nADDCOLUMNS(\n    ${birles(l.map(row))},\n    ${str(S)}, IF(${esit}, ${str(t('tst.ok'))}, ${str(t('tst.fail'))})\n)\n`; };
+  return { rows, bad, dax: yaz(rows), one: r => yaz([r]) };
 }
 
-/** Motordan dönen toplam satırını yorumlar: sonuç boşsa nerede boşaldığı, hangi süzgecin sildiği; payda sıfırsa o. → [metin] */
+/** Sınamaları çalıştırır: bir ölçü hesaplanamazsa sorgunun tamamı düşer, o zaman her sınama ayrı sorulur ve yalnız o kalır. → { rows, failed: [{ name, why }], error } */
+export async function runTestQuery(run, R, q, t) {
+  const a = await run(q.dax); if (!a.error) return { rows: a.rows, failed: [], error: '' };
+  const rows = [], failed = []; for (const r of q.rows) { const k = await run(q.one(r)); if (k.error) { failed.push({ name: r.name, why: k.error }); rows.push([r.name, r.expect, null, r.tol, t('tst.fail')]); } else rows.push(...k.rows); }
+  return failed.length < q.rows.length ? { rows, failed, error: '' } : { rows: [], failed, error: a.error };
+}
+
+/** Motordan dönen toplam satırını yorumlar: sonuç boşsa nerede boşaldığı, hangi süzgecin sildiği; payda sıfırsa o. Boşalan adım bir ölçüyse onun adımlarına iner. → [metin] */
 export function readSteps(q, row, t) {
+  row = row || []; // satır dönmediyse hepsi boştur: motor boş satırı atar
   const v = q.steps.map((s, i) => ({ ...s, v: row[i + 1] })), bos = x => x === null || x === undefined || x === '', out = [];
-  v.filter(s => s.kind === 'den' && (bos(s.v) || s.v === 0)).forEach(s => out.push(t('dbg.r.den', { x: s.name })));
-  if (bos(row[0])) { v.filter(s => s.kind === 'nofilter' && !bos(s.v)).forEach(s => out.push(t('dbg.r.filter', { x: s.name }))); const ilk = v.find(s => s.kind !== 'nofilter' && (bos(s.v) || (s.kind === 'rows' && !s.v))); if (ilk) out.push(t('dbg.r.blank', { x: ilk.name })); if (!out.length) out.push(t('dbg.r.allFull')); }
-  return out;
+  const in_ = (on, level, sonuc) => {
+    const l = v.filter(s => s.level === level && s.no.startsWith(on)); if (!l.length) return false;
+    l.filter(s => s.kind === 'den' && (bos(s.v) || s.v === 0)).forEach(s => out.push(t('dbg.r.den', { x: s.name })));
+    if (!bos(sonuc)) return true;
+    l.filter(s => s.kind === 'nofilter' && !bos(s.v)).forEach(s => out.push(t('dbg.r.filter', { x: s.name })));
+    const ilk = l.find(s => s.kind !== 'nofilter' && (bos(s.v) || (s.kind === 'rows' && !s.v))); if (ilk) { out.push(t('dbg.r.blank', { x: ilk.name })); in_(ilk.no + '.', level + 1, ilk.v); } return true;
+  };
+  in_('', 0, row[0]); if (bos(row[0]) && q.steps.length && !out.length) out.push(t('dbg.r.allFull')); return [...new Set(out)];
 }

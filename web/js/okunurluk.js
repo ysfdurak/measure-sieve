@@ -38,8 +38,8 @@ function reader(T) {
     const s = plain(x); return typeof s === 'string' ? color(s, n + 1) : null;
   };
   /** Bir özelliğin geçerli değeri ve nerede yazıldığı: görsel → kuruluş teması → ana tema */
-  const prop = (v, kat, sec, key) => {
-    const own = list(obj(v[kat])[sec]).filter(o => !(o && o.selector && o.selector.id && o.selector.id !== 'default')); if (own.some(o => o && o.selector && !(o.selector.id === 'default' && !o.selector.data && !o.selector.metadata) && obj(o.properties)[key] !== undefined)) return { v: null, at: 'own' }; // satıra, seriye ya da duruma göre değişen biçim
+  const prop = (v, kat, sec, key, durum = 'default') => {
+    const own = list(obj(v[kat])[sec]).filter(o => !(o && o.selector && o.selector.id && o.selector.id !== 'default' && o.selector.id !== durum)).sort((a, b) => Number(!!(b && b.selector && b.selector.id === durum)) - Number(!!(a && a.selector && a.selector.id === durum))); if (own.some(o => o && o.selector && !((o.selector.id === 'default' || o.selector.id === durum) && !o.selector.data && !o.selector.metadata) && obj(o.properties)[key] !== undefined)) return { v: null, at: 'own' }; // satıra, seriye ya da duruma göre değişen biçim
     for (const o of own) { const x = obj(o && o.properties)[key]; if (x !== undefined) return { v: x, at: 'own' }; }
     for (const [t, at] of [[T.custom, 'custom'], [T.base, 'base']]) for (const ty of [v.type, '*']) for (const o of list(obj(obj(obj(obj(t).visualStyles)[ty])['*'])[sec])) { const x = obj(o)[key]; if (x !== undefined) return { v: x, at }; }
     return { v: undefined, at: '' };
@@ -107,7 +107,7 @@ export function faintText(pages, visuals, T) {
     // Görselin içi: renk görselde ya da kuruluş temasında yazılmışsa bakılır, Power BI'ın kendi varsayılanına bakılmaz
     const ic = (sec, key, zkey, size, names) => {
       if (plain(R.prop(v, 'objects', sec, 'show').v) === false) return; const tx = plain(R.prop(v, 'objects', sec, 'text').v); if (typeof tx === 'string' && !VISIBLE.test(tx)) return; let f = R.prop(v, 'objects', sec, key); if (f.v === undefined && names) { f = R.cls(names, 'color'); if (!T.tam) return; } if (f.at !== 'own' && f.at !== 'custom') return;
-      const z = zkey ? R.prop(v, 'objects', sec, zkey).v : undefined; if (zkey && z === undefined && !/slicer/i.test(v.type)) return; // hücre zemini ana temadan ve satır düzeninden gelir
+      const z = zkey ? R.prop(v, 'objects', sec, zkey).v : undefined; if (zkey && z === undefined && sec === 'values') return; // satır zemini tablo stilinden gelir
       test(f.v === undefined ? null : R.color(f.v), z === undefined ? bg() : R.color(z), +plain(R.prop(v, 'objects', sec, size).v) || (names && +R.cls(names, 'fontSize').v) || 0, plain(R.prop(v, 'objects', sec, 'bold').v) === true, sec + '.' + key);
     };
     if (v.type === 'card') { ic('labels', 'color', null, 'fontSize', ['callout']); ic('categoryLabels', 'color', null, 'fontSize', ['largeLightLabel']); }
@@ -115,10 +115,15 @@ export function faintText(pages, visuals, T) {
     if (v.type === 'slicer') { ic('items', 'fontColor', 'background', 'textSize'); ic('header', 'fontColor', 'background', 'textSize'); }
     if (/Chart$/.test(v.type)) ['categoryAxis', 'valueAxis', 'legend'].forEach(s => ic(s, 'labelColor', null, 'fontSize'));
     if (/Chart$/.test(v.type)) ['categoryAxis', 'valueAxis'].forEach(s => { if (plain(R.prop(v, 'objects', s, 'showAxisTitle').v) === true) ic(s, 'titleColor', null, 'titleFontSize'); });
-    if (v.type === 'actionButton' && plain(R.prop(v, 'objects', 'text', 'show').v) === true) {
-      const f = R.prop(v, 'objects', 'text', 'fontColor'), fs = plain(R.prop(v, 'objects', 'fill', 'show').v), fc = R.prop(v, 'objects', 'fill', 'fillColor').v, ft = plain(R.prop(v, 'objects', 'fill', 'transparency').v);
-      const a = fs === false || (fs === undefined && fc === undefined) ? 0 : fs === null || ft === null ? null : 1 - (+ft || 0) / 100, c = fc === undefined ? null : R.color(fc), z = a === null ? null : a === 0 ? bg() : a === 1 ? c : c && bg() ? over(c, a, bg()) : null;
-      if (f.at === 'own' || f.at === 'custom') test(R.color(f.v), z, +plain(R.prop(v, 'objects', 'text', 'fontSize').v) || 0, plain(R.prop(v, 'objects', 'text', 'bold').v) === true, 'button');
+    // Düğme: durağan hâli; fare üzerindeyken ya da basılıyken ayrı renk yazılmışsa o da (selector id: hover, press, selected)
+    if (v.type === 'actionButton') {
+      const durumlar = new Set(['default']); ['text', 'fill'].forEach(s => list(obj(v.objects)[s]).forEach(o => { const d = o && o.selector && o.selector.id; if (/^(?:hover|press|pressed|selected)$/.test(d || '') && ['fontColor', 'fillColor'].some(k => obj(o.properties)[k] !== undefined)) durumlar.add(d); }));
+      durumlar.forEach(d => {
+        const P = (sec, key) => R.prop(v, 'objects', sec, key, d); if (plain(P('text', 'show').v) !== true) return; const tx = plain(P('text', 'text').v); if (tx === undefined || (typeof tx === 'string' && !VISIBLE.test(tx))) return; // üzerinde yazı olmayan düğme
+        const f = P('text', 'fontColor'), fs = plain(P('fill', 'show').v), fc = P('fill', 'fillColor').v, ft = plain(P('fill', 'transparency').v);
+        const a = fs === false || (fs === undefined && fc === undefined) ? 0 : fs === null || ft === null ? null : 1 - (+ft || 0) / 100, c = fc === undefined ? null : R.color(fc), z = a === null ? null : a === 0 ? bg() : a === 1 ? c : c && bg() ? over(c, a, bg()) : null;
+        if (f.at === 'own' || f.at === 'custom') test(R.color(f.v), z, +plain(P('text', 'fontSize').v) || 0, plain(P('text', 'bold').v) === true, 'button');
+      });
     }
     if (worst < 99) out.push({ id: v.id, page: v.page, type: v.type, title: v.title, r: (Math.floor(worst * 10) / 10).toFixed(1), c: pair, k: yer });
   }
