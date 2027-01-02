@@ -36,6 +36,10 @@ test('Sorgu: ayraçlar dengeli, adım adları tekil, kırılımla birlikte iki E
   }
 });
 test('Birbirini çağıran ölçüler sonsuz döngüye girmez', () => { const M = ornekModel({ x: '[Loop] + 1' }); M.model.tables[0].measures.push({ name: 'Loop', expression: '[Example] - 1' }); const r = analyze({ label: 'm', model: modelFromBim(M), reports: [] }); assert.match(stepQuery(r, id(r), t).dax, /\[Loop\]/); });
+test('Çok satırlı metin girintilenmez, büyük sayıda pay gevşemez (gerçek motorda bulundu)', () => {
+  const r = R('"bir\n  iki" & "üç"'); assert.ok(compareQuery(r, id(r), '"bir\n  iki"\n& "üç"', t, []).dax.includes('        "bir\n  iki"\n        & "üç"'));
+  assert.ok(testQuery(R('1'), [{ measure: 'Example', expect: 28201540116 }], t).rows[0].tol < 100);
+});
 test('Yorumlama: sonucu silen süzgeç ve sıfır payda söylenir', () => {
   const r = R('CALCULATE([Revenue], Sales[Kind] = "X", ALL(\'Date\'))'), q = stepQuery(r, id(r), t, []); assert.deepEqual(readSteps(q, [null, 5, 9, null], t), ["Değeri silen süzgeç: bu kaldırılınca sonuç geliyor. 2. Şu süzgeç olmadan: Sales.Kind = 'X'"]);
   const r2 = R('DIVIDE([Revenue], [Cost])'), q2 = stepQuery(r2, id(r2), t, []); assert.match(readSteps(q2, [null, 5, 0], t)[0], /Payda sıfır ya da boş/); assert.deepEqual(readSteps(q2, [2, 4, 2], t), []);

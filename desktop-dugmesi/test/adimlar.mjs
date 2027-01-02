@@ -26,7 +26,7 @@ for (let i = 0; i < olcu.length && Date.now() < sure; i += 8) {
   });
 }
 if (bilinen.length) { // beklenen değer sınaması: doğru değer geçer, yanlış değer kalır
-  const q = testQuery(x, [...bilinen, { ...bilinen[0], expect: bilinen[0].expect + 1000 }], t), [s] = await bir([{ id: 's', dax: q.dax }]), d = (s.rows || []).map(k => k[4]);
+  const q = testQuery(x, [...bilinen, { ...bilinen[0], expect: bilinen[0].expect * 1.0001 + 1 }], t), [s] = await bir([{ id: 's', dax: q.dax }]), d = (s.rows || []).map(k => k[4]);
   if (s.error || d.slice(0, -1).some(k => k !== t('tst.ok')) || d.at(-1) !== t('tst.fail')) yaz({ kind: 'measure', name: 'sınama' }, q.dax, s.error || d.join(', '));
 }
 console.log(`Adım adım sınama: ${olcu.length} ölçüden ${bak} çalışanı denendi, ${adim} adım, ${kirilim} kırılımlı sorgu, ${bolme} bölme doğrulandı, ${bilinen.length} değer sınaması, ${hata} hata`);

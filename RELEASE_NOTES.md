@@ -21,7 +21,7 @@
 - **Rapor düzeni.** Klavye sırası, ilk sayfada açılmayan rapor, seçili kaydedilmiş dilimleyici, adı verilmemiş sayfa, raporda yazılı kalan ölçü ve birçok sorguda elle yazılmış sunucu adı.
 - **Rapor.** Dilimleyicide unutulmuş arama, hiçbir yer iminin açmadığı gizli görsel, sayfadan taşan metin kutusu.
 - **Daha az gereksiz uyarı.** Paydası sıfır olamayan bölme (`IF ( x > 0, a / x )`, `MAX ( x, 1 )`, sabit değişken) ve sütun süzgeciyle aynı olmayan `FILTER ( tablo )` artık söylenmiyor.
-- **Düzeltme.** `RETURN [Ciro]` yazımında RETURN tablo adı sanılıyordu. Aynı kuralda ölçü ile sorgu birlikte çıkınca ölçü adıyla verilen "bilerek böyle" kararı tutmuyordu.
+- **Düzeltme.** Açık Desktop'ta değer ölçerken bir ölçü hesaplanırken hata verirse bütün ölçüm düşüyordu; artık yalnız o ölçü "çalışmadı" diye yazılır. `RETURN [Ciro]` yazımında RETURN tablo adı sanılıyordu. Aynı kuralda ölçü ile sorgu birlikte çıkınca ölçü adıyla verilen "bilerek böyle" kararı tutmuyordu.
 
 Öteki araçların kendi test dosyalarında: bir DAX denetleyicisinin 51 örneğinden 47'si bulundu (ilk koşuda 16), uyarılmaması gereken 61 yerin hepsinde susuldu (ilk koşuda 54). Daha önce bakılmamış 90 karmaşık gerçek modele 3.273 hata yerleştirildi; 1.10.1 %43'ünü, bu sürüm %92'sini buldu. Kalıpları biz seçtik; ayrıntı ve öteki araçlar: [docs/KURAL_KARSILASTIRMASI.md](docs/KURAL_KARSILASTIRMASI.md).
 

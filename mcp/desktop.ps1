@@ -78,16 +78,19 @@ try {
       }
       $cmd = $conn.CreateCommand(); $cmd.CommandText = $q.dax; $cmd.CommandTimeout = 120
       $r = $cmd.ExecuteReader()
+      # Satır okurken de hata çıkabilir: sonuç önce ayrı yazılır, yarım kalırsa çıktıya hiç girmez (2 Ocak 2027: bozuk bir ölçü bütün ölçümü okunmaz yapıyordu)
+      $one = New-Object System.Text.StringBuilder
       $cols = @(); for ($i = 0; $i -lt $r.FieldCount; $i++) { $cols += (J $r.GetName($i)) }
-      [void]$out.Append('"columns":[' + ($cols -join ',') + '],"rows":[')
+      [void]$one.Append('"columns":[' + ($cols -join ',') + '],"rows":[')
       $rf = $true; $n = 0
       while ($r.Read() -and $n -lt 5000) {
-        if (-not $rf) { [void]$out.Append(',') }; $rf = $false; $n++
+        if (-not $rf) { [void]$one.Append(',') }; $rf = $false; $n++
         $vals = @(); for ($i = 0; $i -lt $r.FieldCount; $i++) { $vals += (J $r.GetValue($i)) }
-        [void]$out.Append('[' + ($vals -join ',') + ']')
+        [void]$one.Append('[' + ($vals -join ',') + ']')
       }
       $r.Close()
-      [void]$out.Append('],"error":null}')
+      [void]$one.Append('],"error":null}')
+      [void]$out.Append($one.ToString())
     } catch {
       [void]$out.Append('"columns":[],"rows":[],"error":' + (J $_.Exception.Message) + '}')
     }

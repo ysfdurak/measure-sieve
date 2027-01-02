@@ -102,7 +102,8 @@ function reportDefs(R, ids) {
     if (n.origin !== 'model' && n.expr) out.set(i, n); [...(n.uses || [])].forEach(gez); };
   ids.forEach(gez); return [...out.values()].map(n => `    MEASURE ${qt(n.table)}${br(n.name)} =\n${indent(n.expr)}`);
 }
-const indent = s => String(s).trim().split('\n').map(l => '        ' + l).join('\n');
+/** Girinti yalnız metin dışındaki satırlara: çok satırlı metnin içine boşluk eklemek ölçünün sonucunu değiştirir */
+const indent = s => '        ' + tokenizeDax(String(s).trim()).map(k => (k.t === 'string' ? k.v : k.v.replace(/\n/g, '\n        '))).join('');
 const grouped = (cols, pairs) => `EVALUATE\nTOPN(\n    200,\n    SUMMARIZECOLUMNS(\n        ${[...cols.map(colRef), ...pairs].join(',\n        ')}\n    ),\n    ${cols.map(c => colRef(c) + ', 1').join(', ')}\n)\nORDER BY ${cols.map(colRef).join(', ')}`;
 
 /** { dax, total, by, steps }: total ve by tek EVALUATE'li (motora ayrı gönderilir), dax ikisi birden (yapıştırmak için) */
@@ -131,7 +132,7 @@ export function testQuery(R, tests, t) {
   (tests || []).forEach((x, i) => {
     const m = R.nodes.find(n => n.kind === 'measure' && norm(n.name) === norm(String(x.measure).replace(/^\[|\]$/g, ''))), name = `${i + 1}. ${x.name || x.measure}`; if (!m) { bad.push({ name, why: x.measure }); return; }
     const f = []; for (const [k, v] of Object.entries(x.filters || {})) { const q = /^'?(.+?)'?\[(.+)\]$/.exec(k.trim()), c = q && R.nodes.find(n => n.kind === 'column' && norm(n.table) === norm(q[1]) && norm(n.name) === norm(q[2])); if (!c) { bad.push({ name, why: k }); return; } f.push(Array.isArray(v) ? `${colRef(c)} IN { ${v.map(lit).join(', ')} }` : `${colRef(c)} = ${lit(v)}`); }
-    rows.push({ name, id: m.id, measure: m.name, expect: x.expect, dax: f.length ? `CALCULATE(${br(m.name)}, ${f.join(', ')})` : br(m.name), tol: x.tolerance ?? Math.max(1e-6, Math.abs(x.expect || 0) * 1e-6) });
+    rows.push({ name, id: m.id, measure: m.name, expect: x.expect, dax: f.length ? `CALCULATE(${br(m.name)}, ${f.join(', ')})` : br(m.name), tol: x.tolerance ?? Math.max(1e-6, Math.abs(x.expect || 0) * 1e-9) });
   });
   if (!rows.length) return { rows, bad, dax: '' };
   const [T, B, F, D, S] = ['name', 'expect', 'found', 'tol', 'state'].map(k => t('tst.' + k)), defs = reportDefs(R, rows.map(r => r.id));

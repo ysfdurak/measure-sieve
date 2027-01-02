@@ -107,7 +107,7 @@ Bildiğin bir sonucu yaz; model değişince hâlâ doğru mu, tek sorguyla gör�
 }
 ```
 
-- `expect` bir sayı ya da boş değer için `null` olur. `tolerance` yazılmazsa milyonda birlik fark kabul edilir. Tarih süzgeci `"2025-01-31"` biçiminde yazılır.
+- `expect` bir sayı ya da boş değer için `null` olur. `tolerance` yazılmazsa yalnız yuvarlama kadar fark kabul edilir (milyarda bir). Tarih süzgeci `"2025-01-31"` biçiminde yazılır.
 - Tarayıcıda Belgele › Ölçüler'de **Sınama sorgusunu kopyala** düğmesi çıkar; sorgu Power BI Desktop'ın DAX sorgu görünümünde çalışır ve her satıra "geçti" ya da "KALDI" yazar. Claude ile `olcu_testleri` aracı açık Desktop'ta kendisi çalıştırır.
 - Modelde olmayan ölçü ya da sütun sorguya girmez, adıyla söylenir.
 
