@@ -13,6 +13,7 @@ Kullanım: node tools/build-artifact.mjs --desktop && python3 tests/ekran/deskto
 """
 import base64
 import json
+import re
 import sys
 import tempfile
 from pathlib import Path
@@ -133,6 +134,14 @@ with tempfile.TemporaryDirectory() as k, sync_playwright() as pw:
         s.evaluate("v => gelen({is: 'veri', veri: v, geri: 0})", {'name': 'Sales.pbix', 'savedAt': '2026-12-31T14:20:00', 'why': '', 'boyut': [['Sales', 'Note', 9437184]], 'entries': [{'path': 'Report/Layout', 'b64': b64(json.dumps(DUZEN).encode('utf-16-le'))}, {'path': 'DataModelSchema', 'b64': b64(json.dumps(m2).encode())}]})
         s.wait_for_selector('html.hazir #list .row'); s.click('#askNo')
         for k in ('column', 'table'): s.click(f'[data-tab={k}]'); s.click('#selCand')
+        # Önce gizle: silmeden etiketler; yan rapor ve yarım kalan arama yazar
+        s.evaluate("() => { window.__g = giden.length; }"); s.click('#liveTag'); g = s.evaluate('giden[giden.length - 1]'); kontrol(f'DD-14 {dil}: gizleme isteği tarihle gider, hiçbir şey silinmez', g['is'] == 'duzelt' and len(g['duzeltmeler']) == 3 and all(x['tur'] == 'etiket' and re.match(r'\d{4}-\d\d-\d\d$', x['yeni']) for x in g['duzeltmeler']) and {x['oge'] for x in g['duzeltmeler']} == {'olcu', 'sutun', 'tablo'}, g)
+        m3 = json.loads(json.dumps(m2)); not_ = [{'name': 'MeasureSieve_Bekliyor', 'value': '2026-12-01|0'}]; m3['model']['tables'][0]['columns'][-1].update(annotations=not_, isHidden=True); m3['model']['tables'][-1].update(annotations=not_, isHidden=True)
+        v3 = {'name': 'Sales.pbix', 'savedAt': '2026-12-31T14:20:00', 'why': '', 'yan': ['Bölge'], 'yanEksik': True, 'boyut': [['Sales', 'Note', 9437184]], 'entries': [{'path': 'Report/Layout', 'b64': b64(json.dumps(DUZEN).encode('utf-16-le'))}, {'path': 'DataModelSchema', 'b64': b64(json.dumps(m3).encode())}]}
+        s.evaluate("v => gelen({is: 'veri', veri: v, geri: 3, geriTur: 'duzelt', duzelen: 3})", v3); bekle(s, "!!document.querySelector('#wait[open]')"); m = s.inner_text('#panel'); kontrol(f'DD-14 {dil}: bekleyenler günüyle listede, geri alma var', s.locator('#wait li').count() == 2 and bool(re.search(r'\d+ (gündür|days)', m)) and s.locator('#liveUndo').count() == 1 and ('etiketlendi' if dil == 'tr' else 'tagged') in m, m)
+        kontrol(f'DD-14 {dil}: yan rapor notu', 'Bölge' in s.text_content('#notices') or 'Bölge' in s.content(), s.text_content('#notices')); kontrol(f'DD-14 {dil}: taşma yok', s.evaluate('document.documentElement.scrollWidth <= innerWidth')); s.screenshot(path=str(KOK / f'dist/dd14-{dil}.png'))
+        s.click('#waitShow'); g = s.evaluate('giden[giden.length - 1]'); kontrol(f'DD-14 {dil}: etiketi kaldırma isteği', [x['tur'] for x in g['duzeltmeler']] == ['etiketsil'] * 2, g)
+        s.evaluate("v => { giden.length = 1; gelen({is: 'veri', veri: v, geri: 0}); }", {**v3, 'yan': [], 'yanEksik': False, 'entries': [v3['entries'][0], {'path': 'DataModelSchema', 'b64': b64(json.dumps(m2).encode())}]}); bekle(s, "!document.querySelector('#wait')")
         s.click('#liveDel'); metin = s.inner_text('#liveAsk')
         kontrol(f'DD-12 {dil}: silinecekler, boyut ve geri dönüş yolu yazıyor', 'Sales[Note]' in metin and '9' in metin and 'Spare' in metin and 'Power Query' in metin and 'Excel' in metin, metin)
         if dil == 'en': kontrol('DD-12: İngilizcede Türkçe harf yok', not [w for w in metin.split() if any(c in 'ğşıİçöüĞŞÇÖÜ' for c in w)], metin)

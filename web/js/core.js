@@ -1383,14 +1383,14 @@ export function analyze(project) {
   const mkNode = (kind, d, table, origin) => {
     const n = {
       id: nodes.length, kind, name: d.name, table: table ? table.name : (d.table || ''), tableId: table ? table.id : null, origin,
-      expr: d.expr == null ? null : d.expr, extras: d.extras || '', format: d.format || '', hidden: !!d.hidden, folder: d.folder || '', calculated: !!d.calculated, source: d.source || '', description: d.description || '', dataType: d.dataType || '', summarizeBy: d.summarizeBy || '', size: d.size || 0, more: d.more || {},
+      expr: d.expr == null ? null : d.expr, extras: d.extras || '', format: d.format || '', hidden: !!d.hidden, folder: d.folder || '', calculated: !!d.calculated, source: d.source || '', description: d.description || '', tag: (d.ann && d.ann.MeasureSieve_Bekliyor) || '', dataType: d.dataType || '', summarizeBy: d.summarizeBy || '', size: d.size || 0, more: d.more || {},
       usages: [], uses: new Set(), usedBy: new Set(), usesTables: new Set(), structural: [], hierarchies: [], textRefs: [], duplicates: [], sameExpr: [], unresolved: [], status: 'used', reason: null
     };
     nodes.push(n); if (table) table.nodes.push(n.id); return n;
   };
   if (model) {
     model.tables.forEach(t => {
-      const tbl = addTable(t.name, { hidden: t.hidden, system: t.system, calculated: t.calculated, calcGroup: t.calcGroup, expr: t.expr, isParam: t.calculated && /NAMEOF\s*\(/i.test(t.expr), dataCategory: t.dataCategory || '', rows: t.rows || 0, missingKeys: t.missingKeys || 0, status: 'used', reason: null, queries: t.queries || [], parts: t.parts || [], refresh: t.refresh || '', description: t.description || '' });
+      const tbl = addTable(t.name, { tag: (t.ann && t.ann.MeasureSieve_Bekliyor) || '', hidden: t.hidden, system: t.system, calculated: t.calculated, calcGroup: t.calcGroup, expr: t.expr, isParam: t.calculated && /NAMEOF\s*\(/i.test(t.expr), dataCategory: t.dataCategory || '', rows: t.rows || 0, missingKeys: t.missingKeys || 0, status: 'used', reason: null, queries: t.queries || [], parts: t.parts || [], refresh: t.refresh || '', description: t.description || '' });
       const cmap = colIdx.get(tbl.id);
       t.columns.forEach(c => {
         const n = mkNode('column', c, tbl, 'model'); n.sortByName = c.sortBy; n.isKey = c.isKey; n.groupBy = c.groupBy || []; n.paramMeta = !!c.paramMeta; n.alternateOf = c.alternateOf || null; n.dataCategory = c.dataCategory || ''; n.distinct = c.distinct || 0; cmap.add(c.name, n);

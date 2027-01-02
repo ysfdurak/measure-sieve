@@ -231,6 +231,27 @@ function Read-Folder($list, [string]$dir, [string]$name, [string]$only) {
     Add-Entry $list "$name/$rel" ([System.IO.File]::ReadAllBytes($f.FullName))
   }
 }
+# Aynı modele bağlı öteki PBIP raporları: modelin bulunduğu klasörde ve altında aranır. Bağlantısı başka modele giden (yedek kopya gibi) alınmaz.
+function Read-Siblings($list, [string]$md, [string]$rep) {
+  $sw = [System.Diagnostics.Stopwatch]::StartNew(); $q = New-Object System.Collections.Queue; $q.Enqueue(@((Split-Path -Parent $md), 0)); $leaf = Split-Path -Leaf $md; $used = @((Split-Path -Leaf $rep)); $me = $rep.TrimEnd('\', '/')
+  while ($q.Count) {
+    if ($sw.Elapsed.TotalSeconds -gt 4) { $script:yanEksik = $true; return }   # ağ klasörü ya da çok büyük klasör açılışı bekletmesin; yarım kaldığı ekranda yazılır
+    $d, $n = $q.Dequeue(); $pb = Join-Path $d 'definition.pbir'
+    if (Test-Path -LiteralPath $pb) {
+      if ($d.TrimEnd('\', '/') -eq $me) { continue }
+      try {
+        $by = ([System.IO.File]::ReadAllText($pb, $utf8) | ConvertFrom-Json).datasetReference.byPath.path
+        if (-not $by -or [System.IO.Path]::GetFullPath((Join-Path $d $by)).TrimEnd('\', '/') -ne $md.TrimEnd('\', '/')) { continue }
+        $ad = Split-Path -Leaf $d; $i = 2; while ($used -contains $ad) { $ad = (Split-Path -Leaf $d) -replace '(\.Report)?$', " ($i)`$1"; $i++ }; $used += $ad
+        $tmp = New-Object System.Collections.ArrayList; Read-Folder $tmp $d $ad '(?<!definition\.pbir)(\.json)$'; Add-Entry $tmp "$ad/definition.pbir" ($utf8.GetBytes('{"version":"4.0","datasetReference":{"byPath":{"path":"../' + $leaf + '"}}}'))
+        foreach ($e in $tmp) { [void]$list.Add($e) }; $script:yan += ($ad -replace '\.Report$', '')
+      } catch { $script:yanEksik = $true }
+      continue
+    }
+    if ($n -ge 5) { continue }
+    try { foreach ($c in (Get-ChildItem -LiteralPath $d -Directory -ErrorAction Stop)) { if ($c.Name -notmatch '^(\.|node_modules$)|\.(SemanticModel|Dataset)$' -and -not ($c.Attributes -band [System.IO.FileAttributes]::ReparsePoint)) { $q.Enqueue(@($c.FullName, ($n + 1))) } } } catch { $script:yanEksik = $true }
+  }
+}
 # PBIP: .pbip dosyası rapor klasörünü, raporun definition.pbir dosyası model klasörünü gösterir. Dönüş: model.bim'in konacağı yer.
 function Read-Pbip($list, [string]$path) {
   $dir = Split-Path -Parent $path; $j = [System.IO.File]::ReadAllText($path, $utf8) | ConvertFrom-Json
@@ -240,7 +261,7 @@ function Read-Pbip($list, [string]$path) {
   $model = (Split-Path -Leaf $rep) -replace '\.Report$', '.SemanticModel'; $pbir = Join-Path $rep 'definition.pbir'
   if (Test-Path -LiteralPath $pbir) {
     $by = ([System.IO.File]::ReadAllText($pbir, $utf8) | ConvertFrom-Json).datasetReference.byPath.path
-    if ($by) { $md = [System.IO.Path]::GetFullPath((Join-Path $rep $by)); $model = Split-Path -Leaf $md; if (Test-Path -LiteralPath $md) { Read-Folder $list $md $model '^Copilot/' } }   # doğrulanmış yanıtlar kullanım sayılır
+    if ($by) { $md = [System.IO.Path]::GetFullPath((Join-Path $rep $by)); $model = Split-Path -Leaf $md; if (Test-Path -LiteralPath $md) { Read-Folder $list $md $model '^Copilot/' }; Read-Siblings $list $md $rep }   # doğrulanmış yanıtlar kullanım sayılır
   }
   return "$model/model.bim"
 }
@@ -284,7 +305,7 @@ function Get-Data {
   if (-not $File) { $script:File = Find-ReportFile $proc; $script:found = [bool]$File }
   Step $(if ($File) { 'dosya bulundu' } else { 'dosya bulunamadi, soruluyor' }) ''
   if (-not $File) { $script:File = Ask-File $title }
-  $list = New-Object System.Collections.ArrayList; $modelPath = 'DataModelSchema'; $why = ''
+  $list = New-Object System.Collections.ArrayList; $modelPath = 'DataModelSchema'; $why = ''; $script:yan = @(); $script:yanEksik = $false
   if ($File) {
     try { if ($File -match '\.pbip$') { $modelPath = Read-Pbip $list $File } else { Read-Pbix $list $File } }
     catch { $list.Clear(); $modelPath = 'DataModelSchema'; $why = 'unreadable' }   # rapor okunamadıysa "kullanılmıyor" denmez, yalnız model gösterilir
@@ -293,7 +314,7 @@ function Get-Data {
   $script:name = if ($File) { Split-Path -Leaf $File } else { 'Power BI Desktop' }
   $saved = if ($File -and -not $why) { (Get-Item -LiteralPath $File).LastWriteTime } else { $null }
   if ($saved -and $File -match '\.pbip$') { $d = Split-Path -Parent $File; $saved = (Get-ChildItem -LiteralPath $d -Recurse -File -Filter '*.json' | Sort-Object LastWriteTime -Descending | Select-Object -First 1).LastWriteTime }
-  return '{"name":' + (Json $name) + ',"savedAt":' + (Json $(if ($saved) { $saved.ToString('yyyy-MM-ddTHH:mm:ss') } else { '' })) + ',"why":' + (Json $why) + $(if ($sizes) { ',"boyut":' + $sizes }) + $(if ($stats) { ',"sayim":' + $stats }) + ',"ayar":' + (JsonOrNull (Read-Settings)) + ',"kurallar":' + (Get-RuleFiles) + ',"entries":[' + ($list -join ',') + ']}'
+  return '{"name":' + (Json $name) + ',"savedAt":' + (Json $(if ($saved) { $saved.ToString('yyyy-MM-ddTHH:mm:ss') } else { '' })) + ',"why":' + (Json $why) + ',"yan":[' + ((@($yan) | ForEach-Object { Json $_ }) -join ',') + '],"yanEksik":' + $(if ($yanEksik) { 'true' } else { 'false' }) + $(if ($sizes) { ',"boyut":' + $sizes }) + $(if ($stats) { ',"sayim":' + $stats }) + ',"ayar":' + (JsonOrNull (Read-Settings)) + ',"kurallar":' + (Get-RuleFiles) + ',"entries":[' + ($list -join ',') + ']}'
 }
 
 # ---------- Açık modelden ölçü silme ve geri alma ----------
@@ -434,6 +455,14 @@ function Backup-File {
 }
 function Get-Broken($model) { $b = @{}; foreach ($t in $model.Tables) { foreach ($m in $t.Measures) { if ($m.ErrorMessage) { $b[$m.Name] = $true } } }; return $b }
 # Açık modelde değişiklik: yalnız aşağıdaki türler. Eski değerler geri almak için saklanır. Hepsi tek kayıtta yapılır: biri olmazsa hiçbiri olmaz.
+$TAG = 'MeasureSieve_Bekliyor'
+function Find-Item($tb, $w) { switch ([string]$w.oge) { 'tablo' { $tb } 'sutun' { $tb.Columns.Find([string]$w.ad) } 'olcu' { $tb.Measures.Find([string]$w.ad) } default { throw 'tur' } } }
+function Get-Tag($o) { $a = $o.Annotations.Find($TAG); return @{ gizli = [bool]$o.IsHidden; not = $(if ($a) { [string]$a.Value } else { '' }) } }
+function Set-Tag($o, $v) {
+  $o.IsHidden = [bool]$v.gizli; $a = $o.Annotations.Find($TAG)
+  if (-not $v.not) { if ($a) { [void]$o.Annotations.Remove($a) }; return }
+  if (-not $a) { $ty = (Load-Tom $proc).types | Where-Object { $_.Name -eq 'Annotation' -and $_.Namespace -like '*Tabular' } | Select-Object -First 1; $a = [Activator]::CreateInstance($ty); $a.Name = $TAG; $a.Value = $v.not; [void]$o.Annotations.Add($a) } else { $a.Value = $v.not }
+}
 function Update-Model($wanted) {
   $before = Get-Definition $bim
   Use-Model $proc { param($db)
@@ -443,12 +472,12 @@ function Update-Model($wanted) {
     $model = $db.Model; $old = @(); $clean = { param($x) ([string]$x).Replace("`r`n", "`n").Trim() }
     foreach ($w in $wanted) {
       $tb = $model.Tables.Find([string]$w.tablo); if (-not $tb) { throw 'DEGISTI' }
-      $o = if ($w.tur -in 'gizle', 'toplama') { $tb.Columns.Find([string]$w.ad) } elseif ($w.tur -in 'bicim', 'formul', 'ad', 'sil', 'klasor', 'aciklama', 'gizleolcu') { $tb.Measures.Find([string]$w.ad) } else { throw 'tur' }
+      $o = if ($w.tur -in 'etiket', 'etiketsil') { Find-Item $tb $w } elseif ($w.tur -in 'gizle', 'toplama') { $tb.Columns.Find([string]$w.ad) } elseif ($w.tur -in 'bicim', 'formul', 'ad', 'sil', 'klasor', 'aciklama', 'gizleolcu') { $tb.Measures.Find([string]$w.ad) } else { throw 'tur' }
       if (-not $o) { throw 'DEGISTI' }
-      $was = switch ($w.tur) { 'gizle' { $o.IsHidden } 'toplama' { $o.SummarizeBy } 'bicim' { [string]$o.FormatString } 'formul' { [string]$o.Expression } 'ad' { $o.Name } 'sil' { $o.Name } 'klasor' { [string]$o.DisplayFolder } 'aciklama' { [string]$o.Description } 'gizleolcu' { $o.IsHidden } }
+      $was = switch ($w.tur) { 'gizle' { $o.IsHidden } 'toplama' { $o.SummarizeBy } 'bicim' { [string]$o.FormatString } 'formul' { [string]$o.Expression } 'ad' { $o.Name } 'sil' { $o.Name } 'klasor' { [string]$o.DisplayFolder } 'aciklama' { [string]$o.Description } 'gizleolcu' { $o.IsHidden } 'etiket' { Get-Tag $o } 'etiketsil' { Get-Tag $o } }
       if ($w.tur -eq 'formul' -and (& $clean $was) -cne (& $clean $w.eski)) { throw 'DEGISTI' }
       if ($w.tur -eq 'sil') { Assert-Removable $model $tb $o }
-      $old += [pscustomobject]@{ tur = [string]$w.tur; tablo = $tb.Name; ad = $o.Name; onceki = $was; yeni = [string]$w.yeni; kopya = $(if ($w.tur -eq 'sil') { $o.Clone() }) }
+      $old += [pscustomobject]@{ tur = [string]$w.tur; tablo = $tb.Name; ad = $o.Name; onceki = $was; oge = [string]$w.oge; yeni = [string]$w.yeni; kopya = $(if ($w.tur -eq 'sil') { $o.Clone() }) }
     }
     $broken = Get-Broken $model
     try {
@@ -464,6 +493,9 @@ function Update-Model($wanted) {
           'gizleolcu' { $tb.Measures.Find($x.ad).IsHidden = ($x.yeni -eq 'true') }
           'ad' { $tb.Measures.Find($x.ad).Name = $x.yeni }
           'sil' { [void]$tb.Measures.Remove($x.ad) }
+          # Önce gizle, sonra sil: gün ve eski görünürlük modelin kendi notuna yazılır
+          'etiket' { Set-Tag (Find-Item $tb $x) @{ gizli = $true; not = "$($x.yeni)|$([int][bool]$x.onceki.gizli)" } }
+          'etiketsil' { if (-not $x.onceki.not) { throw 'DEGISTI' }; Set-Tag (Find-Item $tb $x) @{ gizli = $x.onceki.not.EndsWith('|1'); not = '' } }
         }
       }
       [void]$model.SaveChanges()
@@ -491,6 +523,7 @@ function Set-Old($model, $old) {
       'gizleolcu' { $tb.Measures.Find($x.ad).IsHidden = $x.onceki }
       'ad' { $tb.Measures.Find($x.yeni).Name = $x.onceki }
       'sil' { [void]$tb.Measures.Add($x.kopya.Clone()) }
+      { $_ -in 'etiket', 'etiketsil' } { Set-Tag (Find-Item $tb $x) $x.onceki }
     }
   }
 }

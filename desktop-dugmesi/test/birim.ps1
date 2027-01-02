@@ -30,6 +30,13 @@ K 'Aynı sürüm okunmuşsa yazıldı' (-not $y.kod -and [System.IO.File]::ReadA
 [System.IO.File]::WriteAllText($ap, '{"bpaFiles":["Kurallar.json","..\\gizli.json","yok.json"]}', $utf8); [System.IO.File]::WriteAllText((Join-Path $adir 'Kurallar.json'), '[{"ID":"Ş"}]', $utf8); [System.IO.File]::WriteAllText((Join-Path (Split-Path -Parent $adir) 'gizli.json'), '[]', $utf8)
 $kf = @((Get-RuleFiles) | ConvertFrom-Json | ForEach-Object { $_ }); K 'Hazır kural dosyası raporun klasöründen okunur, üst klasöre çıkılmaz' ($kf.Count -eq 1 -and $kf[0].ad -eq 'Kurallar.json' -and $kf[0].metin -ceq '[{"ID":"Ş"}]')
 $File = $null; K 'Raporun dosyası bilinmiyorsa yazılmaz' (((Invoke-Request '{"is":"ayar","metin":"{}","onceki":null}') | ConvertFrom-Json).kod -eq 'dosyaYok')
+# Aynı modele bağlı öteki raporlar: yan klasördeki ve alt klasördeki bulunur; başka modele bağlı olan (yedek kopya) alınmaz
+$yd = Join-Path $Cikti "yan-$s"; if (Test-Path -LiteralPath $yd) { Remove-Item -LiteralPath $yd -Recurse -Force }
+foreach ($x in @(@('A.Report', '../M.SemanticModel'), @('B.Report', '../M.SemanticModel'), @("alt/B.Report", '../../M.SemanticModel'), @('yedek/A.Report', '../M.SemanticModel'), @('C.Report', '../N.SemanticModel'))) { $p = Join-Path $yd $x[0]; New-Item -ItemType Directory -Force $p | Out-Null; [System.IO.File]::WriteAllText((Join-Path $p 'definition.pbir'), '{"datasetReference":{"byPath":{"path":"' + $x[1] + '"}}}', $utf8); [System.IO.File]::WriteAllText((Join-Path $p 'report.json'), '{}', $utf8) }
+New-Item -ItemType Directory -Force (Join-Path $yd 'M.SemanticModel') | Out-Null; [System.IO.File]::WriteAllText((Join-Path $yd 'A.pbip'), '{"artifacts":[{"report":{"path":"A.Report"}}]}', $utf8)
+$yan = @(); $yanEksik = $false; $l = New-Object System.Collections.ArrayList; [void](Read-Pbip $l (Join-Path $yd 'A.pbip'))
+K "Aynı modelin öteki raporları bulundu: $($yan -join ', ')" ($yan.Count -eq 2 -and $yan -contains 'B' -and $yan -contains 'B (2)' -and -not $yanEksik -and @($l | Where-Object { $_ -match '"path":"B \(2\)\.Report/report\.json"' }).Count -eq 1)
+$File = Join-Path $yd 'A.pbip'; $kp = Backup-File; K "PBIP yedeği rapor ve modeli birlikte alır" ((Test-Path -LiteralPath (Join-Path $kp 'A.Report/report.json')) -and (Test-Path -LiteralPath (Join-Path $kp 'M.SemanticModel')) -and (Test-Path -LiteralPath (Join-Path $kp 'A.pbip'))); $File = $null
 function Yaz($list, [string]$ad) { $p = Join-Path $Cikti $ad; [System.IO.File]::WriteAllText($p, '{"name":"' + $ad + '","entries":[' + ($list -join ',') + ']}', $utf8) }
 if ($Pbix) {   # dosya Desktop'ta açıkken de okunur: başka bir tutamaç açıkken dene
   $tut = New-Object System.IO.FileStream($Pbix, 'Open', 'Read', ([System.IO.FileShare]'ReadWrite'))

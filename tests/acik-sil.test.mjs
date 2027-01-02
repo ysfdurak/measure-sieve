@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { extractGroup, buildProjects, analyze, decode } from '../web/js/core.js';
-import { livePlan, removeColumnsStep, checkQueries } from '../web/js/acik-sil.js';
+import { livePlan, removeColumnsStep, checkQueries, tagPlan, waitingItems } from '../web/js/acik-sil.js';
 import { copyRenameBlock, buildRename, verifyRename } from '../web/js/ad-degistir.js';
 import { visualQueries } from '../web/js/sorgu-uret.js';
 
@@ -50,4 +50,17 @@ test('görselde kullanılan ölçünün adı: formül, biçim, rol, perspektif, 
 });
 test('bozuk kopya verilmez: raporda bir yer eski adla kalırsa doğrulama yakalar', async () => {
   const R = await coz(), n = R.nodes.find(x => x.name === 'Ciro'), o = await buildRename(R, n, 'Net'); o.changed.delete('report.json'); const v = await verifyRename(R, n, 'Net', o); assert.equal(v.ok, false); assert.ok(v.problems.some(x => /Ciro|Net/.test(x)));
+});
+
+test('önce gizle sonra sil: kullanılmayan etiketlenir; bekleyen gün sayılır, kullanılmaya başlayan ayrılır', async () => {
+  const R = await coz(), l = ad(tagPlan(R, hepsi(R))); assert.ok(l.includes('Satış.Boşta') && l.includes('Yalnız.Yalnız') && !l.includes('Yalnız.a') && !l.includes('Satış.Ciro'), l.join()); assert.ok(l.includes('Canlı.Canlı'));
+  const m = MODEL(), etiket = v => [{ name: 'MeasureSieve_Bekliyor', value: v }]; m.tables[0].measures[1].annotations = etiket('2027-01-02|0'); m.tables[0].measures[0].annotations = etiket('2027-01-20|1'); m.tables[3].annotations = etiket('2027-01-12|0');
+  const R2 = await coz(m), w = waitingItems(R2, new Date('2027-02-01T09:00:00').getTime()); assert.deepEqual(w.map(x => [x.item.ad, x.gun, x.used]), [['Boşta', 30, false], ['Yalnız', 20, false], ['Ciro', 12, true]]);
+  const k = ad(tagPlan(R2, hepsi(R2))); assert.ok(!k.includes('Satış.Boşta') && !k.includes('Yalnız.Yalnız')); assert.equal(waitingItems(R).length, 0);
+});
+test('aynı modele bağlı ikinci rapor: onun kullandığı silinebilir görünmez, görselleri karşılaştırmaya girer', async () => {
+  const enc = s => new TextEncoder().encode(JSON.stringify(s)), r2 = JSON.parse(JSON.stringify(RAPOR).replace(/Oran/g, 'Boşta')), pbir = { version: '4.0', datasetReference: { byPath: { path: '../M.SemanticModel' } } };
+  const d = { 'A.Report/report.json': RAPOR, 'A.Report/definition.pbir': pbir, 'B.Report/report.json': r2, 'B.Report/definition.pbir': pbir, 'M.SemanticModel/model.bim': { model: MODEL() } };
+  const P = buildProjects([await extractGroup({ label: 'x', kind: 'zip', entries: Object.entries(d).map(([path, v]) => ({ path, read: async () => enc(v) })) })]).projects; assert.equal(P.length, 1); const R = analyze(P[0]); assert.equal(R.reports.length, 2);
+  const p = livePlan(R, hepsi(R), 'x'); assert.ok(!ad(p.items).includes('Satış.Boşta'), ad(p.items).join()); assert.equal(new Set(checkQueries(R, p, visualQueries(R)).map(q => q.id)).size, checkQueries(R, p, visualQueries(R)).length); assert.equal(visualQueries(R).length, 2);
 });

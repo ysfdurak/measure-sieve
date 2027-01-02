@@ -47,6 +47,18 @@ export function livePlan(R, selection, stepName) {
   return { items, queries, units, skipped, data: items.some(x => x.tur !== 'olcu'), count: k => items.filter(x => x.tur === k).length };
 }
 
+/** Gizlenip bekletilenler: etiket "2027-01-02|0" (gün | önceden gizli miydi) modelin kendi notunda durur, raporla birlikte kaydedilir. → [{ key, item, x, gun, used }], en eskisi başta */
+export function waitingItems(R, now = Date.now()) {
+  const gun = s => Math.max(0, Math.floor((now - new Date(s.slice(0, 10) + 'T00:00:00').getTime()) / 864e5)) || 0;
+  return [...R.tables.filter(x => x.tag).map(x => ({ key: 't:' + x.id, item: { tur: 'tablo', tablo: x.name, ad: x.name }, x })), ...R.nodes.filter(n => n.tag && n.origin === 'model').map(n => ({ key: 'n:' + n.id, item: { tur: n.kind === 'measure' ? 'olcu' : 'sutun', tablo: n.table, ad: n.name }, x: n }))]
+    .map(w => ({ ...w, gun: gun(w.x.tag), used: !CANDIDATE(w.x.status) })).sort((a, b) => b.gun - a.gun);
+}
+/** Seçilenlerden gizlenip etiketlenecekler: kullanılmayan, modelde duran ve daha önce etiketlenmemiş olanlar. Silinemeyen sütun da gizlenebilir. */
+export function tagPlan(R, selection) {
+  const tb = new Set(selection.filter(s => s.kind === 'table' && CANDIDATE(R.tables[s.id].status)).map(s => s.id));
+  return [...[...tb].filter(i => !R.tables[i].tag).map(i => ({ tur: 'tablo', tablo: R.tables[i].name, ad: R.tables[i].name })), ...selection.filter(s => s.kind === 'node').map(s => R.nodes[s.id]).filter(n => CANDIDATE(n.status) && n.origin === 'model' && !n.tag && !tb.has(n.tableId)).map(n => ({ tur: n.kind === 'measure' ? 'olcu' : 'sutun', tablo: n.table, ad: n.name }))];
+}
+
 /** Silmeden önce ve sonra çalışacak sorgular: görsellerin kendi sorguları; görselde doğrudan durmayan ama raporda kullanılan ölçüler tek başına. */
 export function checkQueries(R, plan, visuals, extra = 100) {
   const gider = new Set(plan.items.map(x => norm(x.tablo) + '|' + norm(x.ad))), kalir = n => !gider.has(norm(n.table) + '|' + norm(n.name)) && !gider.has(norm(n.table) + '|' + norm(n.table));

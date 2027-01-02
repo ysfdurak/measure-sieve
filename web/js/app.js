@@ -12,7 +12,7 @@ import { bpaList } from './bpa.js';
 import { MS_NAME, MS_RULES } from './bpa-microsoft.js';
 import { copyRenameBlock, buildRename, verifyRename } from './ad-degistir.js';
 import { cleanupSummary } from './ozet.js';
-import { livePlan, checkQueries } from './acik-sil.js';
+import { tagPlan, waitingItems, livePlan, checkQueries } from './acik-sil.js';
 import { breakdowns, stepQuery, testQuery, readSteps, runStepQuery, runTestQuery, visualQueries } from './sorgu-uret.js';
 import { parseSettings, mergeSettings, settingsText, emptySettings, checkedHealth, acceptedFor, nodeKeys, itemKey, problemNote, isSettingsPath, SETTINGS_FILE } from './settings.js';
 import { editable } from './edit.js';
@@ -319,6 +319,14 @@ const modelBytes = R => R.nodes.reduce((s, n) => s + (n.size || 0), 0);
 function startSum(R, P) { state.live.pre = { name: state.desk ? state.desk.name : '', before: modelBytes(R), queries: P.queries.length, step: t('live.step'), items: P.units.map((u, i) => ({ ...P.items[i], boyut: [...u.members].reduce((a, k) => a + (R.nodes[k].size || 0), 0) })) }; }
 function endSum() { const L = state.live, p = L.pre; L.pre = null; L.sum = p && L.tried && L.tried.kesin && state.res ? { ...p, after: modelBytes(state.res), tried: L.tried, backup: L.tried.yedek || '', at: new Date().toLocaleString(lang === 'tr' ? 'tr-TR' : 'en-GB', { dateStyle: 'long', timeStyle: 'short' }) } : null; }
 document.addEventListener('click', e => { if (!e.target.closest('#liveSum') || !state.live.sum) return; const d = state.live.sum; download(new Blob([cleanupSummary(t, d, sizeText, lang)], { type: 'text/html;charset=utf-8' }), `${asciiName(d.name.replace(/\.(pbix|pbip)$/i, ''))}-${lang === 'tr' ? 'temizlik-ozeti' : 'cleanup-summary'}.html`); });
+/** Gizlenip bekletilenler: kaç gündür gizli, hâlâ kullanılmıyor mu. Silme kararını kullanıcı verir, program kendiliğinden silmez. */
+function waitHtml(R, busy) {
+  const W = waitingItems(R); if (!W.length) return ''; const k = W.filter(w => w.used), bos = W.length - k.length;
+  return `<details class="wait" id="wait" ${state.live.waitOpen ? 'open' : ''}><summary>${esc(t('wait.title', { n: W.length, d: W[0].gun }))}</summary>${k.length ? `<p><b>${esc(t('wait.used', { n: k.length }))}</b></p>` : ''}
+    <ul>${W.slice(0, 60).map(w => `<li>${esc(w.item.tur === 'tablo' ? w.item.ad : `${w.item.tablo}[${w.item.ad}]`)} · ${esc(t('wait.day', { n: w.gun }))}${w.used ? ` · <b>${esc(t('wait.now'))}</b>` : ''}</li>`).join('')}</ul>${W.length > 60 ? `<p>${esc(t('panel.more', { n: W.length - 60 }))}</p>` : ''}
+    <div class="btns">${bos ? `<button class="btn" type="button" id="waitSel" ${busy ? 'disabled' : ''}>${esc(t('wait.sel', { n: bos }))}</button>` : ''}<button class="btn" type="button" id="waitShow" ${busy ? 'disabled' : ''}>${esc(t('wait.show', { n: W.length }))}</button></div></details>`;
+}
+document.addEventListener('toggle', e => { if (e.target.id === 'wait') state.live.waitOpen = e.target.open; }, true);
 function liveHtml(R, plan) {
   const L = state.live, sz = plan.units.reduce((s, u) => s + [...u.members].reduce((a, i) => a + (R.nodes[i].size || 0), 0), 0), all = R.nodes.reduce((s, n) => s + (n.size || 0), 0);
   const gain = sz && all ? `<p class="gain" id="gain">${t('live.gain', { mb: esc(sizeText(sz)), p: esc(Math.max(1, Math.round(100 * sz / all))) })}</p>` : '';
@@ -329,7 +337,9 @@ function liveHtml(R, plan) {
   const tried = L.tried ? triedHtml(L.tried) : '', dis_ = P.skipped.length ? `<details class="skipped"><summary>${esc(t('live.skip', { n: P.skipped.length }))}</summary><ul>${P.skipped.slice(0, 40).map(x => `<li><b>${esc(x.label)}</b> · ${esc(t('lv.no.' + x.code))}</li>`).join('')}</ul></details>` : '';
   const del = !ms.length ? '' : L.ask ? liveAskHtml(R, P)
     : `<button class="btn primary" type="button" id="liveDel" ${busy ? 'disabled' : ''}>${esc(t('live.del', { list: liveCount(P) }))}</button>`;
-  return gain + msg + tried + dis_ + (del || undo ? `<div class="btns" id="live">${del}${undo}</div>` : '');
+  const E = L.ask ? [] : tagPlan(R, selection()), etiket = E.length ? `<button class="btn" type="button" id="liveTag" title="${esc(t('wait.hint'))}" ${busy ? 'disabled' : ''}>${esc(t('wait.hide', { n: E.length }))}</button>` : '';
+  const geri = L.undo && L.undoKind === 'duzelt' && L.tagged ? `<button class="btn" type="button" id="liveUndo" ${busy ? 'disabled' : ''}>${esc(t('wait.undo', { n: L.undo }))}</button>` : '';
+  return gain + msg + tried + waitHtml(R, busy) + dis_ + (del || undo || etiket || geri ? `<div class="btns" id="live">${del}${etiket}${undo}${geri}</div>` : '');
 }
 function renderDesk() {
   if (!pencere) return;
@@ -348,6 +358,9 @@ document.addEventListener('click', e => {
   if (!host || state.live.busy) return;
   if (id === 'deskRefresh') { state.live.msg = ''; liveBusy('refresh'); send({ is: 'yenile' }); }
   if (id === 'liveDel') { state.live.ask = true; state.live.msg = state.live.err = ''; renderPanel(); $('#liveNo').focus(); }
+  if (id === 'liveTag') { const d = new Date(), gun = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`, l = tagPlan(state.res, selection()).map(({ tur, ...x }) => ({ ...x, tur: 'etiket', oge: tur, yeni: gun })); if (!l.length) return; state.live.waitOpen = true; liveBusy('fix'); state.live.tagAsk = 'hide'; send({ is: 'duzelt', duzeltmeler: l }); }
+  if (id === 'waitShow') { const l = waitingItems(state.res).map(({ item: { tur, ...x } }) => ({ ...x, tur: 'etiketsil', oge: tur })); liveBusy('fix'); state.live.tagAsk = 'show'; send({ is: 'duzelt', duzeltmeler: l }); }
+  if (id === 'waitSel') { waitingItems(state.res).filter(w => !w.used).forEach(w => state.selected.add(w.key)); render(); $('#panel').focus({ preventScroll: true }); }
   if (id === 'liveNo') { state.live.ask = false; renderPanel(); $('#liveDel').focus(); }
   if (id === 'liveYes') { const P = planNow(state.res), bak = $('#liveBak'); if (!P.items.length || (bak && !bak.checked && !deskFile())) return; const kontrol = checkQueries(state.res, P, visualQueries(state.res)), yedek = deskFile() && !!bak && bak.checked; startSum(state.res, P); liveBusy('delete'); send({ is: 'silDene', ogeler: P.items, sorgular: P.queries, kontrol, yedek }); }
   // Sağlık bulgusunu açık modelde düzeltme: önce yapılacakların tamamı gösterilir, onaydan sonra gönderilir. Değerler maskelenmemiş sonuçtan alınır
@@ -370,7 +383,7 @@ async function onHost(m) {
   if (!m || typeof m !== 'object') return;
   const L = state.live;
   if (m.is === 'sonuc') { const f = waiting.get(m.no); waiting.delete(m.no); if (f) f(m); return; }
-  if (m.is === 'veri') { L.busy = ''; state.doc.run = state.doc.times = state.doc.tests = state.doc.step = null; L.ask = false; L.fix = ''; L.undo = m.geri || 0; L.undoKind = m.geriTur || 'sil'; L.err = ''; state.edit = { ...yeniEdit(), q: state.edit.q }; L.tried = m.deneme || null; L.msg = m.deneme ? (m.deneme.kesin ? t('live.done', { n: m.deneme.oge }) : '') : m.silinen ? t('live.done', { n: m.silinen }) : m.duzelen ? t('fix.done', { n: m.duzelen }) : m.dondu ? t(m.donen === 'duzelt' ? 'fix.undone' : 'live.undone', { n: m.dondu }) : ''; L.sum = null; await loadDesktop(m.veri); if (m.deneme) { endSum(); renderPanel(); } if (m.silinen || m.deneme || m.dondu) $('#panel').focus({ preventScroll: true }); }
+  if (m.is === 'veri') { L.busy = ''; state.doc.run = state.doc.times = state.doc.tests = state.doc.step = null; L.ask = false; L.fix = ''; L.undo = m.geri || 0; L.undoKind = m.geriTur || 'sil'; L.err = ''; state.edit = { ...yeniEdit(), q: state.edit.q }; L.tried = m.deneme || null; L.msg = m.deneme ? (m.deneme.kesin ? t('live.done', { n: m.deneme.oge }) : '') : m.silinen ? t('live.done', { n: m.silinen }) : m.duzelen ? t(L.tagAsk === 'hide' ? 'wait.done' : L.tagAsk === 'show' ? 'wait.shown' : 'fix.done', { n: m.duzelen }) : m.dondu ? t(m.donen === 'duzelt' ? 'fix.undone' : 'live.undone', { n: m.dondu }) : ''; L.tagged = !!(m.duzelen && L.tagAsk); L.tagAsk = ''; L.sum = null; await loadDesktop(m.veri); if (m.deneme) { endSum(); renderPanel(); } if (m.silinen || m.deneme || m.dondu) $('#panel').focus({ preventScroll: true }); }
   if (m.is === 'ayar') {
     L.busy = ''; const U = state.setUi; U.msg = U.err = ''; state.desk.ayar = m.metin == null ? null : m.metin;
     if (state.deskX) state.deskX.settings = m.metin == null ? [] : [{ name: m.ad, text: m.metin, files: [...(state.desk.files || []), ...state.setBpa] }];
@@ -433,7 +446,7 @@ function renderList() {
   $('#list').innerHTML = shown.length ? shown.map(x => {
     const k = rowKey(x), open = state.open.has(k), isTable = k[0] === 't';
     const tags = [];
-    if (x.hidden) tags.push(`<span class="tag">${esc(t('tag.hidden'))}</span>`);
+    if (x.tag) tags.push(`<span class="tag wait">${esc(t('tag.wait'))}</span>`); else if (x.hidden) tags.push(`<span class="tag">${esc(t('tag.hidden'))}</span>`);
     if (!isTable && x.kind === 'column' && x.calculated) tags.push(`<span class="tag">${esc(t('tag.calc'))}</span>`);
     if (!isTable && x.origin === 'report') tags.push(`<span class="tag">${esc(t('tag.reportMeasure'))}</span>`);
     if (!isTable && x.duplicates && x.duplicates.length) tags.push(`<span class="tag dup">${esc(t('tag.dup'))}</span>`);
@@ -861,7 +874,7 @@ async function loadSample() {
 async function loadDesktop(d) {
   const bytes = b => Uint8Array.from(atob(b), c => c.charCodeAt(0));
   const x = await extractGroup({ label: d.name, kind: 'zip', entries: d.entries.map(e => ({ path: e.path, read: async () => bytes(e.b64) })) });
-  const keep = rememberView(); state.desk = { name: d.name, savedAt: d.savedAt, ayar: d.ayar == null ? null : d.ayar }; state.desk.files = (d.kurallar || []).map(k => ({ name: k.ad, text: k.metin })); if (d.ayar != null) x.settings = [{ name: 'measure-sieve.json', text: d.ayar, files: state.desk.files }];
+  const keep = rememberView(); state.desk = { name: d.name, savedAt: d.savedAt, yan: d.yan || [], yanEksik: !!d.yanEksik, ayar: d.ayar == null ? null : d.ayar }; state.desk.files = (d.kurallar || []).map(k => ({ name: k.ad, text: k.metin })); if (d.ayar != null) x.settings = [{ name: 'measure-sieve.json', text: d.ayar, files: state.desk.files }];
   if (d.boyut && x.models[0]) { const by = new Map(d.boyut.map(([a, c, b]) => [a + '\u0001' + c, b])); x.models[0].model.tables.forEach(tb => tb.columns.forEach(c => { c.size = by.get(tb.name + '\u0001' + c.name) || 0; })); }
   // Motorun sayımları (farklı değer, satır, karşılığı olmayan anahtar): yalnız sağlık kuralları kullanır
   if (d.sayim && x.models[0]) { const by = new Map((d.sayim.sutun || []).map(([a, c, n, r]) => [a + '\u0001' + c, [n, r]])), ri = new Map(d.sayim.anahtar || []); x.models[0].model.tables.forEach(tb => { tb.missingKeys = ri.get(tb.name) || 0; tb.columns.forEach(c => { const s = by.get(tb.name + '\u0001' + c.name); if (s) { c.distinct = s[0]; tb.rows = Math.max(tb.rows || 0, s[1]); } }); }); }
@@ -870,6 +883,7 @@ async function loadDesktop(d) {
   state.extractions = [x, ...(state.deskX ? state.extractions.filter(y => y !== state.deskX) : [])]; state.deskX = x; state.sample = false;
   const at = d.savedAt ? new Date(d.savedAt) : null;
   state.loadNotes = [!d.why ? { code: 'desktopLive', desk: true, args: { at: at ? at.toLocaleString(lang === 'tr' ? 'tr-TR' : 'en-GB', { dateStyle: 'medium', timeStyle: 'short' }) : '?' } } : { code: d.why === 'noFile' ? 'desktopNoFile' : 'desktopUnread', err: true, args: { name: d.name } }];
+  if (state.desk.yan.length) state.loadNotes.push({ code: 'deskSiblings', args: { n: state.desk.yan.length, names: listNames(t, state.desk.yan, 5) } }); if (state.desk.yanEksik) state.loadNotes.push({ code: 'deskSiblingsPart', err: true, args: {} });
   setProjects(state.extractions, [x]); restoreView(keep); applyStatic(); render();
   document.documentElement.classList.add('hazir');
 }

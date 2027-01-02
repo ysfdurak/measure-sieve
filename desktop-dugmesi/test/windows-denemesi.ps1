@@ -139,6 +139,14 @@ Update-Model @($is); $v = Use-Model $dp { param($db) [string]$db.Model.Tables.Fi
 $bim = Use-Model $dp { param($db) Get-Bim $db }; $is.yeni = 'DIVIDE([Boyle Bir Olcu Yok], 2)'; $neden = ''; try { Update-Model @($is) } catch { $neden = Get-Message $_ }
 Kontrol 'Power BI''ın kabul etmediği formül uygulanmadı, nedeni yazdı' ($neden -match [regex]::Escape($olcu.ad) -and (Sirali (Model)) -ceq (Sirali $ilk)) $neden
 $bim = Use-Model $dp { param($db) Get-Bim $db }; $is.eski = 'baska bir formul'; $neden = ''; try { Update-Model @($is) } catch { $neden = Get-Message $_ }; Kontrol 'Formül bu arada değişmişse dokunulmadı' ($neden -match 'DEGISTI') $neden
+# Önce gizle sonra sil: ölçü, sütun ve tablo gizlenir, tarihi modelin notunda durur; kaldırınca da geri alınca da eski görünürlük döner
+$bim = Use-Model $dp { param($db) Get-Bim $db }; $ek = @(Use-Model $dp { param($db) $t = $db.Model.Tables | Where-Object { $_.Columns.Count -gt 2 } | Select-Object -First 1; $k = @($t.Columns | Where-Object { [string]$_.Type -ne 'RowNumber' })[0]; [pscustomobject]@{ tablo = $t.Name; sutun = $k.Name } })[-1]
+function Et([string]$tur, [string]$oge, [string]$tb, [string]$ad) { [pscustomobject]@{ tur = $tur; oge = $oge; tablo = $tb; ad = $ad; yeni = '2027-01-02' } }
+function Hal { Use-Model $dp { param($db) foreach ($o in $db.Model.Tables.Find($olcu.tablo).Measures.Find($olcu.ad), $db.Model.Tables.Find($ek.tablo).Columns.Find($ek.sutun), $db.Model.Tables.Find($ek.tablo)) { $g = Get-Tag $o; "$($g.gizli)/$($g.not)" } } }
+$h0 = (Hal) -join ' '; $uc = @((Et 'etiket' 'olcu' $olcu.tablo $olcu.ad), (Et 'etiket' 'sutun' $ek.tablo $ek.sutun), (Et 'etiket' 'tablo' $ek.tablo $ek.tablo)); Update-Model $uc; $h1 = (Hal) -join ' '
+Kontrol 'Ölçü, sütun ve tablo gizlendi, tarih modele yazıldı' (@([regex]::Matches($h1, 'True/2027-01-02\|[01]')).Count -eq 3) "$h0 → $h1"
+$bim = Use-Model $dp { param($db) Get-Bim $db }; Update-Model @($uc | ForEach-Object { Et 'etiketsil' $_.oge $_.tablo $_.ad }); Kontrol 'Etiket kaldırılınca model ilk hâliyle aynı' ((Sirali (Model)) -ceq (Sirali $ilk)) ((Hal) -join ' ')
+[void](Restore-Measures); Kontrol 'Geri alınca etiket döndü' (((Hal) -join ' ') -ceq $h1) ((Hal) -join ' '); [void](Restore-Measures); Kontrol 'İlk etiketleme de geri alındı' ((Sirali (Model)) -ceq (Sirali $ilk)) ((Hal) -join ' ')
 # Birleştirme ve ad değiştirme: üç deneme ölçüsü eklenir, iş bitince silinir
 $tip = $null; $ekle = { param($db) $script:tip = $tom.types | Where-Object { $_.Name -eq 'Measure' -and $_.Namespace -like '*Tabular' } | Select-Object -First 1; foreach ($c in @(@('Kopya A', '1 + 1'), @('Kopya B', '1 + 1'), @('Kullanan', '[Kopya B] * 2'))) { $y = [Activator]::CreateInstance($tip); $y.Name = $c[0]; $y.Expression = $c[1]; $db.Model.Tables[0].Measures.Add($y) }; [void]$db.Model.SaveChanges(); $db.Model.Tables[0].Name }
 $tn = @(Use-Model $dp $ekle)[-1]; $ucolcu = Model
