@@ -139,6 +139,14 @@ Update-Model @($is); $v = Use-Model $dp { param($db) [string]$db.Model.Tables.Fi
 $bim = Use-Model $dp { param($db) Get-Bim $db }; $is.yeni = 'DIVIDE([Boyle Bir Olcu Yok], 2)'; $neden = ''; try { Update-Model @($is) } catch { $neden = Get-Message $_ }
 Kontrol 'Power BI''ın kabul etmediği formül uygulanmadı, nedeni yazdı' ($neden -match [regex]::Escape($olcu.ad) -and (Sirali (Model)) -ceq (Sirali $ilk)) $neden
 $bim = Use-Model $dp { param($db) Get-Bim $db }; $is.eski = 'baska bir formul'; $neden = ''; try { Update-Model @($is) } catch { $neden = Get-Message $_ }; Kontrol 'Formül bu arada değişmişse dokunulmadı' ($neden -match 'DEGISTI') $neden
+# Önce gizle sonra sil: ölçü, sütun ve tablo gizlenir, tarihi modelin notunda durur; kaldırınca da geri alınca da eski görünürlük döner
+$bim = Use-Model $dp { param($db) Get-Bim $db }; $ek = @(Use-Model $dp { param($db) $t = $db.Model.Tables | Where-Object { $_.Columns.Count -gt 2 } | Select-Object -First 1; $k = @($t.Columns | Where-Object { [string]$_.Type -ne 'RowNumber' })[0]; [pscustomobject]@{ tablo = $t.Name; sutun = $k.Name } })[-1]
+function Et([string]$tur, [string]$oge, [string]$tb, [string]$ad) { [pscustomobject]@{ tur = $tur; oge = $oge; tablo = $tb; ad = $ad; yeni = '2027-01-02' } }
+function Hal { Use-Model $dp { param($db) foreach ($o in $db.Model.Tables.Find($olcu.tablo).Measures.Find($olcu.ad), $db.Model.Tables.Find($ek.tablo).Columns.Find($ek.sutun), $db.Model.Tables.Find($ek.tablo)) { $g = Get-Tag $o; "$($g.gizli)/$($g.not)" } } }
+$h0 = (Hal) -join ' '; $uc = @((Et 'etiket' 'olcu' $olcu.tablo $olcu.ad), (Et 'etiket' 'sutun' $ek.tablo $ek.sutun), (Et 'etiket' 'tablo' $ek.tablo $ek.tablo)); Update-Model $uc; $h1 = (Hal) -join ' '
+Kontrol 'Ölçü, sütun ve tablo gizlendi, tarih modele yazıldı' (@([regex]::Matches($h1, 'True/2027-01-02\|[01]')).Count -eq 3) "$h0 → $h1"
+$bim = Use-Model $dp { param($db) Get-Bim $db }; Update-Model @($uc | ForEach-Object { Et 'etiketsil' $_.oge $_.tablo $_.ad }); Kontrol 'Etiket kaldırılınca model ilk hâliyle aynı' ((Sirali (Model)) -ceq (Sirali $ilk)) ((Hal) -join ' ')
+[void](Restore-Measures); Kontrol 'Geri alınca etiket döndü' (((Hal) -join ' ') -ceq $h1) ((Hal) -join ' '); [void](Restore-Measures); Kontrol 'İlk etiketleme de geri alındı' ((Sirali (Model)) -ceq (Sirali $ilk)) ((Hal) -join ' ')
 # Birleştirme ve ad değiştirme: üç deneme ölçüsü eklenir, iş bitince silinir
 $tip = $null; $ekle = { param($db) $script:tip = $tom.types | Where-Object { $_.Name -eq 'Measure' -and $_.Namespace -like '*Tabular' } | Select-Object -First 1; foreach ($c in @(@('Kopya A', '1 + 1'), @('Kopya B', '1 + 1'), @('Kullanan', '[Kopya B] * 2'))) { $y = [Activator]::CreateInstance($tip); $y.Name = $c[0]; $y.Expression = $c[1]; $db.Model.Tables[0].Measures.Add($y) }; [void]$db.Model.SaveChanges(); $db.Model.Tables[0].Name }
 $tn = @(Use-Model $dp $ekle)[-1]; $ucolcu = Model
@@ -154,6 +162,22 @@ $d = Use-Model $dp { param($db) $o = $db.Model.Tables.Find($tn).Measures; "$([st
 Use-Model $dp { param($db) foreach ($a in 'Kopya A', 'Kopya B', 'Kullanan') { [void]$db.Model.Tables.Find($tn).Measures.Remove($a) }; [void]$db.Model.SaveChanges() }
 Use-Model $dp { param($db) $yeni = [Activator]::CreateInstance(($tom.types | Where-Object { $_.Name -eq 'Measure' -and $_.Namespace -like '*Tabular' } | Select-Object -First 1)); $yeni.Name = 'Deneme Olcusu'; $yeni.Expression = '1'; $db.Model.Tables[0].Measures.Add($yeni); [void]$db.Model.SaveChanges() }
 & node $sur degisti $Cikti; if ($LASTEXITCODE) { $hata++ }
+# Silmeyi önce deneme: sayı ya da sorgu bozulursa işlem geri alınır, veri de eksiksiz kalır
+$bim = Use-Model $dp { param($db) Get-Bim $db }; $once = Model; $script:dbAd = ''
+$hedefT = Use-Model $dp { param($db) ($db.Model.Relationships | Select-Object -First 1).ToTable.Name }; $hedefT = @($hedefT)[-1]
+function Say-Satir([string]$dax) { $script:dbAd = @(Use-Model $dp { param($db) $db.Name })[-1]; $c = Open-Adomd ''; try { $r = Read-Query $c $dax; if ($r.hata) { "hata: $($r.hata)" } else { ($r.satir | ForEach-Object { $_ -join '|' }) -join ';' } } finally { $c.Close() } }
+$dolu = Say-Satir "EVALUATE ROW(""n"", COUNTROWS('$hedefT'))"
+$istek = [pscustomobject]@{ ogeler = @([pscustomobject]@{ tur = 'tablo'; tablo = $hedefT; ad = $hedefT }); sorgular = @(); kontrol = @([pscustomobject]@{ id = 'a'; label = 'deneme sorgusu'; dax = "EVALUATE ROW(""n"", COUNTROWS('$hedefT'))" }) }
+$r = Remove-Tried $istek; Write-Host "    $hedefT ($dolu satır): $($r.farkli | ForEach-Object { "$($_.ad): $($_.neden)" } | Select-Object -First 3)"
+Kontrol 'Sayıyı bozan silme kesinleşmedi, nedeni yazdı' (-not $r.kesin -and @($r.farkli).Count -gt 0) $r.kesin
+Kontrol 'Vazgeçilen silmeden sonra model ve veri aynı' ((Sirali (Model)) -ceq (Sirali $once) -and (Say-Satir "EVALUATE ROW(""n"", COUNTROWS('$hedefT'))") -eq $dolu) "$dolu"
+& node $sur silveri $Cikti; if ($LASTEXITCODE) { $hata++ }
+$sv = Get-Content (Join-Path $Cikti 'silveri.json') -Raw -Encoding UTF8 | ConvertFrom-Json; $m = (Use-Model $dp { param($db) Get-Bim $db }) | ConvertFrom-Json
+$kalan = @($sv.items | Where-Object { $w = $_; $t = $m.model.tables | Where-Object { $_.name -eq $w.tablo }; if ($w.tur -eq 'tablo') { $t } elseif ($w.tur -eq 'sutun') { $t.columns | Where-Object { $_.name -eq $w.ad } } else { $t.measures | Where-Object { $_.name -eq $w.ad } } })
+Kontrol "Açık modelden $(@($sv.items).Count) öğe gerçekten silindi" ($kalan.Count -eq 0 -and @($sv.items).Count -gt 0) $kalan.Count
+foreach ($w in @($sv.queries)) { $p = ($m.model.tables | Where-Object { $_.name -eq $w.tablo }).partitions | Select-Object -First 1; Kontrol "$($w.tablo): sorguya sütun çıkarma adımı yazıldı, veri duruyor" ((@($p.source.expression) -join "`n") -match 'Table\.RemoveColumns' -and (Say-Satir "EVALUATE ROW(""n"", COUNTROWS('$($w.tablo)'))") -match '^\d+$') '' }
+Kontrol 'Silmeden önce rapor dosyasının kopyası alındı, aslıyla aynı' ($sv.yedek -and (Get-FileHash -LiteralPath $sv.yedek).Hash -eq (Get-FileHash -LiteralPath $Rapor).Hash) $sv.yedek
+Kontrol 'Silmeden sonra yeni bozulan ölçü yok' ((Bozuk) -le $bozuk0) "$(Bozuk)/$bozuk0"
 Stop-Process -Id $surec.Id -Force -ErrorAction SilentlyContinue; Start-Sleep 2
 Get-Process msedge, PBIDesktop -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
 & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $paket 'kur.ps1') -Kaldir

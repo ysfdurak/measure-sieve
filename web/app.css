@@ -153,6 +153,9 @@ pre.dax { margin: 0; max-width: 100%; background: var(--code); border: 1px solid
 .impact.warn { --pc: var(--cand) }
 .impact.part { --pc: var(--review) }
 .impact b { color: var(--pc) }
+.livebak { display: flex; gap: 8px; align-items: center; font-weight: 600 }
+.impact details > summary { cursor: pointer }
+#liveList ul { margin-top: 6px; max-height: 180px; overflow: auto }
 .impact ul { margin: 0; padding-left: 17px; display: grid; gap: 2px }
 .panel .btns { display: grid; gap: 6px }
 .panel .btn { text-align: left }
@@ -166,9 +169,10 @@ pre.dax { margin: 0; max-width: 100%; background: var(--code); border: 1px solid
 .checks { list-style: none; padding: 0 !important; margin: 2px 0 0 }
 .checks li[data-ok="true"] span { color: var(--used); font-weight: 700 }
 .checks li[data-ok="false"] span { color: var(--cand); font-weight: 700 }
-.skipped { font-size: 13px }
-.skipped summary { cursor: pointer; font-weight: 500 }
-.skipped ul { margin: 6px 0 0; padding-left: 18px; display: grid; gap: 3px; max-height: 220px; overflow: auto }
+.skipped, .wait { font-size: 13px }
+.skipped summary, .wait summary { cursor: pointer; font-weight: 500 }
+.wait .btns { margin-top: 8px }
+.skipped ul, .wait ul { margin: 6px 0 0; padding-left: 18px; display: grid; gap: 3px; max-height: 220px; overflow: auto }
 
 /* rehber */
 .guide { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 28px; border-top: 1px solid var(--line); padding-top: 24px }

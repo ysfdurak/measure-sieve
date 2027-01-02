@@ -24,7 +24,7 @@ test('MCP: araçlar listelenir ve örnek PBIT taranır', async () => {
   await client.connect(new StdioClientTransport({ command: process.execPath, args: [path.join(here, '../mcp/server.mjs'), dir] }));
   try {
     const tools = (await client.listTools()).tools.map(t => t.name).sort();
-    assert.deepEqual(tools, ['degerleri_karsilastir', 'degerleri_olc', 'desktop_listele', 'devir_belgesi', 'gorsel_sureleri', 'modeli_tara', 'oge_detayi', 'olcu_adimlari', 'olcu_testleri', 'silme_plani', 'soyagaci', 'temiz_kopya_olustur']);
+    assert.deepEqual(tools, ['degerleri_karsilastir', 'degerleri_olc', 'desktop_listele', 'devir_belgesi', 'gorsel_sureleri', 'modeli_tara', 'oge_detayi', 'olcu_adimlari', 'olcu_adini_degistir', 'olcu_testleri', 'silme_plani', 'soyagaci', 'temiz_kopya_olustur']);
     // Belgele: soyağacı (görselden kaynağa, kaynaktan görsele) ve devir belgesi
     const up = (await client.callTool({ name: 'soyagaci', arguments: { yollar: [file], ad: 'Genel Bakış › Ürün Tablosu' } })).content[0].text;
     assert.match(up, /2 kaynaktan/); assert.match(up, /Excel dosyası: C:\\Ortak\\Satış\\Ürün Listesi\.xlsx/); assert.match(up, /SQL Server: sql-satis-01/);

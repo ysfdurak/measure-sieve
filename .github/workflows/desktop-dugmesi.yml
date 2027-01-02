@@ -4,7 +4,7 @@ name: Power BI Desktop düğmesi
 on:
   workflow_dispatch:
   pull_request:
-    paths: ['desktop-dugmesi/**', 'web/js/sorgu-uret.js', 'mcp/desktop.ps1', 'tools/build-artifact.mjs', '.github/workflows/desktop-dugmesi.yml']
+    paths: ['desktop-dugmesi/**', 'web/js/sorgu-uret.js', 'web/js/acik-sil.js', 'web/js/ad-degistir.js', 'mcp/desktop.ps1', 'tools/build-artifact.mjs', '.github/workflows/desktop-dugmesi.yml']
 concurrency:
   group: desktop-dugmesi-${{ github.ref }}
   cancel-in-progress: true
@@ -59,4 +59,31 @@ jobs:
         with:
           name: deneme-ciktisi
           path: C:\deneme\cikti
+          retention-days: 7
+  # Görselde kullanılan ölçünün adı değişen kopya gerçek Desktop'ta açılır; bilerek kırılmış kopyada uyarı görülmeli
+  ad-degistir:
+    runs-on: windows-latest
+    timeout-minutes: 35   # neden: kurulum 8, üç açılışın her biri 3 dakikayı bulabiliyor
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '26'
+      - name: Power BI Desktop'ı kur
+        shell: powershell
+        timeout-minutes: 15
+        run: |
+          npm ci --prefix mcp --no-audit --no-fund
+          choco install powerbi -y --no-progress | Select-Object -Last 3
+      - name: Asıl, yeni adlı ve kırık kopyayı aç
+        shell: powershell
+        timeout-minutes: 18
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File desktop-dugmesi\test\ad-degistir.ps1 -Klasor C:\ad
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: ad-degistir
+          path: C:\ad\*.png
           retention-days: 7

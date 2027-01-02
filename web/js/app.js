@@ -10,6 +10,9 @@ import { proofHtml, docHeadHtml, docTabsHtml, docBodyHtml, exportHtml, defaultSt
 import { proposeFixes } from './fixes.js';
 import { bpaList } from './bpa.js';
 import { MS_NAME, MS_RULES } from './bpa-microsoft.js';
+import { copyRenameBlock, buildRename, verifyRename } from './ad-degistir.js';
+import { cleanupSummary } from './ozet.js';
+import { tagPlan, waitingItems, livePlan, checkQueries } from './acik-sil.js';
 import { breakdowns, stepQuery, testQuery, readSteps, runStepQuery, runTestQuery, visualQueries } from './sorgu-uret.js';
 import { parseSettings, mergeSettings, settingsText, emptySettings, checkedHealth, acceptedFor, nodeKeys, itemKey, problemNote, isSettingsPath, SETTINGS_FILE } from './settings.js';
 import { editable } from './edit.js';
@@ -98,7 +101,7 @@ function setProjects(extractions, fresh = []) {
 function selectProject(i) {
   state.pi = i;
   const p = state.projects[i];
-  state.res = p ? analyze(p) : null; state.view = redactedView(state.res); applySettings(); resetClean(); state.lin = null; state.ex = null; state.doc.q = ''; state.doc.msg = '';
+  state.res = p ? analyze(p) : null; state.view = redactedView(state.res); applySettings(); resetClean(); if (!host) { resetRename(); state.edit = yeniEdit(); } state.lin = null; state.ex = null; state.doc.q = ''; state.doc.msg = '';
   state.selected = new Set(); state.allGroups = new Set(); state.filter = 'all'; state.q = ''; state.limit = PAGE; $('#search').value = '';
   if (state.res) {
     if (!askReports()) selectCandidates();
@@ -288,25 +291,55 @@ function renderHead() {
   const hasSize = state.view && state.view.nodes.some(n => n.size > 0); document.documentElement.classList.toggle('boyutlu', !!hasSize);
   h.innerHTML = '<span></span>' + ['name', 'table', 'kind', 'status', 'uses', 'size'].map(k => `<button type="button" data-sort="${k}" class="c-${k}" aria-pressed="${state.sort.k === k}" title="${esc(t('col.' + k + '.t'))}">${esc(t('col.' + k))}<i aria-hidden="true">${state.sort.k === k ? (state.sort.dir > 0 ? '▲' : '▼') : ''}</i></button>`).join('') + `<span class="c-why">${esc(t('col.why'))}</span>`;
 }
-/** Açık modelden silinebilecek ölçüler: seçili, aday ve silinince geride hiçbir şeyi bozmayanlar. Biri bile kuşkuluysa o ölçü çıkarılır. */
-function liveMeasures(R) {
-  let sel = selection().filter(s => s.kind === 'node').map(s => R.nodes[s.id]).filter(n => n.kind === 'measure' && n.origin === 'model' && CANDIDATE(n.status));
-  for (;;) {
-    const bad = new Set(removalPlan(R, sel.map(n => ({ kind: 'node', id: n.id }))).warnings.map(w => w.label)), next = sel.filter(n => !bad.has(nodeLabel(n)));
-    if (next.length === sel.length) return sel; sel = next;
-  }
+let livePlanOf = null;
+function planNow(R) { const k = [R, [...state.selected].sort().join(), lang]; if (!livePlanOf || livePlanOf.k.some((x, i) => x !== k[i])) livePlanOf = { k, p: livePlan(R, selection(), t('live.step')) }; return livePlanOf.p; }
+const liveCount = p => ['olcu', 'sutun', 'tablo'].filter(k => p.count(k)).map(k => t('live.n.' + k, { n: p.count(k) })).join(t('listSep'));
+function triedHtml(d) {
+  const ek = [d.calismayan && t('live.t.bad', { n: d.calismayan }), d.oynak && t('live.t.vol', { n: d.oynak }), d.atlanan && t('live.t.skip', { n: d.atlanan }), d.eksik && t('live.t.part', { n: d.eksik }), d.suzgecsiz && t('live.t.plain', { n: d.suzgecsiz })].filter(Boolean).join(' ');
+  return d.kesin ? `<div class="impact" role="status" id="liveTried"><b>${esc(d.n ? t('live.t.ok', { n: d.ayni + d.oynak, m: d.n }) : t('live.t.none'))}</b><span>${esc([t('live.t.filter'), ek].join(' '))}</span><span id="liveNext"><b>${esc(t('live.t.save'))}</b> ${esc(d.yedek ? t('live.t.file', { path: d.yedek }) : t('live.t.backup'))}</span>${state.live.sum ? `<button class="btn" type="button" id="liveSum">${esc(t('sum.btn'))}</button>` : ''}</div>`
+    : `<div class="impact warn" role="alert" id="liveTried"><b>${esc(t('live.t.diff', { n: d.fark }))}</b><ul class="warnlist">${d.farkli.map(f => `<li>${esc(f.ad)}: ${esc(f.neden)}</li>`).join('')}</ul></div>`;
 }
+/** Onay: yalnız ölçü silinirken kısa; veri taşıyan silmede kırmızı, neyin gideceği ve nasıl geri döneceği yazılı, yedek kutusu işaretlenmeden düğme açılmaz */
+function liveAskHtml(R, P) {
+  const boy = new Map(P.units.map((u, i) => [P.items[i], [...u.members].reduce((a, k) => a + (R.nodes[k].size || 0), 0)])), bas = (k, l) => `<li><b>${esc(t('live.n.' + k, { n: l.length }))}</b>: ${esc(l.slice(0, 60).map(x => (k === 'sutun' ? `${x.tablo}[${x.ad}]` : x.ad) + (boy.get(x) >= 102400 ? ` (${sizeText(boy.get(x))})` : '')).join(', '))}${l.length > 60 ? ' …' : ''}</li>`;
+  const grup = ['tablo', 'sutun', 'olcu'].map(k => [k, P.items.filter(x => x.tur === k).sort((a, b) => boy.get(b) - boy.get(a))]).filter(([, l]) => l.length), top = [...boy.values()].reduce((a, b) => a + b, 0), hesap = P.units.some(u => u.kind === 'node' && R.nodes[u.id].kind === 'column' && R.nodes[u.id].calculated);
+  const geri = [P.queries.length && t('live.w.col', { step: t('live.step') }), (P.count('tablo') || hesap) && t('live.w.tab'), t('live.w.other')].filter(Boolean);
+  const dosya = deskFile();
+  return `<div class="impact ${P.data ? 'warn' : 'part'}" id="liveAsk" role="alertdialog" aria-labelledby="liveAskT"><b id="liveAskT">${esc(t(P.data ? 'live.askTitleData' : 'live.askTitle', { list: liveCount(P) }))}</b>
+    <details id="liveList" ${P.items.length <= 12 ? 'open' : ''}><summary>${esc(top >= 102400 ? t('live.listGain', { mb: sizeText(top) }) : t('live.list'))}</summary><ul>${grup.map(([k, l]) => bas(k, l)).join('')}</ul></details>
+    <ul>${(P.data ? geri : [t('live.askUndo'), t('live.w.other')]).map(x => `<li>${esc(x)}</li>`).join('')}</ul><small class="muted">${esc(t('live.w.try'))} ${esc(t('live.w.page'))}</small>
+    ${P.data || dosya ? `<label class="livebak"><input type="checkbox" id="liveBak" ${dosya && P.data ? 'checked' : ''}> ${esc(t(dosya ? 'live.bakAuto' : 'live.bak'))}</label>` : ''}
+    <div class="btns two"><button class="btn" type="button" id="liveNo">${esc(t('live.no'))}</button><button class="btn danger" type="button" id="liveYes" ${P.data && !dosya ? 'disabled' : ''}>${esc(t(P.data ? (dosya ? 'live.yesBak' : 'live.yesData') : 'live.yes'))}</button></div></div>`;
+}
+/** Raporun dosyası biliniyorsa yedeği program alır; bilinmiyorsa kullanıcı kendisi alır ve işaretler */
+const deskFile = () => !!(state.desk && !state.desk.why && state.desk.savedAt);
+document.addEventListener('change', e => { if (e.target.id !== 'liveBak') return; const b = $('#liveYes'), P = planNow(state.res); if (!deskFile()) b.disabled = !e.target.checked; else if (P.data) b.textContent = t(e.target.checked ? 'live.yesBak' : 'live.yesData'); });
+/** Silmeden önceki hâl özet için saklanır; sonuç gelince boyut farkıyla tamamlanır */
+const modelBytes = R => R.nodes.reduce((s, n) => s + (n.size || 0), 0);
+function startSum(R, P) { state.live.pre = { name: state.desk ? state.desk.name : '', before: modelBytes(R), queries: P.queries.length, step: t('live.step'), items: P.units.map((u, i) => ({ ...P.items[i], boyut: [...u.members].reduce((a, k) => a + (R.nodes[k].size || 0), 0) })) }; }
+function endSum() { const L = state.live, p = L.pre; L.pre = null; L.sum = p && L.tried && L.tried.kesin && state.res ? { ...p, after: modelBytes(state.res), tried: L.tried, backup: L.tried.yedek || '', at: new Date().toLocaleString(lang === 'tr' ? 'tr-TR' : 'en-GB', { dateStyle: 'long', timeStyle: 'short' }) } : null; }
+document.addEventListener('click', e => { if (!e.target.closest('#liveSum') || !state.live.sum) return; const d = state.live.sum; download(new Blob([cleanupSummary(t, d, sizeText, lang)], { type: 'text/html;charset=utf-8' }), `${asciiName(d.name.replace(/\.(pbix|pbip)$/i, ''))}-${lang === 'tr' ? 'temizlik-ozeti' : 'cleanup-summary'}.html`); });
+/** Gizlenip bekletilenler: kaç gündür gizli, hâlâ kullanılmıyor mu. Silme kararını kullanıcı verir, program kendiliğinden silmez. */
+function waitHtml(R, busy) {
+  const W = waitingItems(R); if (!W.length) return ''; const k = W.filter(w => w.used), bos = W.length - k.length;
+  return `<details class="wait" id="wait" ${state.live.waitOpen ? 'open' : ''}><summary>${esc(t(W[0].gun ? 'wait.title' : 'wait.titleNew', { n: W.length, d: W[0].gun }))}</summary>${k.length ? `<p><b>${esc(t('wait.used', { n: k.length }))}</b></p>` : ''}
+    <ul>${W.slice(0, 60).map(w => `<li>${esc(w.item.tur === 'tablo' ? w.item.ad : `${w.item.tablo}[${w.item.ad}]`)} · ${esc(t(w.gun ? 'wait.day' : 'wait.today', { n: w.gun }))}${w.used ? ` · <b>${esc(t('wait.now'))}</b>` : ''}</li>`).join('')}</ul>${W.length > 60 ? `<p>${esc(t('panel.more', { n: W.length - 60 }))}</p>` : ''}
+    <div class="btns">${bos ? `<button class="btn" type="button" id="waitSel" ${busy ? 'disabled' : ''}>${esc(t('wait.sel', { n: bos }))}</button>` : ''}<button class="btn" type="button" id="waitShow" ${busy ? 'disabled' : ''}>${esc(t('wait.show', { n: W.length }))}</button></div></details>`;
+}
+document.addEventListener('toggle', e => { if (e.target.id === 'wait') state.live.waitOpen = e.target.open; }, true);
 function liveHtml(R, plan) {
   const L = state.live, sz = plan.units.reduce((s, u) => s + [...u.members].reduce((a, i) => a + (R.nodes[i].size || 0), 0), 0), all = R.nodes.reduce((s, n) => s + (n.size || 0), 0);
   const gain = sz && all ? `<p class="gain" id="gain">${t('live.gain', { mb: esc(sizeText(sz)), p: esc(Math.max(1, Math.round(100 * sz / all))) })}</p>` : '';
   if (!host || notFullyRead(R)) return gain;
-  const ms = liveMeasures(R), busy = !!L.busy;
+  const P = planNow(R), ms = P.items, busy = !!L.busy;
   const undo = L.undo && L.undoKind !== 'duzelt' ? `<button class="btn" type="button" id="liveUndo" ${busy ? 'disabled' : ''}>${esc(t('live.undo', { n: L.undo }))}</button>` : '';
   const msg = L.err ? `<div class="impact warn" role="alert"><b>${esc(L.err)}</b></div>` : L.msg ? `<div class="impact" role="status"><b>${esc(L.msg)}</b></div>` : '';
-  const del = !ms.length ? '' : L.ask ? `<div class="impact part" id="liveAsk"><b>${esc(t('live.askTitle', { n: ms.length }))}</b><span>${esc(t('live.askText'))}</span>
-      <div class="btns two"><button class="btn danger" type="button" id="liveYes">${esc(t('live.yes'))}</button><button class="btn" type="button" id="liveNo">${esc(t('live.no'))}</button></div></div>`
-    : `<button class="btn primary" type="button" id="liveDel" ${busy ? 'disabled' : ''}>${esc(t('live.del', { n: ms.length }))}</button>`;
-  return gain + msg + (del || undo ? `<div class="btns" id="live">${del}${undo}</div>` : '');
+  const tried = L.tried ? triedHtml(L.tried) : '', dis_ = P.skipped.length ? `<details class="skipped"><summary>${esc(t('live.skip', { n: P.skipped.length }))}</summary><ul>${P.skipped.slice(0, 40).map(x => `<li><b>${esc(x.label)}</b> · ${esc(t('lv.no.' + x.code))}</li>`).join('')}</ul></details>` : '';
+  const del = !ms.length ? '' : L.ask ? liveAskHtml(R, P)
+    : `<button class="btn primary" type="button" id="liveDel" ${busy ? 'disabled' : ''}>${esc(t('live.del', { list: liveCount(P) }))}</button>`;
+  const E = L.ask ? [] : tagPlan(R, selection()), etiket = E.length ? `<button class="btn" type="button" id="liveTag" title="${esc(t('wait.hint'))}" ${busy ? 'disabled' : ''}>${esc(t('wait.hide', { n: E.length }))}</button>` : '';
+  const geri = L.undo && L.undoKind === 'duzelt' && L.tagged ? `<button class="btn" type="button" id="liveUndo" ${busy ? 'disabled' : ''}>${esc(t('wait.undo', { n: L.undo }))}</button>` : '';
+  return gain + msg + tried + waitHtml(R, busy) + dis_ + (del || undo || etiket || geri ? `<div class="btns" id="live">${del}${etiket}${undo}${geri}</div>` : '');
 }
 function renderDesk() {
   if (!pencere) return;
@@ -316,7 +349,7 @@ function renderDesk() {
     <span class="dright">${host ? `<button class="btn" type="button" id="deskRefresh" ${state.live.busy ? 'disabled' : ''}>${esc(t(state.live.busy ? 'desk.busy' : 'desk.refresh'))}</button>` : ''}<button class="link" type="button" id="deskLang" lang="${lang === 'tr' ? 'en' : 'tr'}">${esc(t('lang.switch'))}</button></span>`;
 }
 const send = m => host.postMessage(m);
-function liveBusy(what) { state.live.busy = what; state.live.ask = false; state.live.fix = ''; state.live.err = ''; renderDesk(); renderPanel(); if (state.mode === 'doc') renderDocBody(); }
+function liveBusy(what) { state.live.busy = what; state.live.ask = false; state.live.fix = ''; state.live.err = ''; state.live.tried = null; renderDesk(); renderPanel(); if (state.mode === 'doc') renderDocBody(); }
 document.addEventListener('click', e => {
   if (!pencere) return;
   const id = (e.target.closest('button') || {}).id;
@@ -324,9 +357,12 @@ document.addEventListener('click', e => {
   const row = e.target.closest('.rowhead'); if (row && !e.target.closest('.pick, button')) { row.querySelector('[data-toggle]').click(); return; }   // satırın her yeri açar
   if (!host || state.live.busy) return;
   if (id === 'deskRefresh') { state.live.msg = ''; liveBusy('refresh'); send({ is: 'yenile' }); }
-  if (id === 'liveDel') { state.live.ask = true; state.live.msg = state.live.err = ''; renderPanel(); $('#liveNo').focus(); }
+  if (id === 'liveDel') { state.live.ask = true; state.live.msg = state.live.err = ''; renderPanel(); $('#liveNo').focus({ preventScroll: true }); $('#liveAsk').scrollIntoView({ block: 'start' }); }
+  if (id === 'liveTag') { const d = new Date(), gun = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`, l = tagPlan(state.res, selection()).map(({ tur, ...x }) => ({ ...x, tur: 'etiket', oge: tur, yeni: gun })); if (!l.length) return; state.live.waitOpen = true; liveBusy('fix'); state.live.tagAsk = 'hide'; send({ is: 'duzelt', duzeltmeler: l }); }
+  if (id === 'waitShow') { const l = waitingItems(state.res).map(({ item: { tur, ...x } }) => ({ ...x, tur: 'etiketsil', oge: tur })); liveBusy('fix'); state.live.tagAsk = 'show'; send({ is: 'duzelt', duzeltmeler: l }); }
+  if (id === 'waitSel') { waitingItems(state.res).filter(w => !w.used).forEach(w => state.selected.add(w.key)); render(); $('#panel').focus({ preventScroll: true }); }
   if (id === 'liveNo') { state.live.ask = false; renderPanel(); $('#liveDel').focus(); }
-  if (id === 'liveYes') { const ms = liveMeasures(state.res).map(n => ({ tablo: n.table, ad: n.name })); if (!ms.length) return; liveBusy('delete'); send({ is: 'sil', olculer: ms }); }
+  if (id === 'liveYes') { const P = planNow(state.res), bak = $('#liveBak'); if (!P.items.length || (bak && !bak.checked && !deskFile())) return; const kontrol = checkQueries(state.res, P, visualQueries(state.res)), yedek = deskFile() && !!bak && bak.checked; startSum(state.res, P); liveBusy('delete'); send({ is: 'silDene', ogeler: P.items, sorgular: P.queries, kontrol, yedek }); }
   // Sağlık bulgusunu açık modelde düzeltme: önce yapılacakların tamamı gösterilir, onaydan sonra gönderilir. Değerler maskelenmemiş sonuçtan alınır
   const fix = e.target.closest('[data-fix]'); if (fix) { state.live.fix = fix.dataset.fix; state.live.msg = state.live.err = ''; renderDocBody(); $('#fixNo').focus(); return; }
   if (id === 'fixNo') { const c = state.live.fix; state.live.fix = ''; renderDocBody(); const r = document.querySelector(`[data-rule="${c}"]`); if (r) { r.open = true; r.querySelector('[data-fix]').focus(); } }
@@ -347,7 +383,7 @@ async function onHost(m) {
   if (!m || typeof m !== 'object') return;
   const L = state.live;
   if (m.is === 'sonuc') { const f = waiting.get(m.no); waiting.delete(m.no); if (f) f(m); return; }
-  if (m.is === 'veri') { L.busy = ''; state.doc.run = state.doc.times = state.doc.tests = state.doc.step = null; L.ask = false; L.fix = ''; L.undo = m.geri || 0; L.undoKind = m.geriTur || 'sil'; L.err = ''; state.edit = { ...yeniEdit(), q: state.edit.q }; L.msg = m.silinen ? t('live.done', { n: m.silinen }) : m.duzelen ? t('fix.done', { n: m.duzelen }) : m.dondu ? t(m.donen === 'duzelt' ? 'fix.undone' : 'live.undone', { n: m.dondu }) : ''; await loadDesktop(m.veri); if (m.silinen || m.dondu) $('#panel').focus({ preventScroll: true }); }
+  if (m.is === 'veri') { L.busy = ''; state.doc.run = state.doc.times = state.doc.tests = state.doc.step = null; L.ask = false; L.fix = ''; L.undo = m.geri || 0; L.undoKind = m.geriTur || 'sil'; L.err = ''; state.edit = { ...yeniEdit(), q: state.edit.q }; L.tried = m.deneme || null; L.msg = m.deneme ? (m.deneme.kesin ? t('live.done', { n: m.deneme.oge }) : '') : m.silinen ? t('live.done', { n: m.silinen }) : m.duzelen ? t(L.tagAsk === 'hide' ? 'wait.done' : L.tagAsk === 'show' ? 'wait.shown' : 'fix.done', { n: m.duzelen }) : m.dondu ? t(m.donen === 'duzelt' ? 'fix.undone' : 'live.undone', { n: m.dondu }) : ''; L.tagged = !!(m.duzelen && L.tagAsk); L.tagAsk = ''; L.sum = null; await loadDesktop(m.veri); if (m.deneme) { endSum(); renderPanel(); } if (m.silinen || m.deneme || m.dondu || m.duzelen) { const p = $('#panel'); p.scrollTop = 0; if (state.mode !== 'doc') p.focus({ preventScroll: true }); } }
   if (m.is === 'ayar') {
     L.busy = ''; const U = state.setUi; U.msg = U.err = ''; state.desk.ayar = m.metin == null ? null : m.metin;
     if (state.deskX) state.deskX.settings = m.metin == null ? [] : [{ name: m.ad, text: m.metin, files: [...(state.desk.files || []), ...state.setBpa] }];
@@ -410,7 +446,7 @@ function renderList() {
   $('#list').innerHTML = shown.length ? shown.map(x => {
     const k = rowKey(x), open = state.open.has(k), isTable = k[0] === 't';
     const tags = [];
-    if (x.hidden) tags.push(`<span class="tag">${esc(t('tag.hidden'))}</span>`);
+    if (x.tag) tags.push(`<span class="tag wait">${esc(t('tag.wait'))}</span>`); else if (x.hidden) tags.push(`<span class="tag">${esc(t('tag.hidden'))}</span>`);
     if (!isTable && x.kind === 'column' && x.calculated) tags.push(`<span class="tag">${esc(t('tag.calc'))}</span>`);
     if (!isTable && x.origin === 'report') tags.push(`<span class="tag">${esc(t('tag.reportMeasure'))}</span>`);
     if (!isTable && x.duplicates && x.duplicates.length) tags.push(`<span class="tag dup">${esc(t('tag.dup'))}</span>`);
@@ -505,6 +541,7 @@ function cleanHtml(R) {
   }
   return `<div class="cleanbox"><h2>${esc(t('c.title'))}</h2>${body}</div>`;
 }
+const asciiName = x => x.replace(/[çÇğĞıİöÖşŞüÜ]/g, ch => ({ ç: 'c', Ç: 'C', ğ: 'g', Ğ: 'G', ı: 'i', İ: 'I', ö: 'o', Ö: 'O', ş: 's', Ş: 'S', ü: 'u', Ü: 'U' }[ch])).normalize('NFKD').replace(/[^\w.\- ]+/g, '').trim() || 'model';
 async function buildClean() {
   const R = state.res; resetClean(); state.clean = { busy: true }; renderPanel();
   try {
@@ -514,7 +551,7 @@ async function buildClean() {
     const v = await verifyCopy(R, R.source.group, out, plan);
     const bytes = await packCopy(R.source.group, out, window.JSZip);
     // Dosya adında Türkçe ve özel karakter kullanma: bazı tarayıcı ve sistemler adı bozar
-    const ascii = x => x.replace(/[çÇğĞıİöÖşŞüÜ]/g, ch => ({ ç: 'c', Ç: 'C', ğ: 'g', Ğ: 'G', ı: 'i', İ: 'I', ö: 'o', Ö: 'O', ş: 's', Ş: 'S', ü: 'u', Ü: 'U' }[ch])).normalize('NFKD').replace(/[^\w.\- ]+/g, '').trim() || 'model';
+    const ascii = asciiName;
     const base = ascii(R.source.group.label.replace(/\.(pbit|zip)$/i, ''));
     const name = R.source.format === 'pbit' ? `${base}.${lang === 'tr' ? 'temiz' : 'clean'}.pbit` : `${base}-${lang === 'tr' ? 'temiz' : 'clean'}.zip`;
     const url = URL.createObjectURL(new Blob([bytes], { type: 'application/zip' }));
@@ -543,12 +580,13 @@ function renderDoc() {
 function diagramHint() { const w = document.querySelector('.diagramwrap'), h = $('#dgHint'); if (w && h) h.hidden = w.scrollWidth <= w.clientWidth + 1; }
 window.addEventListener('resize', diagramHint);
 const yeniEdit = () => ({ ask: '', id: null, name: '', sel: new Set(), q: '', folder: '', format: '', description: '', hidden: '' });
-state.edit = yeniEdit();
-function docLive() { state.doc.live = host ? { ...state.live, ask: state.live.fix || '' } : null; state.doc.edit = state.edit; state.doc.set = { ...state.setUi, dirty: state.setOps.length, names: state.setNames || [], host: !!host, ms: msOn() }; state.doc.liveRes = host ? state.res : null; if (!host && state.doc.tab === 'edit') state.doc.tab = 'lineage'; }
+state.edit = yeniEdit(); state.renCopy = {};
+function docLive() { state.doc.live = host ? { ...state.live, ask: state.live.fix || '' } : null; state.doc.edit = state.edit; state.doc.copy = !host && state.res && state.res.hasModel && state.res.source && ['tmdl', 'pbit', 'bim'].includes(state.res.source.format) && state.res.source.group ? state.renCopy : null; state.doc.set = { ...state.setUi, dirty: state.setOps.length, names: state.setNames || [], host: !!host, ms: msOn() }; state.doc.liveRes = host ? state.res : null; if (!host && !state.doc.copy && state.doc.tab === 'edit') state.doc.tab = 'lineage'; }
 // Yazılan değer çizimler arasında durur; alan değişince eski plan ekrandan kalkar (gösterilenden başkası uygulanmasın)
 document.addEventListener('input', e => {
   const el = e.target, ed = state.edit, alan = { edId: 'id', edName: 'name', edFolder: 'folder', edFormat: 'format', edDesc: 'description', edHidden: 'hidden' }[el.id];
-  if (alan) { ed[alan] = alan === 'id' ? (el.value === '' ? null : +el.value) : el.value; if (alan === 'id' && ed.id != null) { ed.name = state.res.nodes[ed.id].name; $('#edName').value = ed.name; } }
+  if (alan && state.doc.copy) { resetRename(); document.querySelectorAll('#docBody .impact, #rcSave').forEach(x => x.remove()); }
+  if (alan) { ed[alan] = alan === 'id' ? (el.value === '' ? null : +el.value) : el.value; if (alan === 'id' && ed.id != null) { ed.name = state.res.nodes[ed.id].name; $('#edName').value = ed.name; if (state.doc.copy) { renderDocBody(); $('#edId').focus(); return; } } }
   else if (el.dataset && el.dataset.edsel) { if (el.checked) ed.sel.add(+el.dataset.edsel); else ed.sel.delete(+el.dataset.edsel); $('#edProp').textContent = t('ed.previewN', { n: ed.sel.size }); }
   else if (el.id === 'edSearch') { ed.q = el.value; const at = el.selectionStart; renderDocBody(); const y = $('#edSearch'); y.focus(); y.setSelectionRange(at, at); return; } else return;
   if (ed.ask) { ed.ask = ''; const b = $('#edAsk') || document.querySelector('#docBody [role=alert]'); if (b) b.remove(); }
@@ -628,7 +666,7 @@ async function timeSteps(id) {
 }
 async function timeVisuals() {
   if (!host || state.live.busy) return; const l = visualQueries(state.res).slice(0, 200), T = state.doc.times = { n: l.length, rows: [], busy: true }; working(true);
-  for (const v of l) { if (!T.busy || state.doc.times !== T) break; const r = await ask(v.dax, { cold: true }); T.rows.push({ page: v.page, visual: v.visual, meas: v.meas.map(m => m.name), ms: r.ms, err: r.hata }); if (state.mode === 'doc' && state.doc.tab === 'pages') renderDocBody(); }
+  for (const v of l) { if (!T.busy || state.doc.times !== T) break; let r = await ask(v.dax, { cold: true }); if (r.hata && v.plain !== v.dax) r = await ask(v.plain, { cold: true }); T.rows.push({ page: v.page, visual: v.visual, meas: v.meas.map(m => m.name), ms: r.ms, err: r.hata }); if (state.mode === 'doc' && state.doc.tab === 'pages') renderDocBody(); }
   T.busy = false; working(false);
 }
 async function runTests() {
@@ -727,6 +765,20 @@ function dropFile(i) {
   if (!state.extractions.length) loadSample(); else { setProjects(state.extractions, keep ? [keep] : []); render(); }
   ($(`[data-drop="${Math.min(i, state.extractions.length - 1)}"]`) || $('#pickFile')).focus();
 }
+/** Yeni ad: model ve raporun birlikte değiştiği kopya; doğrulamadan geçmeyen kopya indirilmez */
+function resetRename() { if (state.renCopy.url) URL.revokeObjectURL(state.renCopy.url); state.renCopy = {}; }
+async function buildRenameCopy() {
+  const R = state.res, ed = state.edit, n = ed.id == null ? null : R.nodes[ed.id], ad = ed.name.trim(), block = copyRenameBlock(R, n, ad); resetRename(); if (block) { state.renCopy = { block }; renderDocBody(); return; }
+  state.renCopy = { busy: true }; renderDocBody(); let c;
+  try {
+    const out = await buildRename(R, n, ad), v = await verifyRename(R, n, ad, out);
+    if (!v.ok) c = { problems: v.problems.map(x => redactSecrets(x, 'text')) };
+    else { const src = R.source, zip = src.group && !/^(?:bim)$/.test(src.format), bytes = zip ? await packCopy(src.group, out, window.JSZip) : [...out.changed.values()][0], ek = lang === 'tr' ? 'yeni-ad' : 'renamed', kok = asciiName((src.group ? src.group.label : 'model').replace(/\.(pbit|zip|bim)$/i, ''));
+      c = { from: redactSecrets(n.name, 'text'), to: ad, places: out.places, uses: n.usages.length, bytes, name: src.format === 'pbit' ? `${kok}.${ek}.pbit` : zip ? `${kok}-${ek}.zip` : `${kok}.${ek}.bim` }; c.url = URL.createObjectURL(new Blob([bytes], { type: 'application/octet-stream' })); }
+  } catch (e) { c = { err: redactSecrets(String(e && e.message || e), 'text') }; }
+  if (state.res === R) { state.renCopy = c; renderDocBody(); const b = $('#rcSave') || $('#rcGo'); if (b) b.focus(); }
+}
+document.addEventListener('click', e => { if (e.target.closest('#rcGo')) buildRenameCopy(); if (e.target.closest('#rcSave')) saveClean(state.renCopy); });
 document.addEventListener('click', e => { if (e.target.closest('#buildClean')) buildClean(); if (e.target.closest('#saveClean')) saveClean(); });
 // Belgele olayları
 document.addEventListener('click', e => {
@@ -766,8 +818,8 @@ document.addEventListener('input', e => {
 });
 
 /** Kopyayı kaydet: claude.ai içinde "downloads" yeteneğiyle, kendi sitede normal indirme bağlantısıyla. */
-async function saveClean() {
-  const c = state.clean; if (!c || !c.url) return;
+async function saveClean(c = state.clean) {
+  if (!c || !c.url) return;
   let dl = null;
   try { dl = window.claude && typeof window.claude.use === 'function' ? await window.claude.use('downloads') : null; } catch (e) { dl = null; }
   if (dl) {
@@ -775,7 +827,7 @@ async function saveClean() {
     if (/\.pbit$/i.test(name)) { const z = new window.JSZip(); z.file(name, c.bytes); data = await z.generateAsync({ type: 'blob' }); name += '.zip'; } // .pbit uzantısı burada indirilemiyor
     try { await dl.save({ filename: name, data }); c.saveMsg = /\.zip$/.test(name) && /\.pbit\.zip$/.test(name) ? t('c.savedZip') : t('c.saved'); }
     catch (e) { c.saveMsg = e && e.code === 'declined' ? '' : t('c.saveFail', { why: e && (e.code || e.message) || '' }); }
-    renderPanel(); return;
+    renderPanel(); if (c === state.renCopy) renderDocBody(); return;
   }
   const a = document.createElement('a'); a.href = c.url; a.download = c.name; document.body.appendChild(a); a.click(); a.remove();
 }
@@ -822,7 +874,7 @@ async function loadSample() {
 async function loadDesktop(d) {
   const bytes = b => Uint8Array.from(atob(b), c => c.charCodeAt(0));
   const x = await extractGroup({ label: d.name, kind: 'zip', entries: d.entries.map(e => ({ path: e.path, read: async () => bytes(e.b64) })) });
-  const keep = rememberView(); state.desk = { name: d.name, savedAt: d.savedAt, ayar: d.ayar == null ? null : d.ayar }; state.desk.files = (d.kurallar || []).map(k => ({ name: k.ad, text: k.metin })); if (d.ayar != null) x.settings = [{ name: 'measure-sieve.json', text: d.ayar, files: state.desk.files }];
+  const keep = rememberView(); state.desk = { name: d.name, savedAt: d.savedAt, yan: d.yan || [], yanEksik: !!d.yanEksik, ayar: d.ayar == null ? null : d.ayar }; state.desk.files = (d.kurallar || []).map(k => ({ name: k.ad, text: k.metin })); if (d.ayar != null) x.settings = [{ name: 'measure-sieve.json', text: d.ayar, files: state.desk.files }];
   if (d.boyut && x.models[0]) { const by = new Map(d.boyut.map(([a, c, b]) => [a + '\u0001' + c, b])); x.models[0].model.tables.forEach(tb => tb.columns.forEach(c => { c.size = by.get(tb.name + '\u0001' + c.name) || 0; })); }
   // Motorun sayımları (farklı değer, satır, karşılığı olmayan anahtar): yalnız sağlık kuralları kullanır
   if (d.sayim && x.models[0]) { const by = new Map((d.sayim.sutun || []).map(([a, c, n, r]) => [a + '\u0001' + c, [n, r]])), ri = new Map(d.sayim.anahtar || []); x.models[0].model.tables.forEach(tb => { tb.missingKeys = ri.get(tb.name) || 0; tb.columns.forEach(c => { const s = by.get(tb.name + '\u0001' + c.name); if (s) { c.distinct = s[0]; tb.rows = Math.max(tb.rows || 0, s[1]); } }); }); }
@@ -831,6 +883,7 @@ async function loadDesktop(d) {
   state.extractions = [x, ...(state.deskX ? state.extractions.filter(y => y !== state.deskX) : [])]; state.deskX = x; state.sample = false;
   const at = d.savedAt ? new Date(d.savedAt) : null;
   state.loadNotes = [!d.why ? { code: 'desktopLive', desk: true, args: { at: at ? at.toLocaleString(lang === 'tr' ? 'tr-TR' : 'en-GB', { dateStyle: 'medium', timeStyle: 'short' }) : '?' } } : { code: d.why === 'noFile' ? 'desktopNoFile' : 'desktopUnread', err: true, args: { name: d.name } }];
+  if (state.desk.yan.length) state.loadNotes.push({ code: 'deskSiblings', args: { n: state.desk.yan.length, names: listNames(t, state.desk.yan, 5) } }); if (state.desk.yanEksik) state.loadNotes.push({ code: 'deskSiblingsPart', err: true, args: {} });
   setProjects(state.extractions, [x]); restoreView(keep); applyStatic(); render();
   document.documentElement.classList.add('hazir');
 }

@@ -2,6 +2,7 @@
 // Sorguyu kurar, çalıştırmaz: kullanıcı Power BI Desktop'ın DAX sorgu görünümüne yapıştırır ya da MCP aracı açık Desktop'a gönderir.
 // Sorgudaki ölçüler yalnız o sorgu için tanımlanır (DEFINE MEASURE); model değişmez.
 import { tokenizeDax, norm } from './core.js';
+import { visualFilters, filteredQuery } from './suzgec.js';
 
 const qt = s => "'" + String(s).replace(/'/g, "''") + "'", br = s => '[' + String(s).replace(/]/g, ']]') + ']', str = s => '"' + String(s).replace(/"/g, '""') + '"';
 const colRef = n => qt(n.table) + br(n.name);
@@ -153,19 +154,20 @@ export async function runStepQuery(run, make) {
   }
   return { q, total: a.error ? null : a.rows[0] || [null, ...q.steps.map(() => null)], by: b && !b.error ? b.rows : null, bad, error: a.error || (b && b.error) || '' };
 }
-/** Görsellerin ve ölçülerin sorguları: [{ id, label, dax }]. Görsel ve sayfa süzgeci uygulanmaz. */
+/** Görsellerin sorguları: [{ id, label, dax, plain, skipped }]. dax görselin süzgeçleriyle, plain süzgeçsiz; skipped: çevrilemeyen süzgeçler */
 export function visualQueries(res) {
   const visuals = new Map();
   res.items.forEach(n => n.usages.forEach(u => {
     if (u.kind !== 'field' || !u.visual || typeof u.visual === 'string') return;
     const k = [u.report, u.page, JSON.stringify(u.visual)].join('|');
-    if (!visuals.has(k)) visuals.set(k, { label: [u.report, u.page, u.visual.title || u.visual.type].filter(Boolean).join(' › '), page: u.page, visual: u.visual, cols: [], meas: [] });
+    if (!visuals.has(k)) visuals.set(k, { label: [u.report, u.page, u.visual.title || u.visual.type].filter(Boolean).join(' › '), report: u.report, page: u.page, visual: u.visual, cols: [], meas: [] });
     const v = visuals.get(k); if (n.kind === 'column' && !v.cols.includes(n)) v.cols.push(n); if (n.kind === 'measure' && n.expr != null && !v.meas.includes(n)) v.meas.push(n);
   }));
   const out = []; let i = 0;
   visuals.forEach(v => {
-    i++; if (!v.cols.length && !v.meas.length) return; const ms = v.meas.map((m, j) => `${str('m' + (j + 1))}, ${br(m.name)}`), cs = v.cols.map(colRef);
-    out.push({ id: 'v' + i, label: v.label, page: v.page, visual: v.visual, meas: v.meas, cols: v.cols, dax: cs.length ? `EVALUATE TOPN(500, SUMMARIZECOLUMNS(${[...cs, ...ms].join(', ')}), ${cs.map(c => c + ', 1').join(', ')}) ORDER BY ${cs.join(', ')}` : `EVALUATE ROW(${ms.join(', ')})` });
+    i++; if (!v.cols.length && !v.meas.length) return; const ms = v.meas.map((m, j) => `${str('m' + (j + 1))}, ${br(m.name)}`), cs = v.cols.map(colRef), F = v.visual.id ? visualFilters(res, v.report, v.page, v.visual.id) : { tables: [], having: [], skipped: [], n: 0 };
+    const plain = cs.length ? `EVALUATE TOPN(500, SUMMARIZECOLUMNS(${[...cs, ...ms].join(', ')}), ${cs.map(c => c + ', 1').join(', ')}) ORDER BY ${cs.join(', ')}` : `EVALUATE ROW(${ms.join(', ')})`, suzuldu = F.tables.length + F.having.length > 0;
+    out.push({ id: 'v' + i, label: v.label, page: v.page, visual: v.visual, meas: v.meas, cols: v.cols, dax: suzuldu ? filteredQuery(cs, v.meas.map(m => br(m.name)), F) : plain, plain, filters: F.n, skipped: F.skipped });
   });
   return out;
 }

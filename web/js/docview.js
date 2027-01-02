@@ -120,7 +120,7 @@ export function docHeadHtml(t, R, L) {
 }
 
 /** Düzenle sekmesi yalnız Power BI Desktop penceresinde: tarayıcıda açık model yoktur. */
-export const docTabs = ds => (ds.live ? [...DOC_TABS, 'edit'] : DOC_TABS);
+export const docTabs = ds => (ds.live || ds.copy ? [...DOC_TABS, 'edit'] : DOC_TABS);
 export function docTabsHtml(t, ds) {
   return docTabs(ds).map(k => `<button class="tab" role="tab" type="button" id="dtab-${esc(k)}" aria-controls="docBody" tabindex="${ds.tab === k ? 0 : -1}" data-dtab="${esc(k)}" aria-selected="${esc(ds.tab === k)}">${esc(t('doc.tab.' + k))}</button>`).join('');
 }
@@ -360,6 +360,18 @@ export function pendingEdits(R, ed) {
   if (ed.ask === 'prop') return { edits: propPlan(R, [...ed.sel], ed), blocked: null };
   const p = mergePlans(R)[+ed.ask.slice(1)]; return { edits: p ? p.edits : [], blocked: null };
 }
+/** Dosyadan açılan modelde (PBIP, PBIT, model.bim): ölçünün adı model ve raporda birlikte değişir, sonuç yeni bir kopyadır */
+export function renameCopyHtml(t, R, c, ed) {
+  const all = editable(R); if (!all.length) return `<p class="muted">${esc(t('ed.empty'))}</p>`; const n = ed.id == null ? null : R.nodes[ed.id], dis = c.busy ? 'disabled' : '';
+  const box = c.block ? `<div class="impact warn" role="alert"><b>${esc(t('ed.cannot'))}</b><span>${esc(t('rc.b.' + c.block.code, { list: c.block.names.slice(0, 5).join(', ') }))}</span></div>`
+    : c.err ? `<div class="impact warn" role="alert"><b>${esc(t('c.err', { why: c.err }))}</b></div>`
+      : c.problems ? `<div class="impact warn" role="alert"><b>${esc(t('rc.fail'))}</b><ul class="warnlist">${c.problems.slice(0, 8).map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>`
+        : c.url ? `<div class="impact" role="status"><b>${esc(t('rc.ok', { eski: c.from, yeni: c.to }))}</b><span>${esc(t('rc.places', { m: c.places.model, r: c.places.report, g: c.uses }))}</span></div><button class="btn primary" type="button" id="rcSave">${esc(t('c.download', { name: c.name }))}</button><div class="copied" role="status">${esc(c.saveMsg || '')}</div><p class="muted fs125">${esc(t('rc.note'))}</p>` : '';
+  return `<h3>${esc(t('ed.ren'))}</h3><p class="muted fs13">${esc(t('rc.text'))}</p>
+    <div class="edform"><label>${esc(t('ed.measure'))}<select id="edId" ${dis}><option value="">${esc(t('ed.pick'))}</option>${all.map(x => `<option value="${esc(x.id)}" ${ed.id === x.id ? 'selected' : ''}>${esc(x.name)} · ${esc(x.table)}</option>`).join('')}</select></label>
+    <label>${esc(t('ed.newName'))}<input id="edName" type="text" maxlength="100" autocomplete="off" value="${esc(ed.name)}" ${dis}></label><button class="btn primary" type="button" id="rcGo" ${dis}>${esc(t(c.busy ? 'c.busy' : 'rc.go'))}</button></div>
+    ${n ? `<p class="muted fs13" id="rcUse">${esc(t('rc.use', { g: n.usages.length, f: n.usedBy.size }))}</p>` : ''}${box}`;
+}
 export function editHtml(t, R, live, ed) {
   const all = editable(R), stop = notFullyRead(R); if (stop) return liveMsg(t, live) + `<p class="muted">${esc(t('ed.unread'))}</p>`;
   if (!all.length) return `<p class="muted">${esc(t('ed.empty'))}</p>`;
@@ -461,7 +473,7 @@ export function docBodyHtml(t, R, L, EX, ds) {
     case 'health': return healthHtml(t, R, ds.live || null, ds.set || null);
     case 'measures': return measuresHtml(t, R, L, EX, ds);
     case 'pages': return pagesHtml(t, R, L, ds);
-    case 'edit': return ds.live ? editHtml(t, ds.liveRes || R, ds.live, ds.edit) : lineageHtml(t, R, L, ds);
+    case 'edit': return ds.live ? editHtml(t, ds.liveRes || R, ds.live, ds.edit) : ds.copy ? renameCopyHtml(t, R, ds.copy, ds.edit) : lineageHtml(t, R, L, ds);
     default: return lineageHtml(t, R, L, ds);
   }
 }

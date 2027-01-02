@@ -799,16 +799,16 @@
       "id": "ms-30",
       "unite": "u7",
       "tur": "bosluk",
-      "soru": "MCP sunucusu Claude'a ___ araç açar; bunlardan yalnız biri dosya yazar.",
+      "soru": "MCP sunucusu Claude'a ___ araç açar; bunlardan yalnız ikisi yeni bir kopya yazar.",
       "secenekler": [
-        "12",
+        "13",
         "5",
         "9",
         "3"
       ],
-      "cevap": "12",
+      "cevap": "13",
       "anahtar": [
-        "12|on iki"
+        "13|on üç"
       ],
       "ipuclari": [
         "mcp/server.mjs",
@@ -818,7 +818,7 @@
       "kaynak": [
         {
           "dosya": "docs/PROJE.md",
-          "alinti": "aynı çekirdeği Claude'a on iki araçla açar"
+          "alinti": "aynı çekirdeği Claude'a on üç araçla açar"
         }
       ]
     },

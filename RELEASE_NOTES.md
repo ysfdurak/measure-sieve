@@ -1,13 +1,25 @@
 # Sürüm notları
 
-## Yayınlanmadı
+## 1.13.0 · 2 Ocak 2027
 
+**Fazlalığı güvenle sil: sütun ve tablo da açık rapordan silinir, silmeden önce raporun sayıları karşılaştırılır.**
+
+- **Sütun ve tablo silme.** Power BI Desktop'taki Measure Sieve penceresi artık yalnız ölçüyü değil, kullanılmayan sütunu ve tabloyu da açık modelden siler. Veri sütununda sorguya "Kullanılmayan sütunlar çıkarıldı" adımı da yazılır; yoksa sütun bir sonraki yenilemede geri gelirdi. Silinemeyenlerin nedeni yazar: ilişki, DirectQuery, artımlı yenileme, başka sorgunun kullandığı tablo.
+- **Önce dener, sonra siler.** Silme motorda geçici olarak yapılır, görsellerin sorguları önce ve sonra çalıştırılır. Bir sayı bile değişirse silinmez, nerede değiştiği yazar. Karşılaştırma görsel, sayfa ve rapor süzgeçleriyle, dilimleyicilerin kayıtlı seçimiyle yapılır; uygulanamayan süzgeç varsa kaç görselde olduğu yazar.
+- **Yedeği kendisi alır.** Silmeden önce rapor dosyasının son kaydedilen hâli aynı klasöre kopyalanır; kopya alınamazsa hiçbir şey silinmez.
+- **Temizlik özeti.** Silme bitince tek sayfalık özet iner: ne silindi, bellekte ne kadar yer açıldı, kaç sorgu aynı sonucu verdi, yedek nerede.
+- **Önce gizle, sonra karar ver.** Emin değilsen silmek yerine gizle: öğe raporlayanların listesinden çıkar, tarihi modele yazılır. Pencere kaç gündür beklediğini gösterir; bu arada kullanılmaya başlayan olursa uyarır. Silme kararı senindir, program kendiliğinden silmez.
+- **Yan klasördeki raporlar.** PBIP projesinde aynı modele bağlı öteki raporlar kendiliğinden bulunur ve birlikte okunur. Onların kullandığı hiçbir şey silinebilir görünmez, karşılaştırma onların görsellerini de kapsar.
+- **Görsel süreleri de süzgeçli.** Belgele › Sayfalar'daki sorgu süreleri artık kayıtlı süzgeçlerle ölçülür.
+- **Geri almanın sınırı.** Ölçü silme pencereden geri alınır. Sütun ve tabloda veri de gittiği için alınmaz; vazgeçersen Power BI'ı kaydetmeden kapatırsın. Onay ekranında yazar.
+- **Görselde kullanılan ölçünün adı.** PBIP klasörü, PBIT ya da model.bim'i siteye bırak, Belgele › Düzenle: ad; formüllerde, görsellerde, filtrelerde, yer imlerinde, rollerde ve çevirilerde birlikte değişir. Sonuç yeni bir kopyadır; kopya baştan okunur, bir fark varsa verilmez. Claude ile: `olcu_adini_degistir`.
 - MCP `soyagaci` boş ad verilince rastgele bir tablonun zincirini döndürmez, ad ister.
 - 20.000'den fazla dosyalı klasörde komut satırı ve MCP çökmez; klasörün neden okunmadığını ve ne seçileceğini yazar.
 - Power Query kaynağı `source =` satırından bir düzey içeride yazılmış modeller artık tam okunur. Microsoft'un TMDL belgesindeki örnek de böyledir; önceden "model tam okunamadı" denip kullanım sonucu bekletiliyordu.
-- **English.** Models whose Power Query source is indented one level below `source =`, as in Microsoft's TMDL documentation, are now read in full.
-- **English.** The MCP `soyagaci` tool asks for a name instead of returning the chain of a random table.
-- **English.** In a folder with more than 20,000 files the command line and the MCP server no longer crash; they say why the folder was not read.
+- **English.** The Power BI Desktop window now deletes unused columns and tables too, and adds a step to the query so the column does not come back on refresh. The delete is tried first: the queries of the visuals run before and after, and if even one number changes nothing is deleted. Visual, page, report and slicer filters are applied in that comparison. The report file is backed up first, and a one-page cleanup summary can be downloaded afterwards. Not sure yet? Hide the items first: the date is noted in the model and the window shows how long they have been waiting. Other PBIP reports in the folder that use the same model are found and read by themselves. Measures can be undone from the window; columns and tables cannot, because their data goes too. A measure used in visuals can be renamed in a copy of a PBIP folder, PBIT or model.bim: formulas, visuals, filters, bookmarks, roles and translations change together and the copy is checked before you get it. Models whose Power Query source is indented one level below `source =`, as in Microsoft's TMDL documentation, are now read in full. The MCP `soyagaci` tool asks for a name instead of returning the chain of a random table. In a folder with more than 20,000 files the command line and the MCP server no longer crash; they say why the folder was not read.
+
+Paket: `measure-sieve-1.13.0-desktop.zip` → çıkar, `Kur.cmd`.
+
 ## 1.12.0 · 2 Ocak 2027
 
 **Ölçüyü Power BI Desktop penceresinden, açık raporda adım adım hesaplat.**

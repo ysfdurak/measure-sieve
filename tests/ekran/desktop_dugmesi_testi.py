@@ -13,6 +13,7 @@ Kullanım: node tools/build-artifact.mjs --desktop && python3 tests/ekran/deskto
 """
 import base64
 import json
+import re
 import sys
 import tempfile
 from pathlib import Path
@@ -113,15 +114,48 @@ with tempfile.TemporaryDirectory() as k, sync_playwright() as pw:
         s.click('#liveDel')
         kontrol(f'DD-07 {en}: onaysız silme gitmez', len(s.evaluate('giden')) == 1 and s.locator('#liveAsk').count() == 1)
         s.click('#liveYes')
-        kontrol(f'DD-07 {en}: onayla silinecek ölçü gider', s.evaluate('giden[1]') == {'is': 'sil', 'olculer': [{'tablo': 'Sales', 'ad': 'Old Ratio'}]}, s.evaluate('giden'))
+        kontrol(f'DD-07 {en}: onayla silinecek ölçü gider', (lambda g: g['is'] == 'silDene' and g['ogeler'] == [{'tur': 'olcu', 'tablo': 'Sales', 'ad': 'Old Ratio'}] and g['sorgular'] == [] and '[Revenue]' in g['kontrol'][0]['dax'])(s.evaluate('giden[1]')), s.evaluate('giden'))
         s.evaluate("v => gelen({is: 'hata', kod: 'degisti', metin: '', veri: v})", veri)
         s.wait_for_selector('#panel [role=alert]')
         kontrol(f'DD-07 {en}: model değişmişse nedeni yazar', 'hiçbir şeye dokunulmadı' in s.inner_text('#panel'), s.inner_text('#panel'))
         kontrol(f'DD-07 {en}: yenileme aramayı bozmaz', s.input_value('#search') == 'o')
-        s.evaluate("v => gelen({is: 'veri', veri: v, geri: 1, silinen: 1})", veri)
+        s.evaluate("v => gelen({is: 'veri', veri: v, geri: 1, deneme: {kesin: true, oge: 1, n: 3, ayni: 3, oynak: 0, calismayan: 1, atlanan: 0, fark: 0, farkli: []}})", veri)
         s.wait_for_selector('#liveUndo')
-        kontrol(f'DD-07 {en}: silindi yazısı ve geri alma', '1 ölçü silindi' in s.inner_text('#panel'), s.inner_text('#panel'))
+        kontrol(f'DD-07 {en}: silindi yazısı ve geri alma', '1 öğe silindi' in s.inner_text('#panel') and '3 / 3 sorgu aynı' in s.inner_text('#liveTried') and '1 sorgu silmeden önce de' in s.inner_text('#liveTried'), s.inner_text('#panel'))
+        kontrol(f'DD-11 {en}: silmeden sonra kaydedilmediği ve yedeğin yeri yazıyor', 'Henüz kaydedilmedi' in s.inner_text('#liveNext') and 'yedek' in s.inner_text('#liveNext'), s.inner_text('#liveTried'))
+        s.evaluate("v => gelen({is: 'veri', veri: v, geri: 0, deneme: {kesin: false, oge: 1, n: 3, ayni: 2, oynak: 0, calismayan: 0, atlanan: 0, fark: 1, farkli: [{ad: 'Sayfa 1 › kart', neden: '10 → 12'}]}})", veri)
+        bekle(s, "!!document.querySelector('#liveTried[role=alert]')")
+        kontrol(f'DD-10 {en}: sayı değişiyorsa silinmez, nerede değiştiği yazar', 'Silinmedi' in s.inner_text('#liveTried') and '10 → 12' in s.inner_text('#liveTried') and 'silindi.' not in s.inner_text('#panel'), s.inner_text('#panel'))
         s.close()
+    # Veri taşıyan silme: kırmızı onay, adlar, geri dönüş yolu, yedek kutusu
+    for dil, en in (('tr', 1280), ('en', 560)):
+        s = b.new_page(locale='tr-TR' if dil == 'tr' else 'en-GB', viewport={'width': en, 'height': 820}); s.add_init_script(TAKLIT); s.goto(Path(KOK / 'dist/desktop-dugmesi/measure-sieve.html').as_uri())
+        m2 = json.loads(json.dumps(MODEL)); t2 = m2['model']['tables']; t2[0]['columns'].append({'name': 'Note', 'dataType': 'string', 'sourceColumn': 'Note'}); t2.append({'name': 'Spare', 'columns': [{'name': 'a', 'dataType': 'int64', 'sourceColumn': 'a'}], 'partitions': [{'name': 'q', 'mode': 'import', 'source': {'type': 'm', 'expression': 'Foo'}}]})
+        s.evaluate("v => gelen({is: 'veri', veri: v, geri: 0})", {'name': 'Sales.pbix', 'savedAt': '2026-12-31T14:20:00', 'why': '', 'boyut': [['Sales', 'Note', 9437184]], 'entries': [{'path': 'Report/Layout', 'b64': b64(json.dumps(DUZEN).encode('utf-16-le'))}, {'path': 'DataModelSchema', 'b64': b64(json.dumps(m2).encode())}]})
+        s.wait_for_selector('html.hazir #list .row'); s.click('#askNo')
+        for k in ('column', 'table'): s.click(f'[data-tab={k}]'); s.click('#selCand')
+        # Önce gizle: silmeden etiketler; yan rapor ve yarım kalan arama yazar
+        s.evaluate("() => { window.__g = giden.length; }"); s.click('#liveTag'); g = s.evaluate('giden[giden.length - 1]'); kontrol(f'DD-14 {dil}: gizleme isteği tarihle gider, hiçbir şey silinmez', g['is'] == 'duzelt' and len(g['duzeltmeler']) == 3 and all(x['tur'] == 'etiket' and re.match(r'\d{4}-\d\d-\d\d$', x['yeni']) for x in g['duzeltmeler']) and {x['oge'] for x in g['duzeltmeler']} == {'olcu', 'sutun', 'tablo'}, g)
+        m3 = json.loads(json.dumps(m2)); not_ = [{'name': 'MeasureSieve_Bekliyor', 'value': '2026-12-01|0'}]; m3['model']['tables'][0]['columns'][-1].update(annotations=not_, isHidden=True); m3['model']['tables'][-1].update(annotations=not_, isHidden=True)
+        v3 = {'name': 'Sales.pbix', 'savedAt': '2026-12-31T14:20:00', 'why': '', 'yan': ['Bölge'], 'yanEksik': True, 'boyut': [['Sales', 'Note', 9437184]], 'entries': [{'path': 'Report/Layout', 'b64': b64(json.dumps(DUZEN).encode('utf-16-le'))}, {'path': 'DataModelSchema', 'b64': b64(json.dumps(m3).encode())}]}
+        s.evaluate("v => gelen({is: 'veri', veri: v, geri: 3, geriTur: 'duzelt', duzelen: 3})", v3); bekle(s, "!!document.querySelector('#wait[open]')"); m = s.inner_text('#panel'); kontrol(f'DD-14 {dil}: bekleyenler günüyle listede, geri alma var', s.locator('#wait li').count() == 2 and bool(re.search(r'\d+ (gündür|days)', m)) and s.locator('#liveUndo').count() == 1 and ('etiketlendi' if dil == 'tr' else 'tagged') in m, m)
+        kontrol(f'DD-14 {dil}: yan rapor notu', 'Bölge' in s.text_content('#notices') or 'Bölge' in s.content(), s.text_content('#notices')); kontrol(f'DD-14 {dil}: taşma yok', s.evaluate('document.documentElement.scrollWidth <= innerWidth')); s.screenshot(path=str(KOK / f'dist/dd14-{dil}.png'))
+        s.click('#waitShow'); g = s.evaluate('giden[giden.length - 1]'); kontrol(f'DD-14 {dil}: etiketi kaldırma isteği', [x['tur'] for x in g['duzeltmeler']] == ['etiketsil'] * 2, g)
+        s.evaluate("v => { giden.length = 1; gelen({is: 'veri', veri: v, geri: 0}); }", {**v3, 'yan': [], 'yanEksik': False, 'entries': [v3['entries'][0], {'path': 'DataModelSchema', 'b64': b64(json.dumps(m2).encode())}]}); bekle(s, "!document.querySelector('#wait')")
+        s.click('#liveDel'); metin = s.inner_text('#liveAsk'); kontrol(f'DD-12 {dil}: onayın başlığı görünür yerde', s.evaluate("(() => { const a = document.querySelector('#liveAskT').getBoundingClientRect(), p = document.querySelector('#panel').getBoundingClientRect(); return a.top >= 0 && a.top < innerHeight && a.top >= p.top - 1; })()"))
+        kontrol(f'DD-12 {dil}: silinecekler, boyut ve geri dönüş yolu yazıyor', 'Sales[Note]' in metin and '9' in metin and 'Spare' in metin and 'Power Query' in metin and 'Excel' in metin, metin)
+        if dil == 'en': kontrol('DD-12: İngilizcede Türkçe harf yok', not [w for w in metin.split() if any(c in 'ğşıİçöüĞŞÇÖÜ' for c in w)], metin)
+        kontrol(f'DD-12 {dil}: yedek baştan seçili, odak vazgeçte', s.is_checked('#liveBak') and s.inner_text('#liveYes') == ('Yedekle ve sil' if dil == 'tr' else 'Back up and delete') and s.evaluate("document.activeElement.id") == 'liveNo'); kontrol(f'DD-12 {dil}: taşma yok', s.evaluate('document.documentElement.scrollWidth <= innerWidth'))
+        s.uncheck('#liveBak'); kontrol(f'DD-12 {dil}: yedeksiz silinecekse düğme bunu söyler', s.inner_text('#liveYes') == ('Kalıcı olarak sil' if dil == 'tr' else 'Delete for good')); s.check('#liveBak')
+        s.click('#liveYes'); g = s.evaluate('giden[1]')
+        kontrol(f'DD-12 {dil}: sorguya çıkarma adımı ve yedek isteği de gider', g['is'] == 'silDene' and g['yedek'] is True and len(g['sorgular']) == 1 and '"Note"' in g['sorgular'][0]['yeni'], g)
+        # Özet: silinenler, boşalan yer, karşılaştırma ve yedeğin yeri
+        s.evaluate("v => gelen({is: 'veri', veri: v, geri: 0, deneme: {kesin: true, oge: 3, n: 12, ayni: 11, oynak: 1, calismayan: 0, suzgecsiz: 1, eksik: 2, atlanan: 0, yedek: 'C:\\\\r\\\\Sales - yedek.pbix', fark: 0, farkli: []}})", {'name': 'Sales.pbix', 'savedAt': '2026-12-31T14:20:00', 'why': '', 'boyut': [['Sales', 'Amount', 1048576]], 'entries': [{'path': 'Report/Layout', 'b64': b64(json.dumps(DUZEN).encode('utf-16-le'))}, {'path': 'DataModelSchema', 'b64': b64(json.dumps(MODEL).encode())}]})
+        bekle(s, "!!document.querySelector('#liveSum')"); kontrol(f'DD-13 {dil}: sonuç panelin başında görünür', s.evaluate("document.querySelector('#panel').scrollTop === 0")); m = s.inner_text('#liveTried'); kontrol(f'DD-13 {dil}: yedeğin yeri ve uygulanamayan süzgeç yazıyor', 'Sales - yedek.pbix' in m and '12 / 12' in m.replace(' of ', ' / '), m)
+        with s.expect_download() as d: s.click('#liveSum')
+        h = open(d.value.path(), encoding='utf-8').read(); kontrol(f'DD-13 {dil}: özet indi', 'Spare' in h and 'Sales[Note]' in h and '11 / 12' in h and '8,0 MB' in h.replace('8.0', '8,0') and 'Sales - yedek.pbix' in h and '<script' not in h, h[:1500])
+        if dil == 'en': kontrol('DD-13: özette Türkçe harf yok', not [w for w in h.split('</style>')[1].replace('yedek', '').split() if any(c in 'ğşıİçöüĞŞÇÖÜ' for c in w)], h[-900:])
+        o = b.new_page(viewport={'width': 800, 'height': 900}); o.set_content(h); o.screenshot(path=str(KOK / f'dist/ozet-{dil}.png')); o.close(); s.close()
     s = b.new_page(locale='tr-TR', viewport={'width': 1280, 'height': 820})
     s.add_init_script(TAKLIT)
     s.goto(Path(KOK / 'dist/desktop-dugmesi/measure-sieve.html').as_uri())

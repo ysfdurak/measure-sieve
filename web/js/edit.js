@@ -9,9 +9,9 @@ const refs = (expr, n) => tokenizeDax(expr).filter(k => k.t === 'ref' && foldNam
 
 /** Formüldeki n başvurularını yeni ada (ve verilirse yeni tabloya) çevirir; yorum ve metin içi değişmez.
  *  Ölçü adı modelde tektir (blocker denetler): başka tablo adıyla yazılmış 'Satış'[Ölçü] de aynı ölçüdür, önündeki ad durur. */
-export function renameRefs(expr, n, name, table = null) {
+export function renameRefs(expr, n, name, table = null, other = null) {
   return tokenizeDax(expr).map(k => {
-    if (k.t !== 'ref' || foldName(k.name) !== foldName(n.name)) return k.v;
+    if (k.t !== 'ref' || foldName(k.name) !== foldName(n.name) || (other && k.table != null && other.has(foldName(k.table)))) return k.v; // other: aynı adlı sütunu olan tablolar
     const kose = '[' + k.name.replace(/]/g, ']]') + ']', bas = k.v.slice(0, k.v.length - kose.length), yeni = '[' + name.replace(/]/g, ']]') + ']';
     if (k.table == null) return yeni;
     return table == null || table === n.table || foldName(k.table) !== foldName(n.table) ? bas + yeni : `'${table.replace(/'/g, "''")}'${yeni}`;

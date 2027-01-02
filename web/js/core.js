@@ -798,7 +798,11 @@ function pageStateOf(cfg, sec) {
   const v = cfg && cfg.visibility; if (v === 1 || v === 'HiddenInViewMode') return 'hidden';
   return 'normal';
 }
-function newReport(name) { return { name, refs: [], ext: [], pages: 0, visuals: 0, modelRef: null, pageOrder: [], unread: [], offPage: [], pageVisuals: {}, custom: [], types: [], popups: [], noData: [], nav: { secs: new Map(), names: new Set(), marks: [], buttons: [], active: null, hid: [], seen: new Set(), groups: new Map() }, navBad: [], pinned: [], bare: [], cut: [], search: [], picked: [], faint: [], tabs: [], look: { pages: [], visuals: [] }, hid: [], alt: {}, lim: {} }; }
+/** Süzgeçlerin ham tanımı (suzgec.js DAX'a çevirir): rapor, sayfa, görsel ve dilimleyicinin kayıtlı seçimi; off: dilimleyicinin etkilemediği görsel [kaynak, hedef] */
+const filterList = x => { const l = typeof x === 'string' ? tryParse(x) : x; return (Array.isArray(l) ? l : []).filter(f => f && f.filter && typeof f.filter === 'object'); };
+const slicerPick = objs => { for (const g of Array.isArray(objs && objs.general) ? objs.general : []) { const f = g && g.properties && g.properties.filter && g.properties.filter.filter; if (f) return f; } return null; };
+const offPairs = l => (Array.isArray(l) ? l : []).filter(x => x && (x.type === 'NoFilter' || x.type === 3)).map(x => [x.source, x.target]);
+function newReport(name) { return { filters: { report: [], pages: [], visuals: [] }, name, refs: [], ext: [], pages: 0, visuals: 0, modelRef: null, pageOrder: [], unread: [], offPage: [], pageVisuals: {}, custom: [], types: [], popups: [], noData: [], nav: { secs: new Map(), names: new Set(), marks: [], buttons: [], active: null, hid: [], seen: new Set(), groups: new Map() }, navBad: [], pinned: [], bare: [], cut: [], search: [], picked: [], faint: [], tabs: [], look: { pages: [], visuals: [] }, hid: [], alt: {}, lim: {} }; }
 const DECOR = /^(?:visual|textbox|shape|basicShape|image|actionButton|group|bookmarkNavigator|pageNavigator|)$/i;
 /** Yerleşik veri görselinde hiç alan yok: okuyucu boş çerçeve görür. Özel görsel ve düğme türleri alan istemeyebilir, sayılmaz. */
 const NEEDS_FIELD = /^(?:card|multiRowCard|kpi|gauge|tableEx|pivotTable|slicer|listSlicer|textSlicer|advancedSlicerVisual|cardVisual|pieChart|donutChart|funnel|treemap|map|filledMap|azureMap|ribbonChart|waterfallChart|scatterChart|lineChart|areaChart|stackedAreaChart|barChart|columnChart|(?:clustered|stacked|hundredPercentStacked)(?:Bar|Column)Chart|line(?:Clustered|Stacked)ColumnComboChart)$/;
@@ -973,6 +977,7 @@ export function readLegacyReport(json, name, themes = []) {
   const rep = newReport(name), links = [], hidden = new Set(), root = { page: null, state: 'normal', visual: null, kind: null };
   walk(embedded(json.filters, rep, `${name} › filters`), { ...root, kind: 'filter', visual: { type: 'reportFilter' } }, rep, {});
   walk(embedded(json.config, rep, `${name} › config`), root, rep, {});
+  rep.filters.report = filterList(json.filters);
   rep.custom = (json.publicCustomVisuals || []).filter(x => typeof x === 'string');
   const kok = typeof json.config === 'string' ? tryParse(json.config) : json.config, secs = json.sections || [], at = s => (typeof s.ordinal === 'number' ? s.ordinal : secs.indexOf(s));
   rep.pageOrder = [...secs].sort((a, b) => at(a) - at(b)).map(s => s.displayName || s.name);
@@ -980,11 +985,11 @@ export function readLegacyReport(json, name, themes = []) {
   secs.forEach(sec => {
     rep.pages++;
     const page = sec.displayName || sec.name, cfg = embedded(sec.config, rep, page) || {}, state = pageStateOf(cfg, sec), pc = { page, state, visual: null, kind: null, sec: sec.name, links };
-    rep.nav.secs.set(sec.name, { name: page, hid: isHid(cfg) }); if (state === 'hidden') hidden.add(sec.name); popup(rep, page, state, cfg); sayfaBilgi(rep, page, sec, isHid(cfg) || state !== 'normal'); lookPage(rep, page, cfg.objects, isHid(cfg) || state !== 'normal');
+    rep.filters.pages.push({ page, sec: sec.name, filters: filterList(sec.filters), off: offPairs(cfg.relationships) }); rep.nav.secs.set(sec.name, { name: page, hid: isHid(cfg) }); if (state === 'hidden') hidden.add(sec.name); popup(rep, page, state, cfg); sayfaBilgi(rep, page, sec, isHid(cfg) || state !== 'normal'); lookPage(rep, page, cfg.objects, isHid(cfg) || state !== 'normal');
     walk(embedded(sec.filters, rep, `${page} › filters`), { ...pc, kind: 'filter', visual: { type: 'pageFilter' } }, rep, {}); walk(cfg, pc, rep, {}); walk(sec.pageBinding, { ...pc, kind: 'filter' }, rep, {});
     (sec.visualContainers || []).forEach(v => {
       const at = `${page} › #${(sec.visualContainers || []).indexOf(v) + 1}`, vc0 = embedded(v.config, rep, at);
-      const vc = vc0 || {}, sv = vc.singleVisual || (vc.singleVisualGroup ? { visualType: 'group' } : {}), visual = visualInfo(sv.visualType, sv.vcObjects, vc.name), c = { ...pc, visual }; if (vc.name) rep.nav.names.add(vc.name); const n0 = rep.refs.length;
+      const vc = vc0 || {}, sv = vc.singleVisual || (vc.singleVisualGroup ? { visualType: 'group' } : {}), visual = visualInfo(sv.visualType, sv.vcObjects, vc.name), c = { ...pc, visual }; if (vc.name) { rep.nav.names.add(vc.name); rep.filters.visuals.push({ id: String(vc.name), page, sec: sec.name, filters: filterList(v.filters), slicer: slicerPick(sv.objects) }); } const n0 = rep.refs.length;
       if (!vc.singleVisualGroup && !vc.parentGroupName) offPage(rep, page, sec.width, sec.height, v, visual);
       { const g = vc.singleVisualGroup; lookVisual(rep, page, visual, vc.name || at, vc.parentGroupName, { ...(((vc.layouts || [])[0] || {}).position || {}), ...v }, (sv.display && sv.display.mode === 'hidden') || (!!g && g.isHidden === true), g ? g.objects : sv.objects, g ? g.objects : sv.vcObjects); }
       if (!vc.singleVisualGroup) { countVisual(rep, page, sv.visualType, sv.display && sv.display.mode === 'hidden'); searched(rep, page, visual, sv); pickedIn(rep, page, visual, sv); noData(rep, page, visual, sv); noteAlt(rep, page, sv.visualType, sv.vcObjects); gorselSinir(rep, page, visual, sv.projections, tryParse(v.filters) || v.filters, [sv.objects, sv.vcObjects]); } // grup bir görsel değil, içindekileri toplayan çerçevedir
@@ -1016,7 +1021,7 @@ export function readPbirTexts(files, name, themes = []) {
     const j = get(f); if (!j) continue; rep.pages++;
     const dir = f.path.replace(/page\.json$/i, '').toLowerCase(), st = pageStateOf(j, null);
     const sec = j.name || dir.split('/').filter(Boolean).pop();
-    pages[dir] = { name: j.displayName || j.name, state: st, sec, w: j.width, h: j.height }; rep.nav.secs.set(sec, { name: j.displayName || j.name, hid: isHid(j) }); if (st === 'hidden') hidden.add(sec); popup(rep, j.displayName || j.name, st, j); sayfaBilgi(rep, j.displayName || j.name, j, isHid(j) || st !== 'normal'); lookPage(rep, j.displayName || j.name, j.objects, isHid(j) || st !== 'normal');
+    pages[dir] = { name: j.displayName || j.name, state: st, sec, w: j.width, h: j.height }; rep.filters.pages.push({ page: j.displayName || j.name, sec, filters: filterList(j.filterConfig && j.filterConfig.filters), off: offPairs(j.visualInteractions) }); rep.nav.secs.set(sec, { name: j.displayName || j.name, hid: isHid(j) }); if (st === 'hidden') hidden.add(sec); popup(rep, j.displayName || j.name, st, j); sayfaBilgi(rep, j.displayName || j.name, j, isHid(j) || st !== 'normal'); lookPage(rep, j.displayName || j.name, j.objects, isHid(j) || st !== 'normal');
     const pc = { page: j.displayName || j.name, state: st, visual: null, kind: null, sec, links };
     walk(j.filterConfig, { ...pc, kind: 'filter', visual: { type: 'pageFilter' } }, rep, {}); walk(j.objects, pc, rep, {}); walk(j.visualInteractions, pc, rep, {}); walk(j.pageBinding, { ...pc, kind: 'filter' }, rep, {});
   }
@@ -1025,7 +1030,7 @@ export function readPbirTexts(files, name, themes = []) {
   rep.pageOrder = Object.values(pages).sort((a, b) => rank(a) - rank(b)).map(p => p.name);
   for (const f of files.filter(f => /\/visuals\/[^/]+\/visual\.json$/.test('/' + lp(f)))) {
     const j = get(f); if (!j) continue; if (j.name) rep.nav.names.add(j.name);
-    const pdir = f.path.replace(/visuals\/[^/]+\/visual\.json$/i, '').toLowerCase(), p = pages[pdir] || { name: '?', state: 'normal' }, v = j.visual || {};
+    const pdir = f.path.replace(/visuals\/[^/]+\/visual\.json$/i, '').toLowerCase(), p = pages[pdir] || { name: '?', state: 'normal' }, v = j.visual || {}; if (j.name) rep.filters.visuals.push({ id: String(j.name), page: p.name, sec: p.sec, filters: filterList(j.filterConfig && j.filterConfig.filters), slicer: slicerPick(v.objects) });
     const visual = visualInfo(v.visualType || (j.visualGroup ? 'group' : ''), v.visualContainerObjects, j.name); if (!j.visualGroup) { countVisual(rep, p.name, v.visualType, j.isHidden === true); searched(rep, p.name, visual, v); pickedIn(rep, p.name, visual, v); noData(rep, p.name, visual, v); noteAlt(rep, p.name, v.visualType, v.visualContainerObjects); gorselSinir(rep, p.name, visual, v.query && v.query.queryState, j.filterConfig && j.filterConfig.filters, [v.objects, v.visualContainerObjects]); }
     lookVisual(rep, p.name, visual, j.name, j.parentGroupName, j.position, j.isHidden === true, j.visualGroup ? j.visualGroup.objects : v.objects, j.visualGroup ? j.visualGroup.objects : v.visualContainerObjects);
     const ctx = { page: p.name, state: p.state, visual, kind: null, sec: p.sec, links };
@@ -1041,7 +1046,7 @@ export function readPbirTexts(files, name, themes = []) {
     walk(j.explorationState || j, { page: null, state: 'normal', visual: j.displayName || j.name || '', kind: 'bookmark', locked: true }, rep, {});
   }
   const main = files.find(f => /(^|\/)definition\/report\.json$/.test(lp(f))); let tema = null;
-  if (main) { const j = get(main); if (j) { tema = j.themeCollection; rep.custom = (j.publicCustomVisuals || []).filter(x => typeof x === 'string'); walk(j.filterConfig, { page: null, state: 'normal', visual: { type: 'reportFilter' }, kind: 'filter' }, rep, {}); walk(j.objects, { page: null, state: 'normal', visual: null, kind: 'format' }, rep, {}); } }
+  if (main) { const j = get(main); if (j) { rep.filters.report = filterList(j.filterConfig && j.filterConfig.filters); tema = j.themeCollection; rep.custom = (j.publicCustomVisuals || []).filter(x => typeof x === 'string'); walk(j.filterConfig, { page: null, state: 'normal', visual: { type: 'reportFilter' }, kind: 'filter' }, rep, {}); walk(j.objects, { page: null, state: 'normal', visual: null, kind: 'format' }, rep, {}); } }
   const ext = files.find(f => /(^|\/)reportextensions\.json$/.test(lp(f)));
   if (ext) { const j = get(ext); if (j) readExtensions(j, rep); }
   rep.nav.active = sira.activePageName || null; lookDone(rep, tema, themes); navProblems(rep);
@@ -1384,14 +1389,14 @@ export function analyze(project) {
   const mkNode = (kind, d, table, origin) => {
     const n = {
       id: nodes.length, kind, name: d.name, table: table ? table.name : (d.table || ''), tableId: table ? table.id : null, origin,
-      expr: d.expr == null ? null : d.expr, extras: d.extras || '', format: d.format || '', hidden: !!d.hidden, folder: d.folder || '', calculated: !!d.calculated, source: d.source || '', description: d.description || '', dataType: d.dataType || '', summarizeBy: d.summarizeBy || '', size: d.size || 0, more: d.more || {},
+      expr: d.expr == null ? null : d.expr, extras: d.extras || '', format: d.format || '', hidden: !!d.hidden, folder: d.folder || '', calculated: !!d.calculated, source: d.source || '', description: d.description || '', tag: (d.ann && d.ann.MeasureSieve_Bekliyor) || '', dataType: d.dataType || '', summarizeBy: d.summarizeBy || '', size: d.size || 0, more: d.more || {},
       usages: [], uses: new Set(), usedBy: new Set(), usesTables: new Set(), structural: [], hierarchies: [], textRefs: [], duplicates: [], sameExpr: [], unresolved: [], status: 'used', reason: null
     };
     nodes.push(n); if (table) table.nodes.push(n.id); return n;
   };
   if (model) {
     model.tables.forEach(t => {
-      const tbl = addTable(t.name, { hidden: t.hidden, system: t.system, calculated: t.calculated, calcGroup: t.calcGroup, expr: t.expr, isParam: t.calculated && /NAMEOF\s*\(/i.test(t.expr), dataCategory: t.dataCategory || '', rows: t.rows || 0, missingKeys: t.missingKeys || 0, status: 'used', reason: null, queries: t.queries || [], parts: t.parts || [], refresh: t.refresh || '', description: t.description || '' });
+      const tbl = addTable(t.name, { tag: (t.ann && t.ann.MeasureSieve_Bekliyor) || '', hidden: t.hidden, system: t.system, calculated: t.calculated, calcGroup: t.calcGroup, expr: t.expr, isParam: t.calculated && /NAMEOF\s*\(/i.test(t.expr), dataCategory: t.dataCategory || '', rows: t.rows || 0, missingKeys: t.missingKeys || 0, status: 'used', reason: null, queries: t.queries || [], parts: t.parts || [], refresh: t.refresh || '', description: t.description || '' });
       const cmap = colIdx.get(tbl.id);
       t.columns.forEach(c => {
         const n = mkNode('column', c, tbl, 'model'); n.sortByName = c.sortBy; n.isKey = c.isKey; n.groupBy = c.groupBy || []; n.paramMeta = !!c.paramMeta; n.alternateOf = c.alternateOf || null; n.dataCategory = c.dataCategory || ''; n.distinct = c.distinct || 0; cmap.add(c.name, n);
@@ -1757,7 +1762,7 @@ export function analyze(project) {
   const roleFindings = roleAudit(model);
   return {
     label: project.label, source: project.source || null, hasModel, hasReport, blankReport, modelUnread, reportUnread: unread, splitLayout, bareTail, nodes, items, tables, tableItems, duplicates, sameExpr, broken, autoDate,
-    reports: reports.map(r => ({ name: r.name, pages: r.pages, visuals: r.visuals, pageOrder: r.pageOrder || [], offPage: r.offPage || [], pageVisuals: r.pageVisuals || {}, custom: r.custom || [], types: r.types || [], popups: r.popups || [], noData: r.noData || [], navBad: r.navBad || [], pinned: r.pinned || [], bare: r.bare || [], cut: r.cut || [], search: r.search || [], faint: r.faint || [], picked: r.picked || [], tabs: r.tabs || [], opens: r.opens || '', ext: (r.ext || []).map(x => x.name), hid: r.hid || [], alt: r.alt || {}, lim: r.lim || {} })), fastCombine: !!(model && model.fastCombine), raw: model || null, functions: model ? (model.functions || []) : [],
+    reports: reports.map(r => ({ name: r.name, filters: r.filters || null, pages: r.pages, visuals: r.visuals, pageOrder: r.pageOrder || [], offPage: r.offPage || [], pageVisuals: r.pageVisuals || {}, custom: r.custom || [], types: r.types || [], popups: r.popups || [], noData: r.noData || [], navBad: r.navBad || [], pinned: r.pinned || [], bare: r.bare || [], cut: r.cut || [], search: r.search || [], faint: r.faint || [], picked: r.picked || [], tabs: r.tabs || [], opens: r.opens || '', ext: (r.ext || []).map(x => x.name), hid: r.hid || [], alt: r.alt || {}, lim: r.lim || {} })), fastCombine: !!(model && model.fastCombine), raw: model || null, functions: model ? (model.functions || []) : [],
     missing: [...missing.values()], notes: [...(project.notes || []), ...(unread.length ? [{ code: 'reportPartUnreadable', err: true, args: { name: unread.join(', ') } }] : []), ...(modelUnread.length ? [{ code: 'modelPartUnreadable', err: true, args: { name: modelUnread.join(', '), items: modelUnread, why: modelUnread.map(x => (model.unreadWhy || {})[x] || 'unknown') } }] : []), ...(bareTail && !modelUnread.length ? [{ code: 'bareTail', args: {} }] : []), ...(splitLayout ? [{ code: 'splitLayout', args: { name: project.label } }] : []), ...roleFindings.map(roleNote)], binary: !!project.binary, live: !!project.live, roleFindings,
     relationships: model ? model.relationships : [], roles: model ? model.roles : [], roleDefs: model ? (model.roleDefs || []) : [], expressions: model ? (model.expressions || []) : [], dataSources: model ? (model.dataSources || []).map(d => (d.type ? d : dataSourceOf(d))) : []
   };

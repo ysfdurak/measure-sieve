@@ -46,6 +46,7 @@ Claude Desktop'ta **Ayarlar › Geliştirici › Yapılandırmayı düzenle** il
 | `devir_belgesi` | Markdown devir belgesi (web'deki "Markdown indir" ile aynı); `kaydet` verilirse izinli klasöre yeni `.md` yazar | Yalnızca yeni `.md` |
 | `silme_plani` | Silme sırası, etkiler, Tabular Editor betiği ve Power Query adımı | Hayır |
 | `temiz_kopya_olustur` | Temizlenmiş kopyayı yazar (`X.temiz.pbit` ya da `klasör-temiz/`, veri önbelleği dahil) ve yapısal doğrulamayı çalıştırır. `raporlar`: aynı modele bağlı ayrı PBIX raporları; kullandıkları öğeler aday olmaz | Yalnızca yeni kopya |
+| `olcu_adini_degistir` | Ölçünün adını model ve raporda birlikte değiştiren kopya yazar (`X.yeni-ad.pbit` ya da `klasör-yeni-ad/`): formüller, görseller, filtreler, yer imleri, roller, çeviriler. Kopya baştan okunur; fark varsa yazılmaz. Aynı modele bağlı başka raporlar eski adı arar | Yalnızca yeni kopya |
 | `olcu_adimlari` | Ölçüyü adım adım sınar: değişken, pay, payda, süzgeçsiz sonuç. `suzgec` ile tek hücre, `derin` ile çağrılan ölçüler, `sure` ile adım süresi, `rol` ve `kullanici` ile başkasının göreceği değer; `yeni_formul` verilirse eski ile karşılaştırır. Desktop kapalıysa sorguyu verir | Hayır |
 | `olcu_testleri` | `measure-sieve.json` içindeki beklenen değerleri açık Desktop'ta sınar | Hayır |
 | `gorsel_sureleri` | Bütün görsellerin sorgu süresi, en yavaşı başta | Hayır |
