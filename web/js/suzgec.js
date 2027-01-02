@@ -16,15 +16,17 @@ export function literalDax(v) {
   if ((m = /^datetime'(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2}):(\d{2})(?:\.(\d+))?)?'$/i.exec(s))) { const [, y, a, g, H, M, S, k] = m; if (k && +k) olmaz('literal'); return `DATE(${+y}, ${+a}, ${+g})` + (+(H || 0) || +(M || 0) || +(S || 0) ? ` + TIME(${+H}, ${+M}, ${+S})` : ''); }
   return olmaz('literal');
 }
-/** Zaman birimi: 0 gün, 2 ay, 3 yıl, 5 saniye. Hafta ve ötekiler takvime göre değişir, çevrilmez. */
-const ekle = (x, n, u) => (u === 0 ? `(${x}) + ${n}` : u === 2 ? `EDATE(${x}, ${n})` : u === 3 ? `EDATE(${x}, ${12 * n})` : u === 5 ? `(${x}) + ${n} * TIME(0, 0, 1)` : olmaz('unit'));
+/** Zaman birimi: 0 gün, 1 hafta, 2 ay, 3 yıl, 5 saniye. Haftanın ilk günü takvime göre değişir: hafta eklenir, hafta başı çevrilmez. */
+const ekle = (x, n, u) => (u === 0 ? `(${x}) + ${n}` : u === 1 ? `(${x}) + ${7 * n}` : u === 2 ? `EDATE(${x}, ${n})` : u === 3 ? `EDATE(${x}, ${12 * n})` : u === 5 ? `(${x}) + ${n} * TIME(0, 0, 1)` : olmaz('unit'));
 const basi = (x, u) => (u === 0 ? `TRUNC(${x})` : u === 2 ? `DATE(YEAR(${x}), MONTH(${x}), 1)` : u === 3 ? `DATE(YEAR(${x}), 1, 1)` : u === 5 ? x : olmaz('unit'));
 /** Değer ifadesi → { dax, son } (son: aralığın bittiği yer, dahil değil) */
-function deger(e) {
+function deger(e, ad) {
   if (e && e.Literal) return { dax: literalDax(e.Literal.Value) };
   if (e && e.Now) return { dax: 'NOW()' };
-  if (e && e.DateAdd) { const x = deger(e.DateAdd.Expression); return { dax: ekle(x.dax, e.DateAdd.Amount, e.DateAdd.TimeUnit) }; }
-  if (e && e.DateSpan) { const u = e.DateSpan.TimeUnit, x = basi(deger(e.DateSpan.Expression).dax, u); return { dax: x, son: ekle(x, 1, u) }; }
+  // Son tarihe göre kayan aralık: sütunun bütün verideki en büyük (en küçük) değeri
+  if (e && e.ScopedEval && !(e.ScopedEval.Scope || []).length && e.ScopedEval.Expression.Aggregation) return { dax: `CALCULATE(${ad(e.ScopedEval.Expression).dax}, REMOVEFILTERS())` };
+  if (e && e.DateAdd) { const x = deger(e.DateAdd.Expression, ad); return { dax: ekle(x.dax, e.DateAdd.Amount, e.DateAdd.TimeUnit) }; }
+  if (e && e.DateSpan) { const u = e.DateSpan.TimeUnit, x = basi(deger(e.DateSpan.Expression, ad).dax, u); return { dax: x, son: ekle(x, 1, u) }; }
   return olmaz('value');
 }
 
@@ -35,16 +37,16 @@ function kosul(c, ad, kul) {
   if (c.And) return `(${kosul(c.And.Left, ad, kul)} && ${kosul(c.And.Right, ad, kul)})`; if (c.Or) return `(${kosul(c.Or.Left, ad, kul)} || ${kosul(c.Or.Right, ad, kul)})`;
   if (c.Not) return `NOT (${kosul(c.Not.Expression, ad, kul)})`;
   if (c.In) {
-    if (!c.In.Values) olmaz('subquery'); const s = c.In.Expressions.map(al), satir = c.In.Values.map(r => r.map(x => deger(x).dax)); if (!satir.length) return 'FALSE()';
+    if (!c.In.Values) olmaz('subquery'); const s = c.In.Expressions.map(al), satir = c.In.Values.map(r => r.map(x => deger(x, ad).dax)); if (!satir.length) return 'FALSE()';
     if (s.length === 1) { const bos = satir.some(r => r[0] === 'BLANK()'), dolu = satir.filter(r => r[0] !== 'BLANK()').map(r => r[0]); return '(' + [dolu.length && `${s[0]} IN {${dolu.join(', ')}}`, bos && `ISBLANK(${s[0]})`].filter(Boolean).join(' || ') + ')'; }
     return `(${satir.map(r => '(' + r.map((v, i) => (v === 'BLANK()' ? `ISBLANK(${s[i]})` : `${s[i]} = ${v}`)).join(' && ') + ')').join(' || ')})`;
   }
   if (c.Comparison) {
-    const k = c.Comparison.ComparisonKind, l = al(c.Comparison.Left), r = deger(c.Comparison.Right), op = KIYAS[k] || olmaz('comparison');
+    const k = c.Comparison.ComparisonKind, l = al(c.Comparison.Left), r = deger(c.Comparison.Right, ad), op = KIYAS[k] || olmaz('comparison');
     if (r.son) return k === 0 ? `(${l} >= ${r.dax} && ${l} < ${r.son})` : k === 1 ? `${l} >= ${r.son}` : k === 2 ? `${l} >= ${r.dax}` : k === 3 ? `${l} < ${r.dax}` : `${l} < ${r.son}`;
     return r.dax === 'BLANK()' ? (k === 0 ? `ISBLANK(${l})` : olmaz('comparison')) : `${l} ${op} ${r.dax}`;
   }
-  if (c.Between) { const x = al(c.Between.Expression), a = deger(c.Between.LowerBound), b = deger(c.Between.UpperBound); return `(${x} >= ${a.dax} && ${x} ${b.son ? '<' : '<='} ${b.son || b.dax})`; }
+  if (c.Between) { const x = al(c.Between.Expression), a = deger(c.Between.LowerBound, ad), b = deger(c.Between.UpperBound, ad); return `(${x} >= ${a.dax} && ${x} ${b.son ? '<' : '<='} ${b.son || b.dax})`; }
   if (c.Contains) return `SEARCH(${deger(c.Contains.Right).dax}, ${al(c.Contains.Left)}, 1, 0) > 0`; if (c.StartsWith) return `SEARCH(${deger(c.StartsWith.Right).dax}, ${al(c.StartsWith.Left)}, 1, 0) = 1`;
   return olmaz(Object.keys(c)[0] || 'empty');
 }

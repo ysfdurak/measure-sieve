@@ -34,6 +34,7 @@ test('tarih: gün aralığı gece yarısını kapsar, göreli tarih bugüne gör
   const g = async k => (await tek(k)).tables.join(), gun = v => ({ DateSpan: { Expression: l(v), TimeUnit: 0 } });
   assert.ok((await g({ Comparison: { ComparisonKind: 4, Left: c('Gün'), Right: gun("datetime'2024-01-31T00:00:00'") } })).includes(`${G} < (TRUNC(DATE(2024, 1, 31))) + 1`));
   const r = await g({ Between: { Expression: c('Gün'), LowerBound: { DateSpan: { Expression: { DateAdd: { Expression: { Now: {} }, Amount: -3, TimeUnit: 2 } }, TimeUnit: 0 } }, UpperBound: { DateSpan: { Expression: { Now: {} }, TimeUnit: 0 } } } }); assert.ok(r.includes('EDATE(NOW(), -3)') && r.includes(`${G} < (TRUNC(NOW())) + 1`), r);
+  const son = { ScopedEval: { Expression: { Aggregation: { Expression: c('Gün'), Function: 4 } }, Scope: [] } }, s = await g({ Between: { Expression: c('Gün'), LowerBound: { DateSpan: { Expression: { DateAdd: { Expression: son, Amount: -2, TimeUnit: 1 } }, TimeUnit: 0 } }, UpperBound: { DateSpan: { Expression: son, TimeUnit: 0 } } } }); assert.ok(s.includes(`(CALCULATE(MAX(${G}), REMOVEFILTERS())) + -14`), s);
   const h = await tek({ Comparison: { ComparisonKind: 0, Left: c('Gün'), Right: { DateSpan: { Expression: l("datetime'2024-01-31T00:00:00'"), TimeUnit: 1 } } } }); assert.deepEqual(h.skipped.map(x => x.why), ['unit']); assert.equal(h.tables.length, 0);
 });
 test('ölçü süzgeci satırlara sonradan uygulanır; ilk N öteki süzgeçlerle sıralanır', async () => {

@@ -337,13 +337,13 @@ function Open-Adomd([string]$session) {
   $cn = [Activator]::CreateInstance($ct, [object[]]@([string]"Data Source=$Server;Initial Catalog=$($script:dbAd -replace '[;="]', '')")); if ($session) { $cn.SessionID = $session }; $cn.Open(); return $cn
 }
 # Sorgunun satırları: @{ hata; satir = [object[]][] }. En çok 501 satır okunur, sorgular zaten sınırlıdır.
-function Read-Query($cn, [string]$dax) {
-  if ($dax -notmatch '^\s*EVALUATE\b') { return @{ hata = 'EVALUATE'; satir = @() } }
+function Read-Query($cn, [string]$dax, [int]$sn = 30) {
+  if ($dax -notmatch '^\s*EVALUATE\b') { return @{ hata = 'EVALUATE'; satir = @() } }; $kr = [System.Diagnostics.Stopwatch]::StartNew()
   try {
-    $cmd = $cn.CreateCommand(); $cmd.CommandText = $dax; $cmd.CommandTimeout = 30; $rd = $cmd.ExecuteReader(); $rows = New-Object System.Collections.ArrayList
+    $cmd = $cn.CreateCommand(); $cmd.CommandText = $dax; $cmd.CommandTimeout = $sn; $rd = $cmd.ExecuteReader(); $rows = New-Object System.Collections.ArrayList
     try { while ($rows.Count -lt 501 -and $rd.Read()) { $v = New-Object 'object[]' $rd.FieldCount; [void]$rd.GetValues($v); [void]$rows.Add($v) } } finally { $rd.Close() }
     return @{ hata = ''; satir = $rows }
-  } catch { return @{ hata = (Get-Message $_); satir = @() } }
+  } catch { return @{ hata = (Get-Message $_); satir = @(); sure = $kr.Elapsed.TotalSeconds -ge $sn - 0.5 } }
 }
 # İki sonuç aynı mı. Ondalık sayıda toplama sırasından doğan son hane farkı sayılmaz. Dönüş: '' ya da "eski → yeni"
 function Compare-Rows($a, $b) {
@@ -368,9 +368,12 @@ function Remove-Tried($q) {
     foreach ($w in @($q.sorgular)) { $pt = $model.Tables.Find([string]$w.tablo).Partitions.Find([string]$w.bolum); if (-not $pt -or (& $clean $pt.Source.Expression) -cne (& $clean $w.eski)) { throw 'DEGISTI' } }
     $cn = Open-Adomd ''; $ilk = @{}; $sira = @(); $sw = [System.Diagnostics.Stopwatch]::StartNew(); $sinir = if ($q.saniye) { [int]$q.saniye } else { 90 }
     try {
-      foreach ($k in @($q.kontrol)) { if ($sw.Elapsed.TotalSeconds -gt $sinir) { break }; $dax = [string]$k.dax; $r = Read-Query $cn $dax
+      # Önce kısa süreyle hepsi, sonra kalan zamanda yavaşlar: tek ağır sorgu bütün karşılaştırmayı yemesin
+      $bekle = New-Object System.Collections.Queue; foreach ($k in @($q.kontrol)) { $bekle.Enqueue(@($k, 6)) }
+      while ($bekle.Count) { if ($sw.Elapsed.TotalSeconds -gt $sinir) { break }; $k, $sn = $bekle.Dequeue(); $dax = [string]$k.dax; $r = Read-Query $cn $dax $sn
+        if ($r.sure) { if ($sn -lt 30) { $bekle.Enqueue(@($k, 30)) }; continue }
         # Süzgeçli sorgu çalışmazsa görsel süzgeçsiz karşılaştırılır ve bu söylenir
-        if ($r.hata -and $k.duz) { $dax = [string]$k.duz; $r = Read-Query $cn $dax; if (-not $r.hata) { $out.suzgecsiz++ } } elseif (-not $r.hata -and $k.eksik) { $out.eksik++ }
+        if ($r.hata -and $k.duz) { $dax = [string]$k.duz; $r = Read-Query $cn $dax $sn; if (-not $r.hata) { $out.suzgecsiz++ } } elseif (-not $r.hata -and $k.eksik) { $out.eksik++ }
         if ($r.hata) { $out.calismayan++; continue }; $ilk[[string]$k.id] = $r; $sira += [pscustomobject]@{ id = [string]$k.id; label = [string]$k.label; dax = $dax } }
       $broken = Get-Broken $model; $srv.BeginTransaction(); $acik = $true
       try {
