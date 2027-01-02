@@ -302,10 +302,10 @@ function triedHtml(d) {
 function liveAskHtml(R, P) {
   const boy = new Map(P.units.map((u, i) => [P.items[i], [...u.members].reduce((a, k) => a + (R.nodes[k].size || 0), 0)])), bas = (k, l) => `<li><b>${esc(t('live.n.' + k, { n: l.length }))}</b>: ${esc(l.slice(0, 60).map(x => (k === 'sutun' ? `${x.tablo}[${x.ad}]` : x.ad) + (boy.get(x) >= 102400 ? ` (${sizeText(boy.get(x))})` : '')).join(', '))}${l.length > 60 ? ' …' : ''}</li>`;
   const grup = ['tablo', 'sutun', 'olcu'].map(k => [k, P.items.filter(x => x.tur === k).sort((a, b) => boy.get(b) - boy.get(a))]).filter(([, l]) => l.length), top = [...boy.values()].reduce((a, b) => a + b, 0), hesap = P.units.some(u => u.kind === 'node' && R.nodes[u.id].kind === 'column' && R.nodes[u.id].calculated);
-  const geri = [P.queries.length && t('live.w.col', { step: t('live.step') }), (P.count('tablo') || hesap) && t('live.w.tab'), t('live.w.other'), t('live.w.try'), t('live.w.page')].filter(Boolean);
+  const geri = [P.queries.length && t('live.w.col', { step: t('live.step') }), (P.count('tablo') || hesap) && t('live.w.tab'), t('live.w.other')].filter(Boolean);
   return `<div class="impact ${P.data ? 'warn' : 'part'}" id="liveAsk" role="alertdialog" aria-labelledby="liveAskT"><b id="liveAskT">${esc(t(P.data ? 'live.askTitleData' : 'live.askTitle', { list: liveCount(P) }))}</b>
     <details id="liveList" ${P.items.length <= 12 ? 'open' : ''}><summary>${esc(top >= 102400 ? t('live.listGain', { mb: sizeText(top) }) : t('live.list'))}</summary><ul>${grup.map(([k, l]) => bas(k, l)).join('')}</ul></details>
-    <ul>${(P.data ? geri : [t('live.askUndo'), t('live.w.other'), t('live.w.try'), t('live.w.page')]).map(x => `<li>${esc(x)}</li>`).join('')}</ul>
+    <ul>${(P.data ? geri : [t('live.askUndo'), t('live.w.other')]).map(x => `<li>${esc(x)}</li>`).join('')}</ul><small class="muted">${esc(t('live.w.try'))} ${esc(t('live.w.page'))}</small>
     ${P.data ? `<label class="livebak"><input type="checkbox" id="liveBak"> ${esc(t('live.bak'))}</label>` : ''}
     <div class="btns two"><button class="btn" type="button" id="liveNo">${esc(t('live.no'))}</button><button class="btn danger" type="button" id="liveYes" ${P.data ? 'disabled' : ''}>${esc(t(P.data ? 'live.yesData' : 'live.yes'))}</button></div></div>`;
 }
