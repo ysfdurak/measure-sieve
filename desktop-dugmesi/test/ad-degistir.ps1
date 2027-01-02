@@ -10,17 +10,19 @@ Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Windows.For
 function Ac-Bak([string]$ad) {
   Get-Process PBIDesktop, msmdsrv -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue; Start-Sleep 5
   $p = (Get-ChildItem "$Klasor\$ad" -Recurse -Filter '*.pbip' | Select-Object -First 1).FullName; Start-Process "$env:ProgramFiles\Microsoft Power BI Desktop\bin\PBIDesktop.exe" -ArgumentList "`"$p`""
-  $kok = [System.IO.Path]::GetFileNameWithoutExtension($p); $yazi = @()
+  $kok = [System.IO.Path]::GetFileNameWithoutExtension($p); $yazi = @(); $yenilendi = 0
   for ($i = 0; $i -lt 40; $i++) {
     Start-Sleep 5; $pr = Get-Process PBIDesktop -ErrorAction SilentlyContinue | Select-Object -First 1; if (-not $pr) { continue }
     $yazi = @(); foreach ($w in $A::RootElement.FindAll('Children', (New-Object System.Windows.Automation.PropertyCondition($A::ProcessIdProperty, $pr.Id)))) { foreach ($x in $w.FindAll('Descendants', $HER)) {
       $t = [string]$x.Current.Name; if ($t -eq 'Enter your email address') { $o = $null; if ($x.TryGetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern, [ref]$o)) { $o.Close() } }; if ($t) { $yazi += $t } } }
-    if ($pr.MainWindowTitle -like "*$kok*" -and $i -ge 14) { break }
+    # Rapor açılınca veri yüklenir; görsel ancak o zaman çizilir ya da uyarı verir
+    if ($pr.MainWindowTitle -like "*$kok*" -and $i -ge 9 -and -not $yenilendi) { foreach ($x in $A::RootElement.FindAll('Descendants', (New-Object System.Windows.Automation.PropertyCondition($A::NameProperty, 'Refresh')))) { $o = $null; if (-not $yenilendi -and $x.Current.ProcessId -eq $pr.Id -and $x.TryGetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern, [ref]$o)) { $o.Invoke(); $yenilendi = $i; Write-Host '    veri yenileniyor' } } }
+    if ($yenilendi -and $i -ge $yenilendi + 9) { break }
   }
   $s = [System.Windows.Forms.SystemInformation]::VirtualScreen; $b = New-Object System.Drawing.Bitmap $s.Width, $s.Height; [System.Drawing.Graphics]::FromImage($b).CopyFromScreen($s.Location, [System.Drawing.Point]::Empty, $s.Size); $b.Save("$Klasor\$ad.png")
   $uy = @($yazi | Where-Object { $_ -match "wrong with one or more fields|Fix this|can't be found|Can't display|couldn't (?:open|load)|Unable to open|could not be" } | Select-Object -Unique)
   Write-Host "--- $ad · '$((Get-Process PBIDesktop -ErrorAction SilentlyContinue | Select-Object -First 1).MainWindowTitle)' · $($yazi.Count) yazı · uyarı $($uy.Count)"; $uy | Select-Object -First 6 | ForEach-Object { Write-Host "    $($_.Substring(0, [Math]::Min(160, $_.Length)))" }
-  if (-not $uy.Count) { $yazi | Select-Object -Last 45 | ForEach-Object { Write-Host "      · $($_.Substring(0, [Math]::Min(90, $_.Length)))" } }
+  if (-not $uy.Count) { $yazi | Where-Object { $_.Length -gt 3 } | Select-Object -Unique -Last 120 | ForEach-Object { Write-Host "      · $($_.Substring(0, [Math]::Min(90, $_.Length)))" } }
   return $uy.Count
 }
 $a0 = @(Ac-Bak 'asil')[-1]; $a1 = @(Ac-Bak 'yeni')[-1]; $a2 = @(Ac-Bak 'kirik')[-1]
