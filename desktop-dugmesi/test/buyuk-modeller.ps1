@@ -35,7 +35,7 @@ foreach ($x in ($modeller | Where-Object { -not $Yalniz -or $_.ad -eq $Yalniz })
     foreach ($e in @($srv.Databases | Where-Object { $_.Name -like 'zor_*' })) { $e.Drop() }
     $t = Get-Date; $r = $srv.Execute('{"create":{"database":' + [System.IO.File]::ReadAllText("$Klasor\$ad-dolu.bim", $utf8) + '}}')
     foreach ($q in $r) { foreach ($w in @($q.Messages) | Select-Object -First 4) { Write-Host "  motor: $(([string]$w.Description).Substring(0, [Math]::Min(300, ([string]$w.Description).Length)))" } }
-    $srv.Databases.Refresh(); if (-not ($srv.Databases | Where-Object { $_.Name -eq $ad })) { throw "model kurulamadı: $($r | ForEach-Object { $_ | ConvertTo-Json -Depth 4 -Compress })" }
+    $srv.Disconnect(); $srv.Connect("Data Source=localhost:$port"); if (-not ($srv.Databases | Where-Object { $_.Name -eq $ad })) { throw "model kurulamadı: $($r | ForEach-Object { $_ | ConvertTo-Json -Depth 4 -Compress })" }
     Write-Host "  model kuruldu: $([int]((Get-Date) - $t).TotalSeconds) sn"; $t = Get-Date
     $r = $srv.Execute('{"refresh":{"type":"full","objects":[{"database":"' + $ad + '"}]}}'); $say = 0
     foreach ($q in $r) { foreach ($w in $q.Messages) { if ($say++ -lt 8) { Write-Host "  veri: $(([string]$w.Description).Substring(0, [Math]::Min(300, ([string]$w.Description).Length)))" } } }
