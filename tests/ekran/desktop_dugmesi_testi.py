@@ -24,6 +24,12 @@ SAYFA = (KOK / 'dist/desktop-dugmesi/measure-sieve.html').read_text('utf-8')
 HATA = []
 
 
+def bekle(sayfa, ifade):
+    # wait_for_function yerine: ilk bakışta hazır değilse ikinci bakışta metinden kod çalıştırır, sayfanın CSP'si bunu engeller (2 Ocak 2027)
+    for _ in range(300):
+        if sayfa.evaluate(ifade): return
+        sayfa.wait_for_timeout(100)
+    raise SystemExit('Beklenen olmadı: ' + ifade)
 def kontrol(ad, kosul, ayrinti=''):
     print(('  ok  ' if kosul else 'HATA  ') + ad + ('' if kosul else f'  ({ayrinti})'))
     if not kosul:
@@ -94,12 +100,12 @@ with tempfile.TemporaryDirectory() as k, sync_playwright() as pw:
         duzen2 = {'id': 0, 'sections': [{'name': 'S1', 'displayName': 'Page 1', 'width': 1280, 'height': 720, 'visualContainers': [{'config': json.dumps(baska), 'x': 0, 'y': 0, 'width': 100, 'height': 100}]}]}
         durum = "window.__sieve.state.res.items.find(n => n.name === 'Old Ratio').status"
         s.set_input_files('#fileInput', {'name': 'report.json', 'mimeType': 'application/json', 'buffer': json.dumps(duzen2).encode()})
-        s.wait_for_function(durum + " === 'used'")
+        bekle(s, durum + " === 'used'")
         s.evaluate("v => gelen({is: 'veri', veri: v, geri: 0})", veri)
         s.wait_for_timeout(300)
         kontrol(f'DD-07 {en}: eklenen ikinci rapor yenilemede kalır', s.evaluate(durum) == 'used', s.evaluate(durum))
         s.click('[data-drop="1"]', force=True) if s.locator('[data-drop="1"]').is_visible() else s.evaluate("document.querySelector('[data-drop=\"1\"]').click()")
-        s.wait_for_function(durum + " === 'unused'")
+        bekle(s, durum + " === 'unused'")
         s.click('[data-sort=size]')
         kontrol(f'DD-07 {en}: boyuta göre sıralandı', s.inner_text('#list .row .rowname').startswith('Amount') and '5,0 MB' in s.inner_text('#list .row'), s.inner_text('#list .row'))
         s.click('#askNo')
