@@ -36,5 +36,5 @@ jobs:
           Invoke-WebRequest 'https://github.com/microsoft/powerbi-desktop-samples/raw/main/new-power-bi-service-samples/Store%20Sales.pbix' -OutFile 'C:\deneme\Store Sales.pbix' -UseBasicParsing
       - name: Modelleri doldur ve sına
         shell: powershell
-        timeout-minutes: 25   # neden: veri üretimi ve sekiz dakikalık sorgu
+        timeout-minutes: 42   # neden: veri üretimi ve on beş dakikalık sorgu
         run: powershell -NoProfile -ExecutionPolicy Bypass -File desktop-dugmesi\test\buyuk-modeller.ps1 -Rapor 'C:\deneme\Store Sales.pbix' -Yalniz ${{ matrix.model }}
