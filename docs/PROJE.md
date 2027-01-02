@@ -186,7 +186,7 @@ Soru: *"Silinen şeyler hiçbir görsele ulaşmıyorsa rakam neden değişsin?"*
 
 ## 10. MCP sunucusu
 
-`mcp/server.mjs`, aynı çekirdeği Claude'a on üç araçla açar: `modeli_tara`, `oge_detayi`, `soyagaci`, `devir_belgesi`, `silme_plani`, `olcu_adimlari` (ölçüyü adım adım sınar), `olcu_testleri` (beklenen değerler), `gorsel_sureleri` (en yavaş görsel), `temiz_kopya_olustur`, `desktop_listele`, `degerleri_olc`, `degerleri_karsilastir`. Kurulum: [MCP.md](MCP.md).
+`mcp/server.mjs`, aynı çekirdeği Claude'a on üç araçla açar: `modeli_tara`, `oge_detayi`, `soyagaci`, `devir_belgesi`, `silme_plani`, `olcu_adimlari` (ölçüyü adım adım sınar), `olcu_testleri` (beklenen değerler), `gorsel_sureleri` (en yavaş görsel), `temiz_kopya_olustur`, `olcu_adini_degistir` (görsellerle birlikte), `desktop_listele`, `degerleri_olc`, `degerleri_karsilastir`. Kurulum: [MCP.md](MCP.md).
 
 - **Neden yerel (stdio)?** Power BI dosyaları şirket verisi taşıyabilir. Sunucu kullanıcının bilgisayarında çalışır, ağa çıkmaz. VPS gerekmez.
 - **Neden yazma sınırlı?** Yapay zekânın asıl dosyayı değiştirmesini istemiyoruz. Tek yazan araç yeni bir kopya oluşturur, var olan dosyanın üzerine yazmaz.
