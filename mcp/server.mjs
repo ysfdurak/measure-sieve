@@ -13,7 +13,7 @@ import { StdioServerTransport } from '@modelcontextprotocol/server/stdio';
 import { z } from 'zod';
 import { analyzePaths, readPath, stampOf } from './files.mjs';
 import { cleanupPlan, buildCleanFiles, verifyCopy, packCopy } from '../web/js/clean.js';
-import { buildQueries, runQueries, findDesktopPorts, pickPort, compareSnapshots, saveSnapshot, loadSnapshot } from './desktop.mjs';
+import { buildQueries, runQueries, runVisuals, findDesktopPorts, pickPort, compareSnapshots, saveSnapshot, loadSnapshot } from './desktop.mjs';
 import { buildProjects, analyze } from '../web/js/core.js';
 import JSZip from 'jszip';
 import { removalPlan, teScript, notFullyRead, CANDIDATE, nodeLabel, norm } from '../web/js/core.js';
@@ -425,12 +425,12 @@ server.registerTool('degerleri_olc', {
   let chosen = port ? { port } : await pickPort(x, await findDesktopPorts());
   if (!chosen) return text('Bu modele ait açık bir Power BI Desktop bulunamadı; port ver ya da dosyayı Desktop\'ta aç.');
   const queries = buildQueries(x);
-  const results = await runQueries(chosen.port, queries);
+  const { results, plain } = await runVisuals(chosen.port, queries);
   const snap = { label: x.label, port: chosen.port, at: new Date().toISOString(), queries, results };
   const id = 'olcum-' + (snapshots.size + 1); snapshots.set(id, snap);
   const file = await saveSnapshot(snap);
   const bad = results.filter(q => q.error);
-  return text([`Ölçüm kaydedildi / snapshot saved: ${id} (${file})`, `Port ${chosen.port} · ${queries.length} sorgu, ${queries.length - bad.length} başarılı`,
+  return text([`Ölçüm kaydedildi / snapshot saved: ${id} (${file})`, `Port ${chosen.port} · ${queries.length} sorgu, ${queries.length - bad.length} başarılı`, ...(plain ? [makeT(dil || 'tr')('live.t.plain', { n: plain })] : []),
     ...(bad.length ? ['Çalışmayan sorgular (karşılaştırmaya alınmaz):', ...bad.slice(0, 10).map(b => `- ${(queries.find(q => q.id === b.id) || {}).label}: ${safe(b.error)}`)] : []),
     '', 'Şimdi temizliği uygula (betik ya da temizlenmiş kopya), dosyayı Desktop\'ta açıp yenile, sonra degerleri_karsilastir çağır.'].join('\n'));
 });
@@ -484,14 +484,14 @@ server.registerTool('olcu_adimlari', {
 
 server.registerTool('gorsel_sureleri', {
   title: 'Time the visuals',
-  description: 'Runs the query of every report visual in the open Power BI Desktop with an empty cache and lists the slowest first, with the measures they use. Query time only: drawing time, visual filters and page filters are not included. Read only. Then use olcu_adimlari with sure:true on the slow measure. Windows with Power BI Desktop open only.',
+  description: 'Runs the query of every report visual in the open Power BI Desktop with an empty cache and lists the slowest first, with the measures they use. The saved visual, page, report and slicer filters are applied; drawing time is not included. Read only. Then use olcu_adimlari with sure:true on the slow measure. Windows with Power BI Desktop open only.',
   inputSchema: kati({ yollar: PATHS, rol: ROL, kullanici: KULLANICI, model: MODEL, port: z.number().int().optional().describe('Desktop port; chosen by matching tables when empty'), dil: LANG }),
   annotations: { readOnlyHint: true, openWorldHint: false }
 }, async ({ yollar, rol, kullanici, model, port, dil }) => {
   if (process.platform !== 'win32' && !process.env.MEASURE_SIEVE_MOCK) return text(winOnly);
   const t = makeT(dil || 'tr'), x = pickProject(await load(yollar), model); if (!x || !x.hasModel || !x.hasReport) return text('Model ve rapor birlikte gerekli. / Both model and report are needed.');
   const yer = port ? { port } : await pickPort(x, await findDesktopPorts()); if (!yer) return text(t('dbg.noDesk'));
-  const l = visualQueries(x).slice(0, 200), r = new Map((await runQueries(yer.port, l, { role: rol, user: kullanici, cold: true })).map(k => [k.id, k])), sira = l.map(v => ({ v, k: r.get(v.id) || {} })).sort((a, b) => (b.k.ms || 0) - (a.k.ms || 0));
+  const l = visualQueries(x).slice(0, 200), r = new Map((await runVisuals(yer.port, l, { role: rol, user: kullanici, cold: true })).results.map(k => [k.id, k])), sira = l.map(v => ({ v, k: r.get(v.id) || {} })).sort((a, b) => (b.k.ms || 0) - (a.k.ms || 0));
   return text([t('tim.prog', { i: l.length, n: l.length }), '', `| ${t('tim.visual')} | ${t('tim.measures')} | ${t('dbg.ms')} |`, '| --- | --- | --- |', ...sira.slice(0, 40).map(({ v, k }) => `| ${safe(v.label).replace(/\|/g, '/')} | ${safe(listNames(t, v.meas.map(m => m.name), 3) || '–').replace(/\|/g, '/')} | ${k.error ? t('tim.err') : k.ms} |`)].join('\n'));
 });
 

@@ -360,15 +360,18 @@ function Compare-Rows($a, $b) {
   return ''
 }
 function Remove-Tried($q) {
-  $before = Get-Definition $bim; $out = @{ n = 0; gecen = 0; oynak = 0; calismayan = 0; farkli = @(); kesin = $false }; $clean = { param($x) ([string]$x).Replace("`r`n", "`n").Trim() }
+  $before = Get-Definition $bim; $out = @{ n = 0; gecen = 0; oynak = 0; calismayan = 0; suzgecsiz = 0; eksik = 0; farkli = @(); kesin = $false; yedek = '' }; $clean = { param($x) ([string]$x).Replace("`r`n", "`n").Trim() }
   Use-Model $proc { param($db)
     $now = Get-Bim $db; if ((Get-Definition $now) -cne $before) { throw 'DEGISTI' }
-    Save-Backup $now; $model = $db.Model; $srv = $db.Server; $script:dbAd = $db.Name; $items = @($q.ogeler); $olcu = -not ($items | Where-Object { $_.tur -ne 'olcu' }); $kopya = @()
+    Save-Backup $now; if ($q.yedek) { $out.yedek = [string](Backup-File) }; $model = $db.Model; $srv = $db.Server; $script:dbAd = $db.Name; $items = @($q.ogeler); $olcu = -not ($items | Where-Object { $_.tur -ne 'olcu' }); $kopya = @()
     foreach ($w in $items) { $tb = $model.Tables.Find([string]$w.tablo); if (-not $tb) { throw 'DEGISTI' }; if ($w.tur -eq 'olcu') { $me = $tb.Measures.Find([string]$w.ad); if (-not $me) { throw 'DEGISTI' }; if ($olcu) { Assert-Removable $model $tb $me; $kopya += [pscustomobject]@{ tablo = $tb.Name; olcu = $me.Clone() } } } elseif ($w.tur -eq 'sutun') { if (-not $tb.Columns.Find([string]$w.ad)) { throw 'DEGISTI' } } elseif ($w.tur -ne 'tablo') { throw 'tur' } }
     foreach ($w in @($q.sorgular)) { $pt = $model.Tables.Find([string]$w.tablo).Partitions.Find([string]$w.bolum); if (-not $pt -or (& $clean $pt.Source.Expression) -cne (& $clean $w.eski)) { throw 'DEGISTI' } }
     $cn = Open-Adomd ''; $ilk = @{}; $sira = @(); $sw = [System.Diagnostics.Stopwatch]::StartNew(); $sinir = if ($q.saniye) { [int]$q.saniye } else { 90 }
     try {
-      foreach ($k in @($q.kontrol)) { if ($sw.Elapsed.TotalSeconds -gt $sinir) { break }; $r = Read-Query $cn ([string]$k.dax); if ($r.hata) { $out.calismayan++; continue }; $ilk[[string]$k.id] = $r; $sira += $k }
+      foreach ($k in @($q.kontrol)) { if ($sw.Elapsed.TotalSeconds -gt $sinir) { break }; $dax = [string]$k.dax; $r = Read-Query $cn $dax
+        # Süzgeçli sorgu çalışmazsa görsel süzgeçsiz karşılaştırılır ve bu söylenir
+        if ($r.hata -and $k.duz) { $dax = [string]$k.duz; $r = Read-Query $cn $dax; if (-not $r.hata) { $out.suzgecsiz++ } } elseif (-not $r.hata -and $k.eksik) { $out.eksik++ }
+        if ($r.hata) { $out.calismayan++; continue }; $ilk[[string]$k.id] = $r; $sira += [pscustomobject]@{ id = [string]$k.id; label = [string]$k.label; dax = $dax } }
       $broken = Get-Broken $model; $srv.BeginTransaction(); $acik = $true
       try {
         $tablo = $false
@@ -410,6 +413,21 @@ function Remove-Tried($q) {
   if ($out.kesin) { if (@($out.kopya).Count) { [void]$undo.Add(@($out.kopya)) } else { $undo.Clear() } }
   $out.atlanan = @($q.kontrol).Count - $out.n - $out.calismayan
   return $out
+}
+# Rapor dosyasının son kaydedilen hâlinin kopyası, dosyanın yanında. PBIP'te proje dosyası, rapor ve model klasörü birlikte. Dönüş: kopyanın yolu
+function Backup-File {
+  if (-not $File -or -not (Test-Path -LiteralPath $File)) { throw (Say 'Rapor dosyası bulunamadığı için yedek alınamadı; hiçbir şey silinmedi.' 'The report file was not found, so no backup was made; nothing was deleted.') }
+  $dir = Split-Path -Parent $File; $ad = [System.IO.Path]::GetFileNameWithoutExtension($File); $ek = (Say 'yedek' 'backup') + ' ' + (Get-Date).ToString('yyyy-MM-dd HHmmss')
+  if ($File -notmatch '\.pbip$') {
+    $hedef = Join-Path $dir "$ad - $ek$([System.IO.Path]::GetExtension($File))"   # dosya Desktop'ta açık: paylaşımlı okunur
+    $g = New-Object System.IO.FileStream($File, 'Open', 'Read', ([System.IO.FileShare]'ReadWrite, Delete')); try { $c = New-Object System.IO.FileStream($hedef, 'CreateNew'); try { $g.CopyTo($c) } finally { $c.Dispose() }; if ((Get-Item -LiteralPath $hedef).Length -ne $g.Length) { throw 'yedek' } } finally { $g.Dispose() }
+    return $hedef
+  }
+  $hedef = Join-Path $dir "$ad - $ek"; [void](New-Item -ItemType Directory $hedef); [System.IO.File]::Copy($File, (Join-Path $hedef (Split-Path -Leaf $File)))
+  $rep = $null; foreach ($a in ([System.IO.File]::ReadAllText($File, $utf8) | ConvertFrom-Json).artifacts) { if ($a.report.path) { $rep = [System.IO.Path]::GetFullPath((Join-Path $dir $a.report.path)) } }
+  $al = @($rep); $pbir = Join-Path $rep 'definition.pbir'; if (Test-Path -LiteralPath $pbir) { $by = ([System.IO.File]::ReadAllText($pbir, $utf8) | ConvertFrom-Json).datasetReference.byPath.path; if ($by) { $al += [System.IO.Path]::GetFullPath((Join-Path $rep $by)) } }
+  foreach ($k in $al) { Copy-Item -LiteralPath $k -Destination (Join-Path $hedef (Split-Path -Leaf $k)) -Recurse -Force -ErrorAction Stop }
+  return $hedef
 }
 function Get-Broken($model) { $b = @{}; foreach ($t in $model.Tables) { foreach ($m in $t.Measures) { if ($m.ErrorMessage) { $b[$m.Name] = $true } } }; return $b }
 # Açık modelde değişiklik: yalnız aşağıdaki türler. Eski değerler geri almak için saklanır. Hepsi tek kayıtta yapılır: biri olmazsa hiçbiri olmaz.
@@ -495,7 +513,7 @@ function Invoke-Request([string]$json) {
       'sil' { Remove-Measures @($q.olculer); $extra = ',"silinen":' + @($q.olculer).Count }
       'silDene' {
         $r = Remove-Tried $q; $f = @($r.farkli | Select-Object -First 50 | ForEach-Object { '{"ad":' + (Json ([string]$_.ad)) + ',"neden":' + (Json ([string]$_.neden)) + '}' })
-        $extra = ',"deneme":{"kesin":' + $(if ($r.kesin) { 'true' } else { 'false' }) + ',"oge":' + @($q.ogeler).Count + ',"n":' + $r.n + ',"ayni":' + $r.gecen + ',"oynak":' + $r.oynak + ',"calismayan":' + $r.calismayan + ',"atlanan":' + $r.atlanan + ',"fark":' + @($r.farkli).Count + ',"farkli":[' + ($f -join ',') + ']}'
+        $extra = ',"deneme":{"kesin":' + $(if ($r.kesin) { 'true' } else { 'false' }) + ',"oge":' + @($q.ogeler).Count + ',"n":' + $r.n + ',"ayni":' + $r.gecen + ',"oynak":' + $r.oynak + ',"calismayan":' + $r.calismayan + ',"suzgecsiz":' + $r.suzgecsiz + ',"eksik":' + $r.eksik + ',"yedek":' + (Json ([string]$r.yedek)) + ',"atlanan":' + $r.atlanan + ',"fark":' + @($r.farkli).Count + ',"farkli":[' + ($f -join ',') + ']}'
       }
       'duzelt' { Update-Model @($q.duzeltmeler); $extra = ',"duzelen":' + @($q.duzeltmeler).Count }
       'geri' { if ($undo.Count) { $k = Get-UndoKind $undo[$undo.Count - 1]; $extra = ',"dondu":' + (Restore-Measures) + ',"donen":' + (Json $k) } }

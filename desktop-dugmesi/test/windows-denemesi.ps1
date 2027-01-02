@@ -168,6 +168,7 @@ $sv = Get-Content (Join-Path $Cikti 'silveri.json') -Raw -Encoding UTF8 | Conver
 $kalan = @($sv.items | Where-Object { $w = $_; $t = $m.model.tables | Where-Object { $_.name -eq $w.tablo }; if ($w.tur -eq 'tablo') { $t } elseif ($w.tur -eq 'sutun') { $t.columns | Where-Object { $_.name -eq $w.ad } } else { $t.measures | Where-Object { $_.name -eq $w.ad } } })
 Kontrol "Açık modelden $(@($sv.items).Count) öğe gerçekten silindi" ($kalan.Count -eq 0 -and @($sv.items).Count -gt 0) $kalan.Count
 foreach ($w in @($sv.queries)) { $p = ($m.model.tables | Where-Object { $_.name -eq $w.tablo }).partitions | Select-Object -First 1; Kontrol "$($w.tablo): sorguya sütun çıkarma adımı yazıldı, veri duruyor" ((@($p.source.expression) -join "`n") -match 'Table\.RemoveColumns' -and (Say-Satir "EVALUATE ROW(""n"", COUNTROWS('$($w.tablo)'))") -match '^\d+$') '' }
+Kontrol 'Silmeden önce rapor dosyasının kopyası alındı, aslıyla aynı' ($sv.yedek -and (Get-FileHash -LiteralPath $sv.yedek).Hash -eq (Get-FileHash -LiteralPath $Rapor).Hash) $sv.yedek
 Kontrol 'Silmeden sonra yeni bozulan ölçü yok' ((Bozuk) -le $bozuk0) "$(Bozuk)/$bozuk0"
 Stop-Process -Id $surec.Id -Force -ErrorAction SilentlyContinue; Start-Sleep 2
 Get-Process msedge, PBIDesktop -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue

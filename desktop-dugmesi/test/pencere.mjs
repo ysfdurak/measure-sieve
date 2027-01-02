@@ -43,10 +43,10 @@ if (adim === 'silveri') { // sütun, tablo ve ölçü birlikte: silme denenir, s
   await ol(bos); await js("(() => { for (const k of ['measure', 'column', 'table']) { document.querySelector(`[data-tab=${k}]`).click(); document.querySelector('#selCand').click(); } })()");
   K('Silme düğmesi sütun ve ölçüyü birlikte yazıyor', /sütun|column/.test(await js("(document.querySelector('#liveDel') || {}).textContent || ''")), await js("document.querySelector('#panel').innerText.slice(0, 600)"));
   await js("document.querySelector('#liveDel').click()"); await resim('pencere-10-veri-onay'); console.log(await js("document.querySelector('#liveAsk').innerText"));
-  K('Yedek kutusu işaretlenmeden silinmez, silinecekler adıyla yazıyor', await js("document.querySelector('#liveYes').disabled") && await js("document.querySelector('#liveList li') !== null")); await js("document.querySelector('#liveBak').click()");
+  K('Yedek baştan seçili, silinecekler adıyla yazıyor', await js("document.querySelector('#liveBak').checked") && await js("document.querySelector('#liveList li') !== null"));
   const once = await js("(() => { const g = window.chrome.webview.postMessage; window.__giden = null; const s = m => { if (m && m.is === 'silDene') window.__giden = m; return g.call(window.chrome.webview, m); }; try { window.chrome.webview.postMessage = s; } catch { /* salt okunur */ } return window.__sieve.state.res.items.length; })()");
   const bas = Date.now(); await js("document.querySelector('#liveYes').click()"); K('İşlem bitti', await ol(bos, 240)); const d = await js("window.__sieve.state.live.tried"), h = await js("window.__sieve.state.live.err"); console.log(`${Date.now() - bas} ms`, JSON.stringify(d), h);
-  const g = await js('window.__giden'); await writeFile(`${klasor}/silveri.json`, JSON.stringify({ items: g ? g.ogeler : [], queries: g ? g.sorgular : [] }));
+  const g = await js('window.__giden'); await writeFile(`${klasor}/silveri.json`, JSON.stringify({ items: g ? g.ogeler : [], queries: g ? g.sorgular : [], yedek: d ? d.yedek : '' }));
   K('Sayılar karşılaştırıldı ve silme kesinleşti', !h && d && d.kesin && d.n > 0 && d.ayni + d.oynak === d.n, JSON.stringify(d)); K('Liste kısaldı', await js('window.__sieve.state.res.items.length') < once, once); K('Veri taşıyan silmede geri alma sunulmuyor', !await js("!!document.querySelector('#liveUndo')"), ''); await resim('pencere-11-veri-silindi');
 }
 if (adim === 'geri') {

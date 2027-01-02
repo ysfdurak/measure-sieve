@@ -20,9 +20,15 @@ const br = s => '[' + String(s).replace(/]/g, ']]') + ']';
 /** Analiz sonucundan sorgu listesi üretir. Dönüş: [{ id, label, dax }] */
 export function buildQueries(res) {
   // Her kullanılan measure'ın toplamı (görsel kurulamayan durumlar için ek güvence)
-  return [...visualQueries(res).map(({ id, label, dax }) => ({ id, label, dax })), ...res.items.filter(n => n.kind === 'measure' && n.expr != null && (n.status === 'used' || n.status === 'indirect')).map((m, j) => ({ id: 't' + j, label: `[${m.name}]`, dax: `EVALUATE ROW("v", ${br(m.name)})` }))];
+  return [...visualQueries(res).map(({ id, label, dax, plain }) => ({ id, label, dax, plain })), ...res.items.filter(n => n.kind === 'measure' && n.expr != null && (n.status === 'used' || n.status === 'indirect')).map((m, j) => ({ id: 't' + j, label: `[${m.name}]`, dax: `EVALUATE ROW("v", ${br(m.name)})` }))];
 }
 
+/** Süzgeçli sorgusu çalışmayan görsel süzgeçsiz yeniden denenir; l içindeki sorgu da değişir ki sonraki karşılaştırma aynısını çalıştırsın. → { results, plain: süzgeçsiz kalan sayısı } */
+export async function runVisuals(port, l, o = {}) {
+  const results = await runQueries(port, l, o), kotu = l.filter(q => q.plain && q.plain !== q.dax && (results.find(r => r.id === q.id) || {}).error); if (!kotu.length) return { results, plain: 0 };
+  const ikinci = new Map((await runQueries(port, kotu.map(q => ({ ...q, dax: q.plain })), o)).map(r => [r.id, r])); let n = 0; kotu.forEach(q => { const r = ikinci.get(q.id); if (r && !r.error) { q.dax = q.plain; n++; results[results.findIndex(x => x.id === q.id)] = r; } });
+  return { results, plain: n };
+}
 /** PowerShell köprüsünü çalıştırır. Veri UTF-8 geçici dosyalarla taşınır. */
 /** role/user: sorgular o rol ya da kullanıcı gibi çalışır · cold: her sorgudan önce motorun önbelleği boşaltılır (veri ve model değişmez) · db: motorda birden çok model varsa adı · limit: sorgu başına saniye */
 export async function runQueries(port, queries, { timeoutMs = 300000, role = '', user = '', cold = false, db = '', limit = 0 } = {}) {

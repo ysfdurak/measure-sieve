@@ -11,6 +11,7 @@ import { proposeFixes } from './fixes.js';
 import { bpaList } from './bpa.js';
 import { MS_NAME, MS_RULES } from './bpa-microsoft.js';
 import { copyRenameBlock, buildRename, verifyRename } from './ad-degistir.js';
+import { cleanupSummary } from './ozet.js';
 import { livePlan, checkQueries } from './acik-sil.js';
 import { breakdowns, stepQuery, testQuery, readSteps, runStepQuery, runTestQuery, visualQueries } from './sorgu-uret.js';
 import { parseSettings, mergeSettings, settingsText, emptySettings, checkedHealth, acceptedFor, nodeKeys, itemKey, problemNote, isSettingsPath, SETTINGS_FILE } from './settings.js';
@@ -294,8 +295,8 @@ let livePlanOf = null;
 function planNow(R) { const k = [R, [...state.selected].sort().join(), lang]; if (!livePlanOf || livePlanOf.k.some((x, i) => x !== k[i])) livePlanOf = { k, p: livePlan(R, selection(), t('live.step')) }; return livePlanOf.p; }
 const liveCount = p => ['olcu', 'sutun', 'tablo'].filter(k => p.count(k)).map(k => t('live.n.' + k, { n: p.count(k) })).join(t('listSep'));
 function triedHtml(d) {
-  const ek = [d.calismayan && t('live.t.bad', { n: d.calismayan }), d.oynak && t('live.t.vol', { n: d.oynak }), d.atlanan && t('live.t.skip', { n: d.atlanan })].filter(Boolean).join(' ');
-  return d.kesin ? `<div class="impact" role="status" id="liveTried"><b>${esc(d.n ? t('live.t.ok', { n: d.ayni + d.oynak, m: d.n }) : t('live.t.none'))}</b><span>${esc([t('live.t.filter'), ek].join(' '))}</span><span id="liveNext"><b>${esc(t('live.t.save'))}</b> ${esc(t('live.t.backup'))}</span></div>`
+  const ek = [d.calismayan && t('live.t.bad', { n: d.calismayan }), d.oynak && t('live.t.vol', { n: d.oynak }), d.atlanan && t('live.t.skip', { n: d.atlanan }), d.eksik && t('live.t.part', { n: d.eksik }), d.suzgecsiz && t('live.t.plain', { n: d.suzgecsiz })].filter(Boolean).join(' ');
+  return d.kesin ? `<div class="impact" role="status" id="liveTried"><b>${esc(d.n ? t('live.t.ok', { n: d.ayni + d.oynak, m: d.n }) : t('live.t.none'))}</b><span>${esc([t('live.t.filter'), ek].join(' '))}</span><span id="liveNext"><b>${esc(t('live.t.save'))}</b> ${esc(d.yedek ? t('live.t.file', { path: d.yedek }) : t('live.t.backup'))}</span>${state.live.sum ? `<button class="btn" type="button" id="liveSum">${esc(t('sum.btn'))}</button>` : ''}</div>`
     : `<div class="impact warn" role="alert" id="liveTried"><b>${esc(t('live.t.diff', { n: d.fark }))}</b><ul class="warnlist">${d.farkli.map(f => `<li>${esc(f.ad)}: ${esc(f.neden)}</li>`).join('')}</ul></div>`;
 }
 /** Onay: yalnız ölçü silinirken kısa; veri taşıyan silmede kırmızı, neyin gideceği ve nasıl geri döneceği yazılı, yedek kutusu işaretlenmeden düğme açılmaz */
@@ -303,13 +304,21 @@ function liveAskHtml(R, P) {
   const boy = new Map(P.units.map((u, i) => [P.items[i], [...u.members].reduce((a, k) => a + (R.nodes[k].size || 0), 0)])), bas = (k, l) => `<li><b>${esc(t('live.n.' + k, { n: l.length }))}</b>: ${esc(l.slice(0, 60).map(x => (k === 'sutun' ? `${x.tablo}[${x.ad}]` : x.ad) + (boy.get(x) >= 102400 ? ` (${sizeText(boy.get(x))})` : '')).join(', '))}${l.length > 60 ? ' …' : ''}</li>`;
   const grup = ['tablo', 'sutun', 'olcu'].map(k => [k, P.items.filter(x => x.tur === k).sort((a, b) => boy.get(b) - boy.get(a))]).filter(([, l]) => l.length), top = [...boy.values()].reduce((a, b) => a + b, 0), hesap = P.units.some(u => u.kind === 'node' && R.nodes[u.id].kind === 'column' && R.nodes[u.id].calculated);
   const geri = [P.queries.length && t('live.w.col', { step: t('live.step') }), (P.count('tablo') || hesap) && t('live.w.tab'), t('live.w.other')].filter(Boolean);
+  const dosya = deskFile();
   return `<div class="impact ${P.data ? 'warn' : 'part'}" id="liveAsk" role="alertdialog" aria-labelledby="liveAskT"><b id="liveAskT">${esc(t(P.data ? 'live.askTitleData' : 'live.askTitle', { list: liveCount(P) }))}</b>
     <details id="liveList" ${P.items.length <= 12 ? 'open' : ''}><summary>${esc(top >= 102400 ? t('live.listGain', { mb: sizeText(top) }) : t('live.list'))}</summary><ul>${grup.map(([k, l]) => bas(k, l)).join('')}</ul></details>
     <ul>${(P.data ? geri : [t('live.askUndo'), t('live.w.other')]).map(x => `<li>${esc(x)}</li>`).join('')}</ul><small class="muted">${esc(t('live.w.try'))} ${esc(t('live.w.page'))}</small>
-    ${P.data ? `<label class="livebak"><input type="checkbox" id="liveBak"> ${esc(t('live.bak'))}</label>` : ''}
-    <div class="btns two"><button class="btn" type="button" id="liveNo">${esc(t('live.no'))}</button><button class="btn danger" type="button" id="liveYes" ${P.data ? 'disabled' : ''}>${esc(t(P.data ? 'live.yesData' : 'live.yes'))}</button></div></div>`;
+    ${P.data || dosya ? `<label class="livebak"><input type="checkbox" id="liveBak" ${dosya && P.data ? 'checked' : ''}> ${esc(t(dosya ? 'live.bakAuto' : 'live.bak'))}</label>` : ''}
+    <div class="btns two"><button class="btn" type="button" id="liveNo">${esc(t('live.no'))}</button><button class="btn danger" type="button" id="liveYes" ${P.data && !dosya ? 'disabled' : ''}>${esc(t(P.data ? (dosya ? 'live.yesBak' : 'live.yesData') : 'live.yes'))}</button></div></div>`;
 }
-document.addEventListener('change', e => { if (e.target.id === 'liveBak') $('#liveYes').disabled = !e.target.checked; });
+/** Raporun dosyası biliniyorsa yedeği program alır; bilinmiyorsa kullanıcı kendisi alır ve işaretler */
+const deskFile = () => !!(state.desk && !state.desk.why && state.desk.savedAt);
+document.addEventListener('change', e => { if (e.target.id !== 'liveBak') return; const b = $('#liveYes'), P = planNow(state.res); if (!deskFile()) b.disabled = !e.target.checked; else if (P.data) b.textContent = t(e.target.checked ? 'live.yesBak' : 'live.yesData'); });
+/** Silmeden önceki hâl özet için saklanır; sonuç gelince boyut farkıyla tamamlanır */
+const modelBytes = R => R.nodes.reduce((s, n) => s + (n.size || 0), 0);
+function startSum(R, P) { state.live.pre = { name: state.desk ? state.desk.name : '', before: modelBytes(R), queries: P.queries.length, step: t('live.step'), items: P.units.map((u, i) => ({ ...P.items[i], boyut: [...u.members].reduce((a, k) => a + (R.nodes[k].size || 0), 0) })) }; }
+function endSum() { const L = state.live, p = L.pre; L.pre = null; L.sum = p && L.tried && L.tried.kesin && state.res ? { ...p, after: modelBytes(state.res), tried: L.tried, backup: L.tried.yedek || '', at: new Date().toLocaleString(lang === 'tr' ? 'tr-TR' : 'en-GB', { dateStyle: 'long', timeStyle: 'short' }) } : null; }
+document.addEventListener('click', e => { if (!e.target.closest('#liveSum') || !state.live.sum) return; const d = state.live.sum; download(new Blob([cleanupSummary(t, d, sizeText, lang)], { type: 'text/html;charset=utf-8' }), `${asciiName(d.name.replace(/\.(pbix|pbip)$/i, ''))}-${lang === 'tr' ? 'temizlik-ozeti' : 'cleanup-summary'}.html`); });
 function liveHtml(R, plan) {
   const L = state.live, sz = plan.units.reduce((s, u) => s + [...u.members].reduce((a, i) => a + (R.nodes[i].size || 0), 0), 0), all = R.nodes.reduce((s, n) => s + (n.size || 0), 0);
   const gain = sz && all ? `<p class="gain" id="gain">${t('live.gain', { mb: esc(sizeText(sz)), p: esc(Math.max(1, Math.round(100 * sz / all))) })}</p>` : '';
@@ -340,7 +349,7 @@ document.addEventListener('click', e => {
   if (id === 'deskRefresh') { state.live.msg = ''; liveBusy('refresh'); send({ is: 'yenile' }); }
   if (id === 'liveDel') { state.live.ask = true; state.live.msg = state.live.err = ''; renderPanel(); $('#liveNo').focus(); }
   if (id === 'liveNo') { state.live.ask = false; renderPanel(); $('#liveDel').focus(); }
-  if (id === 'liveYes') { const P = planNow(state.res), bak = $('#liveBak'); if (!P.items.length || (bak && !bak.checked)) return; const kontrol = checkQueries(state.res, P, visualQueries(state.res)); liveBusy('delete'); send({ is: 'silDene', ogeler: P.items, sorgular: P.queries, kontrol }); }
+  if (id === 'liveYes') { const P = planNow(state.res), bak = $('#liveBak'); if (!P.items.length || (bak && !bak.checked && !deskFile())) return; const kontrol = checkQueries(state.res, P, visualQueries(state.res)), yedek = deskFile() && !!bak && bak.checked; startSum(state.res, P); liveBusy('delete'); send({ is: 'silDene', ogeler: P.items, sorgular: P.queries, kontrol, yedek }); }
   // Sağlık bulgusunu açık modelde düzeltme: önce yapılacakların tamamı gösterilir, onaydan sonra gönderilir. Değerler maskelenmemiş sonuçtan alınır
   const fix = e.target.closest('[data-fix]'); if (fix) { state.live.fix = fix.dataset.fix; state.live.msg = state.live.err = ''; renderDocBody(); $('#fixNo').focus(); return; }
   if (id === 'fixNo') { const c = state.live.fix; state.live.fix = ''; renderDocBody(); const r = document.querySelector(`[data-rule="${c}"]`); if (r) { r.open = true; r.querySelector('[data-fix]').focus(); } }
@@ -361,7 +370,7 @@ async function onHost(m) {
   if (!m || typeof m !== 'object') return;
   const L = state.live;
   if (m.is === 'sonuc') { const f = waiting.get(m.no); waiting.delete(m.no); if (f) f(m); return; }
-  if (m.is === 'veri') { L.busy = ''; state.doc.run = state.doc.times = state.doc.tests = state.doc.step = null; L.ask = false; L.fix = ''; L.undo = m.geri || 0; L.undoKind = m.geriTur || 'sil'; L.err = ''; state.edit = { ...yeniEdit(), q: state.edit.q }; L.tried = m.deneme || null; L.msg = m.deneme ? (m.deneme.kesin ? t('live.done', { n: m.deneme.oge }) : '') : m.silinen ? t('live.done', { n: m.silinen }) : m.duzelen ? t('fix.done', { n: m.duzelen }) : m.dondu ? t(m.donen === 'duzelt' ? 'fix.undone' : 'live.undone', { n: m.dondu }) : ''; await loadDesktop(m.veri); if (m.silinen || m.deneme || m.dondu) $('#panel').focus({ preventScroll: true }); }
+  if (m.is === 'veri') { L.busy = ''; state.doc.run = state.doc.times = state.doc.tests = state.doc.step = null; L.ask = false; L.fix = ''; L.undo = m.geri || 0; L.undoKind = m.geriTur || 'sil'; L.err = ''; state.edit = { ...yeniEdit(), q: state.edit.q }; L.tried = m.deneme || null; L.msg = m.deneme ? (m.deneme.kesin ? t('live.done', { n: m.deneme.oge }) : '') : m.silinen ? t('live.done', { n: m.silinen }) : m.duzelen ? t('fix.done', { n: m.duzelen }) : m.dondu ? t(m.donen === 'duzelt' ? 'fix.undone' : 'live.undone', { n: m.dondu }) : ''; L.sum = null; await loadDesktop(m.veri); if (m.deneme) { endSum(); renderPanel(); } if (m.silinen || m.deneme || m.dondu) $('#panel').focus({ preventScroll: true }); }
   if (m.is === 'ayar') {
     L.busy = ''; const U = state.setUi; U.msg = U.err = ''; state.desk.ayar = m.metin == null ? null : m.metin;
     if (state.deskX) state.deskX.settings = m.metin == null ? [] : [{ name: m.ad, text: m.metin, files: [...(state.desk.files || []), ...state.setBpa] }];
@@ -644,7 +653,7 @@ async function timeSteps(id) {
 }
 async function timeVisuals() {
   if (!host || state.live.busy) return; const l = visualQueries(state.res).slice(0, 200), T = state.doc.times = { n: l.length, rows: [], busy: true }; working(true);
-  for (const v of l) { if (!T.busy || state.doc.times !== T) break; const r = await ask(v.dax, { cold: true }); T.rows.push({ page: v.page, visual: v.visual, meas: v.meas.map(m => m.name), ms: r.ms, err: r.hata }); if (state.mode === 'doc' && state.doc.tab === 'pages') renderDocBody(); }
+  for (const v of l) { if (!T.busy || state.doc.times !== T) break; let r = await ask(v.dax, { cold: true }); if (r.hata && v.plain !== v.dax) r = await ask(v.plain, { cold: true }); T.rows.push({ page: v.page, visual: v.visual, meas: v.meas.map(m => m.name), ms: r.ms, err: r.hata }); if (state.mode === 'doc' && state.doc.tab === 'pages') renderDocBody(); }
   T.busy = false; working(false);
 }
 async function runTests() {

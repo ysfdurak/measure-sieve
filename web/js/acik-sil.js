@@ -52,5 +52,5 @@ export function checkQueries(R, plan, visuals, extra = 100) {
   const gider = new Set(plan.items.map(x => norm(x.tablo) + '|' + norm(x.ad))), kalir = n => !gider.has(norm(n.table) + '|' + norm(n.name)) && !gider.has(norm(n.table) + '|' + norm(n.table));
   const l = visuals.filter(v => [...v.meas, ...v.cols].every(kalir)), var_ = new Set(l.flatMap(v => v.meas.map(m => m.id)));
   R.nodes.filter(n => n.kind === 'measure' && n.origin === 'model' && !var_.has(n.id) && !CANDIDATE(n.status) && kalir(n)).slice(0, extra).forEach(n => l.push({ id: 'o' + n.id, label: nodeLabel(n), dax: `EVALUATE ROW("v", [${n.name.replace(/]/g, ']]')}])` }));
-  return l.map(v => ({ id: v.id, label: v.label, dax: v.dax }));
+  return l.map(v => ({ id: v.id, label: v.label, dax: v.dax, ...(v.plain && v.plain !== v.dax ? { duz: v.plain } : {}), ...(v.skipped && v.skipped.length ? { eksik: true } : {}) }));
 }
