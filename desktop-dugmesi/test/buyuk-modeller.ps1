@@ -28,13 +28,11 @@ foreach ($x in $modeller) {
     $tanim = Get-ChildItem $kaynak -Recurse -Directory -Filter 'definition' | Where-Object { $_.Parent.Name -like '*.SemanticModel' } | Select-Object -First 1
     if (-not $tanim) { throw 'model klasörü bulunamadı' }
     $proje = $tanim.Parent.Parent.FullName
-    $db = $Tmdl::DeserializeDatabaseFromFolder($tanim.FullName); [System.IO.File]::WriteAllText("$Klasor\$ad.bim", $Json::SerializeDatabase($db), $utf8)
-    & node (Join-Path $test 'buyuk-model.mjs') "$Klasor\$ad.bim" "$Klasor\$ad-dolu.bim" $Satir; if ($LASTEXITCODE) { throw 'dönüştürülemedi' }
-    $yeni = $Json::DeserializeDatabase([System.IO.File]::ReadAllText("$Klasor\$ad-dolu.bim", $utf8)); $yeni.Name = $ad; $yeni.ID = $ad
+    $db = $Tmdl::DeserializeDatabaseFromFolder($tanim.FullName); [System.IO.File]::WriteAllText("$Klasor\$ad.bim", $Json::SerializeDatabase($db, $null), $utf8)
+    & node (Join-Path $test 'buyuk-model.mjs') "$Klasor\$ad.bim" "$Klasor\$ad-dolu.bim" $Satir $ad; if ($LASTEXITCODE) { throw 'dönüştürülemedi' }
     $srv = [Activator]::CreateInstance($Server); $srv.Connect("Data Source=localhost:$port")
     foreach ($e in @($srv.Databases | Where-Object { $_.Name -like 'zor_*' })) { $e.Drop() }
-    $t = Get-Date; [void]$srv.Databases.Add($yeni)
-    $cmd = '{"create":{"database":' + $Json::SerializeDatabase($yeni) + '}}'; $srv.Databases.Remove($yeni); $r = $srv.Execute($cmd)
+    $t = Get-Date; $r = $srv.Execute('{"create":{"database":' + [System.IO.File]::ReadAllText("$Klasor\$ad-dolu.bim", $utf8) + '}}')
     foreach ($q in $r) { foreach ($w in $q.Messages) { Write-Host "  motor: $(([string]$w.Description).Substring(0, [Math]::Min(300, ([string]$w.Description).Length)))" } }
     Write-Host "  model kuruldu: $([int]((Get-Date) - $t).TotalSeconds) sn"; $t = Get-Date
     $r = $srv.Execute('{"refresh":{"type":"full","objects":[{"database":"' + $ad + '"}]}}'); $say = 0

@@ -1,8 +1,8 @@
-// Gerçek bir modelin tanımını (model.bim) sentetik satırlarla doldurur: node buyuk-model.mjs <giriş.bim> <çıkış.bim> [en büyük tablonun satırı]
+// Gerçek bir modelin tanımını (model.bim) sentetik satırlarla doldurur: node buyuk-model.mjs <giriş.bim> <çıkış.bim> [en büyük tablonun satırı] [model adı]
 // Tablolar, sütunlar, ilişkiler, ölçüler, hesap grupları ve roller aynen kalır; yalnız verinin geldiği yer değişir: her tablo,
 // ilişkilerle tutarlı değer üreten bir hesaplanmış tabloya çevrilir. Ölçülerde geçen metinler sütunun değerleri arasına konur ki koşullar boş kalmasın.
 import { readFile, writeFile } from 'node:fs/promises';
-const [giris, cikis, satir = '5000000'] = process.argv.slice(2), BUYUK = +satir;
+const [giris, cikis, satir = '5000000', modelAdi = 'model'] = process.argv.slice(2), BUYUK = +satir;
 const db = JSON.parse((await readFile(giris, 'utf8')).replace(/^\uFEFF/, '')), m = db.model, metin = e => (Array.isArray(e) ? e.join('\n') : String(e || '')), k = (t, c) => (t + '\u0001' + c).toLowerCase(), tirnak = s => '"' + String(s).replace(/"/g, '""') + '"';
 const rel = m.relationships || [], tek = new Set(), cok = new Map(); // tek: "bir" tarafındaki sütun · cok: "çok" tarafı → bağlandığı sütun
 for (const r of rel) { const [a, b] = [[r.fromTable, r.fromColumn], [r.toTable, r.toColumn]]; if ((r.toCardinality || 'one') === 'one') { tek.add(k(...b)); if (!cok.has(k(...a))) cok.set(k(...a), b); } if (r.fromCardinality === 'one') tek.add(k(...a)); }
@@ -21,7 +21,7 @@ function deger(t, c, i) {
   if (tek.has(a)) return anahtar(tip, x);
   const b = cok.get(a); if (b) { const h = sutun.get(k(...b)), n = h ? N.get(h.t.name) || 500 : 500; return anahtar(h ? h.c.dataType : tip, `(MOD(${x} * ${7919 + i * 2}, ${n}) + 1)`); } // 7919 asal: satırlar anahtarlara eşit dağılır
   if (tarihMi(t) && tip === 'int64') { const g = `DATE(2023, 1, ${x})`; if (/year|yıl|ano|année|jahr/.test(ad)) return `YEAR(${g})`; if (/quarter|çeyrek|trimestre/.test(ad)) return `QUARTER(${g})`; if (/month|ay\b|mes|mois/.test(ad)) return `MONTH(${g})`; if (/day|gün|dia|jour/.test(ad)) return `DAY(${g})`; }
-  if (tip === 'string') { const l = [...s, ...Array.from({ length: Math.max(3, 30 - s.length) }, (_, j) => `${c.name.slice(0, 12)} ${j + 1}`)]; return `SWITCH(MOD(${x} * ${31 + i}, ${l.length}), ${l.slice(0, -1).map((v, j) => `${j}, ${tirnak(v)}`).join(', ')}, ${tirnak(l.at(-1))})`; }
+  if (tip === 'string') { const l = [...s, ...Array.from({ length: Math.max(3, 30 - s.length) }, (_, j) => `${c.name.slice(0, 12)} ${j + 1}`)]; return `SWITCH(MOD(INT(${x} / ${1 + (i % 7)}) + ${i}, ${l.length}), ${l.slice(0, -1).map((v, j) => `${j}, ${tirnak(v)}`).join(', ')}, ${tirnak(l.at(-1))})`; }
   if (tip === 'dateTime') return `DATE(2023, 1, 1) + MOD(${x} * ${13 + i}, 1461)`;
   if (tip === 'boolean') return `MOD(${x} * ${3 + i}, 3) = 0`;
   if (tip === 'int64') { const u = s.filter(v => /^-?\d+$/.test(v)); return u.length > 1 ? `SWITCH(MOD(${x}, ${u.length}), ${u.slice(0, -1).map((v, j) => `${j}, ${v}`).join(', ')}, ${u.at(-1)})` : `MOD(${x} * ${7919 + i * 6}, 1000)`; }
@@ -44,5 +44,5 @@ for (const t of m.tables) {
 for (const r of rel) { const a = sutun.get(k(r.fromTable, r.fromColumn)), b = sutun.get(k(r.toTable, r.toColumn)); if (a && b && a.c.type === 'calculatedTableColumn') a.c.dataType = b.c.dataType; for (const x of ['annotations', 'changedProperties', 'relyOnReferentialIntegrity', 'joinOnDateBehavior']) delete r[x]; }
 delete m.expressions; delete m.dataSources; delete m.annotations; delete m.queryGroups; delete m.cultures; delete m.perspectives; delete m.defaultPowerBIDataSourceVersion; delete m.sourceQueryCulture; delete m.bindingInfoCollection;
 for (const r of m.roles || []) { delete r.members; delete r.annotations; }
-m.defaultMode = 'import'; await writeFile(cikis, JSON.stringify(db));
+m.defaultMode = 'import'; db.name = modelAdi; delete db.id; await writeFile(cikis, JSON.stringify(db));
 console.log(`Model: ${m.tables.length} tablo, ${rel.length} ilişki, ${m.tables.reduce((a, t) => a + (t.measures || []).length, 0)} ölçü, ${(m.roles || []).length} rol; ${toplam.toLocaleString('tr-TR')} satır üretilecek, en büyük tablo ${olgu[0] ? olgu[0].name : '-'} (${BUYUK.toLocaleString('tr-TR')})`);
