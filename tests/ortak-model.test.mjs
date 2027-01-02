@@ -45,3 +45,9 @@ test('görseli olan tek raporda sonuç değişmez; kopya çıktısı başka rapo
   const s = await call('temiz_kopya_olustur', { yol: yol['tek.pbit'] });
   assert.match(s, /removed \(1\): Satis\[Eski\]/); assert.match(s, /Yalnız 1 rapor okundu/);
 }));
+
+test('soyagaci: boş ya da yalnız boşluk olan ad reddedilir, dolu ad çalışır', async () => dene({ 'tek.pbit': await pbit(sayfa(kart('Ciro'))) }, async (call, yol) => {
+  for (const ad of ['', '   ']) assert.match(await call('soyagaci', { yollar: [yol['tek.pbit']], ad }), /^Ad verilmedi/);
+  assert.match(await call('soyagaci', { yollar: [yol['tek.pbit']], ad: '[]' }), /bulunamadı/);
+  assert.match(await call('soyagaci', { yollar: [yol['tek.pbit']], ad: 'Ciro' }), /Ciro/);
+}));

@@ -1,5 +1,13 @@
 # Sürüm notları
 
+## Yayınlanmadı
+
+- MCP `soyagaci` boş ad verilince rastgele bir tablonun zincirini döndürmez, ad ister.
+- 20.000'den fazla dosyalı klasörde komut satırı ve MCP çökmez; klasörün neden okunmadığını ve ne seçileceğini yazar.
+- Power Query kaynağı `source =` satırından bir düzey içeride yazılmış modeller artık tam okunur. Microsoft'un TMDL belgesindeki örnek de böyledir; önceden "model tam okunamadı" denip kullanım sonucu bekletiliyordu.
+- **English.** Models whose Power Query source is indented one level below `source =`, as in Microsoft's TMDL documentation, are now read in full.
+- **English.** The MCP `soyagaci` tool asks for a name instead of returning the chain of a random table.
+- **English.** In a folder with more than 20,000 files the command line and the MCP server no longer crash; they say why the folder was not read.
 ## 1.12.0 · 2 Ocak 2027
 
 **Ölçüyü Power BI Desktop penceresinden, açık raporda adım adım hesaplat.**

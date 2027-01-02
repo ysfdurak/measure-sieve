@@ -174,6 +174,7 @@ server.registerTool('oge_detayi', {
 /** Soyağacı başlangıcını adından bulur: measure/sütun, tablo, kaynak konumu ya da görsel ("Sayfa › Başlık"). */
 function findStart(x, L, t, ad) {
   const s = ad.trim(), m = /^'?(.*?)'?\[(.+)\]$/.exec(s);
+  if (!s) return null; // boş ad ilk tablonun zincirini döndürüyordu
   const tb = m ? m[1] : null, nm = m ? m[2] : s.replace(/^\[|\]$/g, '');
   const node = x.nodes.find(n => n.origin !== 'reportOnly' && norm(n.name) === norm(nm) && (tb ? norm(n.table) === norm(tb) : n.kind === 'measure'))
     || (!tb && x.nodes.find(n => n.origin !== 'reportOnly' && norm(n.name) === norm(nm)));
@@ -197,6 +198,7 @@ server.registerTool('soyagaci', {
   const t = makeT(dil || 'tr'), r = await load(yollar), x = pickView(r, model);
   if (!x) return text(errorNotes(t, r).join('\n') || 'Model bulunamadı.');
   if (!x.hasModel) return text(t('doc.noModel'));
+  if (!ad.trim()) return text('Ad verilmedi: ölçü, sütun, tablo, kaynak ya da görsel adı yazın. / No name given: provide a measure, column, table, source or visual.');
   const L = buildLineage(x), start = findStart(x, L, t, ad);
   if (!start) return text(`"${ad}" bulunamadı / not found.`);
   const c = chainFor(x, L, start), lines = [];

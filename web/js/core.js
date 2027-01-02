@@ -570,18 +570,19 @@ const TMDL_TABLE = /^(createOrReplace\s+)?(ref\s+)?table\s+[^:=\s]/;
 export function tmdlOdd(lines, lowerPath = '', endsWithNewline = true, ctx = null) {
   const odd = [], cut = s => { s = s.trim(); return s.length > 28 ? s.slice(0, 28) + '…' : s; };
   // prev: bir önceki dolu satırın düzeyi (-1: henüz nesne açılmadı). expr: içinde bulunulan "ad = ifade" başlığının düzeyi;
-  // ifadenin devam satırları başlıktan en az iki düzey içeridedir ve girintileri serbesttir.
+  // ifadenin devam satırları başlıktan en az iki düzey içeridedir ve girintileri serbesttir. "source =" gibi ayarın altında başka ayar olmaz: orada bir düzey yeter
+  // (Microsoft'un TMDL belgesindeki örnek böyle yazılmıştır; 2 Ocak 2027).
   // leaf: önceki satır "ad: değer" ayar satırı ya da ek açıklamaydı (annotation); bunların çocuğu olmaz.
   // props: her düzeyde, içinde bulunulan nesnenin o ana kadar görülen ayarları.
   const props = [];
-  let fence = false, last = -1, prev = -1, expr = null, leaf = false, inTable = false;
+  let fence = false, last = -1, prev = -1, expr = null, pay = 1, leaf = false, inTable = false;
   lines.forEach((l, i) => {
     const t = l.trim(), ticks = (l.match(/```/g) || []).length;
     if (t) last = i;
     if (tmdlOddLine(l, fence)) odd.push({ line: i + 1, text: cut(l), why: TMDL_CONFLICT.test(l) ? 'conflict' : 'line' });
     else if (!fence && t && !t.startsWith('///')) {
       const ind = indentOf(l);
-      if (expr !== null && ind <= expr + 1) expr = null;
+      if (expr !== null && ind <= expr + pay) expr = null;
       if (ind === 0) inTable = TMDL_TABLE.test(t);   // çeviri ve perspektif dosyalarında "table", "column" başka düzeylerde olur
       const lv = expr !== null || !inTable ? null : /^(measure|column|partition|hierarchy|calculationGroup)(\s+[^:=\s]|$)/.test(t) ? 1 : TMDL_TABLE.test(t) ? 0 : null;
       // Sahipsiz ya da yeri kaymış satır: çocuğu olamayacak bir satırın altında, ya da tablo nesnesi (ölçü, sütun, bölüm) yanlış düzeyde
@@ -591,7 +592,7 @@ export function tmdlOdd(lines, lowerPath = '', endsWithNewline = true, ctx = nul
         const p = /^([A-Za-z]\w*)\s*:/.exec(t);
         if (p && !TMDL_MULTI.test(p[1])) { const seen = props[ind] = props[ind] || new Set(); if (seen.has(p[1])) odd.push({ line: i + 1, text: cut(l), why: 'repeat' }); seen.add(p[1]); }
       }
-      if (expr === null) { prev = ind; leaf = /^[A-Za-z]\w*\s*:/.test(t) || TMDL_SKIP.test(t); if (TMDL_ASSIGN.test(t) || /=\s*(```.*)?$/.test(t)) expr = ind; }
+      if (expr === null) { prev = ind; leaf = /^[A-Za-z]\w*\s*:/.test(t) || TMDL_SKIP.test(t); if (TMDL_ASSIGN.test(t) || /=\s*(```.*)?$/.test(t)) { expr = ind; pay = /^source\s*=\s*$/.test(t) ? 0 : 1; } }
     }
     if (ticks % 2 === 1) fence = !fence;
   });
@@ -1069,15 +1070,20 @@ const stem = s => s.replace(/\.(semanticmodel|dataset|report|pbix|pbit|pbip|zip|
 
 /** Copilot/VerifiedAnswers altındaki görsel tanımları. Okunamayan dosya "kullanılmıyor" dedirtmez: modelin okunmayan parçası sayılır. */
 async function readCopilot(model, key, es) {
-  const dir = (key ? key + '/' : '') + 'copilot/verifiedanswers/'; model.copilot = [];
-  const mine = es.filter(e => e.path.toLowerCase().startsWith(dir) && /\.json$/i.test(e.path)), byAnswer = new Map();
-  for (const e of mine) {
-    const rest = e.path.slice(dir.length).split('/'), id = rest.length > 2 ? rest[1] : rest[0];
-    let j = null; try { j = parseJson(decode(await e.read())); } catch (err) { model.unread.push(e.path.slice(key ? key.length + 1 : 0)); continue; }
+  const dir = (key ? key + '/' : '') + 'copilot/verifiedanswers/', files = [];
+  for (const e of es.filter(e => e.path.toLowerCase().startsWith(dir) && /\.json$/i.test(e.path))) { let text = null; try { text = decode(await e.read()); } catch (err) { text = null; } files.push({ rest: e.path.slice(dir.length), path: e.path.slice(key ? key.length + 1 : 0), text }); }
+  copilotFromTexts(model, files);
+}
+/** Metni elde olan dosyalardan aynı okuma (Sorgu Haritası da bunu kullanır). files: [{ rest: 'verifiedanswers' altındaki yol, path, text | null }] */
+export function copilotFromTexts(model, files) {
+  const byAnswer = new Map(); model.copilot = []; model.unread = model.unread || [];
+  for (const f of files) {
+    const rest = f.rest.split('/'), id = rest.length > 2 ? rest[1] : rest[0];
+    let j = null; try { j = parseJson(f.text); } catch (err) { j = null; } if (f.text == null || j == null) { model.unread.push(f.path); continue; }
     if (!byAnswer.has(id)) byAnswer.set(id, { name: '', reps: [] });
     const a = byAnswer.get(id), rep = newReport('Copilot'); walk(j, { page: null, state: 'normal', visual: null, kind: null }, rep, {}); a.reps.push(rep);
     if (!a.name && j && typeof j === 'object') a.name = [j.displayName, j.name, Array.isArray(j.triggers) && (typeof j.triggers[0] === 'string' ? j.triggers[0] : null)].find(x => typeof x === 'string' && x.trim()) || '';
-    if (rep.unread.length) model.unread.push(e.path.slice(key ? key.length + 1 : 0));
+    if (rep.unread.length) model.unread.push(f.path);
   }
   byAnswer.forEach((a, id) => { const refs = a.reps.flatMap(r => r.refs); if (refs.length) model.copilot.push({ name: a.name || id, refs }); });
 }
