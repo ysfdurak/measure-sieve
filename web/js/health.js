@@ -1,26 +1,27 @@
-// Measure Sieve · Model sağlığı: modelin tanımından kesin anlaşılan ve ne yapılacağı belli olan 111 kural.
+// Measure Sieve · Model sağlığı: modelin tanımından kesin anlaşılan ve ne yapılacağı belli olan 121 kural.
 // Kural eklerken: yargı isteyen (ad biçimi, sayı biçimi) kural girmez; bulgu "şu öğede şunu yap" diye bitmelidir.
 // Veri satırı okunmaz. Metinler i18n.js'de: hl.<kod> (ne), hl.<kod>.why (neden, ne yapmalı).
 import { norm, tokenizeDax, scanM, stripM } from './core.js';
 import { isSecretName, MASK } from './redact.js';
 import { daxMistakes, conditions, queryMistakes } from './is-hatasi.js';
+import { zeroDivide, dateMistakes, lookupMistakes, refStyle, countsRows } from './formul-riski.js';
 
 export const HEALTH_GROUPS = ['number', 'source', 'dax', 'size', 'report', 'tidy'];
 export const HEALTH_RULES = [
   ['relType', 'number'], ['inactiveNever', 'number'], ['userelRls', 'number'], ['sumId', 'number'], ['monthSort', 'number'],
   ['switchOrder', 'number'], ['sameBranch', 'number'], ['rankTable', 'number'], ['eqBlank', 'number'], ['avgRatio', 'number'], ['tiFactDate', 'number'], ['hardYear', 'number'], ['dateText', 'number'], ['todayCol', 'number'], ['m2m', 'number'], ['bidi', 'number'], ['rlsUser', 'number'],
   // İş hatası grubu (1.11.0): is-hatasi.js
-  ['neverTrue', 'number'], ['alwaysTrue', 'number'], ['deadBranch', 'number'], ['sameResult', 'number'], ['sameSides', 'number'], ['growthBase', 'number'], ['varInCalc', 'number'], ['sumInIter', 'number'], ['sumProduct', 'number'], ['wrongReturn', 'number'], ['periodName', 'number'], ['countFact', 'number'], ['pctTwice', 'number'], ['rangeGap', 'number'], ['sortWrong', 'number'], ['fixedDays', 'number'],
+  ['neverTrue', 'number'], ['alwaysTrue', 'number'], ['deadBranch', 'number'], ['sameResult', 'number'], ['sameSides', 'number'], ['growthBase', 'number'], ['varInCalc', 'number'], ['sumInIter', 'number'], ['sumProduct', 'number'], ['wrongReturn', 'number'], ['periodName', 'number'], ['countFact', 'number'], ['pctTwice', 'number'], ['rangeGap', 'number'], ['sortWrong', 'number'], ['fixedDays', 'number'], ['leapDay', 'number'], ['lookupBidi', 'number'],
   ['oneMinus', 'number'], ['dateMark', 'number'], ['deadSlicer', 'number'], ['mapCategory', 'number'], ['missingKey', 'number'], ['m2mRls', 'number'],
   ['sortDistinct', 'number'], ['refreshRange', 'number'], ['fixedDate', 'number'],
   ['mSecret', 'source'], ['dynSource', 'source'], ['scriptQuery', 'source'], ['oldExcel', 'source'], ['firstN', 'source'], ['dropErrors', 'source'], ['localPath', 'source'], ['devSource', 'source'], ['privacyOff', 'source'], ['unusedQuery', 'source'], ['pivotMonths', 'source'], ['skippedStep', 'source'],
-  ['divide', 'dax'], ['iferror', 'dax'], ['searchNoAlt', 'dax'], ['lookupRel', 'dax'], ['filterTable', 'dax'], ['filterMeasure', 'dax'], ['intersectRel', 'dax'], ['summarizeExt', 'dax'], ['repeatRef', 'dax'], ['formatMeasure', 'dax'], ['evalLog', 'dax'], ['rlsText', 'dax'], ['dqTime', 'dax'],
+  ['divide', 'dax'], ['iferror', 'dax'], ['searchNoAlt', 'dax'], ['lookupRel', 'dax'], ['lookupIferror', 'dax'], ['lookupDq', 'dax'], ['filterTable', 'dax'], ['filterMeasure', 'dax'], ['intersectRel', 'dax'], ['summarizeExt', 'dax'], ['repeatRef', 'dax'], ['formatMeasure', 'dax'], ['evalLog', 'dax'], ['rlsText', 'dax'], ['dqTime', 'dax'],
   ['autoDate', 'size'], ['relatedCol', 'size'], ['calcColMeasure', 'size'], ['sameColumn', 'size'], ['bidiLarge', 'size'], ['longText', 'size'], ['dateAndTime', 'size'], ['wildDate', 'size'], ['bigTable', 'size'], ['textKey', 'size'], ['manyCalcCols', 'size'], ['dqNoAgg', 'size'], ['sameQuery', 'size'],
-  ['deadButton', 'report'], ['deadBookmark', 'report'], ['openPage', 'report'], ['pinnedYear', 'report'], ['emptyVisual', 'report'], ['cutVisual', 'report'], ['manyVisuals', 'report'], ['offPage', 'report'], ['popupPage', 'report'], ['noData', 'report'], ['unusedVisual', 'report'], ['noFormat', 'report'], ['noCalendar', 'report'],
+  ['deadButton', 'report'], ['deadBookmark', 'report'], ['openPage', 'report'], ['pinnedYear', 'report'], ['emptyVisual', 'report'], ['slicerSearch', 'report'], ['lowContrast', 'report'], ['cutVisual', 'report'], ['manyVisuals', 'report'], ['offPage', 'report'], ['popupPage', 'report'], ['noData', 'report'], ['unusedVisual', 'report'], ['noFormat', 'report'], ['noCalendar', 'report'],
   // Düzen: önceliği düşük, en sona yazılır (1.217 gerçek modelde bulguların çoğu buradaydı ve asıl riski gizliyordu)
-  ['unusedVar', 'tidy'], ['doubleCol', 'tidy'], ['wrapper', 'tidy'], ['plusZero', 'tidy'], ['visibleKey', 'tidy'], ['hiddenSpace', 'tidy'], ['sameFormula', 'tidy'], ['extCase', 'tidy'], ['snowflake', 'tidy'], ['emptyCalcGroup', 'tidy'], ['noDesc', 'tidy'], ['noAlt', 'tidy'],
+  ['unusedVar', 'tidy'], ['countRows', 'tidy'], ['refStyle', 'tidy'], ['unusedFunc', 'tidy'], ['doubleCol', 'tidy'], ['wrapper', 'tidy'], ['plusZero', 'tidy'], ['visibleKey', 'tidy'], ['hiddenSpace', 'tidy'], ['sameFormula', 'tidy'], ['extCase', 'tidy'], ['snowflake', 'tidy'], ['emptyCalcGroup', 'tidy'], ['noDesc', 'tidy'], ['noAlt', 'tidy'],
   // Rapor sınırları (1.10.0): PBI Inspector'ın varsayılan eşikleri; tercih olduğu için düzen başlığında, sayfa başına tek satır
-  ['manyPages', 'tidy'], ['crowdedVisual', 'tidy'], ['manyTopN', 'tidy'], ['manyAdvanced', 'tidy'], ['tallPage', 'tidy'], ['ownColor', 'tidy']
+  ['manyPages', 'tidy'], ['crowdedVisual', 'tidy'], ['manyTopN', 'tidy'], ['manyAdvanced', 'tidy'], ['tallPage', 'tidy'], ['ownColor', 'tidy'], ['hiddenData', 'tidy']
 ];
 const NUMERIC = new Set(['int64', 'double', 'decimal']);
 // Son sözcüğü bunlardan biri olan sayı bir kimlik ya da dönemdir: toplamı anlamsızdır
@@ -139,6 +140,8 @@ const HIDDEN_CHAR = /^\s|\s$|[\u0000-\u001f\u00a0\u200b-\u200f\ufeff]/;
 function atoms(expr) {
   const out = [];
   for (const k of code(expr)) {
+    // RETURN [Ciro]: RETURN bir tablo adı değildir
+    if (k.t === 'ref' && !k.quoted && /^(?:RETURN|IN|NOT|AND|OR)$/i.test(k.table || '')) { out.push({ k: 'word', v: k.table, u: k.table.toUpperCase() }, { k: 'ref', v: `[${k.name}]`, table: null, name: k.name }); continue; }
     if (k.t !== 'text') { out.push({ k: k.t, v: k.v, val: k.val, table: k.table, name: k.name }); continue; }
     for (const m of k.v.matchAll(/([\p{L}_][\p{L}\p{N}_.]*)|(\d+(?:\.\d+)?)|(<>|<=|>=|==|&&|\|\||[^\s])/gu)) out.push(m[1] ? { k: 'word', v: m[1], u: m[1].toUpperCase() } : m[2] ? { k: 'num', v: m[2] } : { k: 'op', v: m[3] });
   }
@@ -156,19 +159,6 @@ function argsOf(a, i) {
     if (d === 1 && isOp(x, ',')) out.push([]); else out[out.length - 1].push(x);
   }
   return null;
-}
-/**
- * Sıfır olabilecek bir değere "/" ile bölme. Güvenli sayılanlar: sayıya bölmek, takvim işlevleri (MONTH … sıfır vermez),
- * formülün kendisinin sıfıra karşı sınadığı değer (IF ( t = 0, BLANK(), a / t )).
- */
-function dividesByValue(a) {
-  const key = x => x && (x.k === 'word' || x.k === 'ref') ? norm(x.v) : null, checked = new Set();
-  a.forEach((x, i) => { if (x.k === 'num' && +x.v === 0 && a[i - 1] && /^(?:=|==|<>|>|<=)$/.test(a[i - 1].v) && key(a[i - 2])) checked.add(key(a[i - 2])); });
-  return a.some((x, i) => {
-    if (!isOp(x, '/')) return false; const b = a[i + 1]; if (!b || b.k === 'num') return false;
-    if (b.k === 'word' && isOp(a[i + 2], '(')) return !/^(?:MONTH|YEAR|DAY|QUARTER|WEEKNUM|WEEKDAY|PI|EXP)$/.test(b.u);
-    return !checked.has(key(b));
-  });
 }
 const textOf = a => a.map(x => (x.k === 'string' ? x.v : x.v.toLowerCase())).join(' ');
 /** FIND("_", x & "_"): aranan parça metnin sonuna eklenmiş, bulunamama hatası olamaz */
@@ -299,6 +289,7 @@ export function modelHealth(R) {
   (R.roles || []).forEach(r => { const a = atoms(r.expr); if (a.some((x, i) => { if (!(x.k === 'word' && /^(?:LEFT|RIGHT|MID|UPPER|LOWER|FIND|SEARCH|SUBSTITUTE|CONTAINSSTRING)$/.test(x.u))) return false; const p = argsOf(a, i); return !!p && p.args.some(g => g.some(z => z.k === 'ref')); })) add('rlsText', r.name); });
   // ---- İş hatası grubu: ölçü, hesaplanan sütun, hesaplama öğesi, hesaplanan tablo ve satır güvenliği koşulu
   const parsed = new Map(), measureExpr = ad => { const k = norm(ad); if (!parsed.has(k)) { const m = nodes.find(o => o.kind === 'measure' && norm(o.name) === k); parsed.set(k, m ? atoms(m.expr) : null); } return parsed.get(k); };
+  const colNames = new Set(nodes.filter(n => n.kind === 'column').map(n => norm(n.name)));
   const allNames = () => nodes.filter(n => n.kind === 'measure').map(n => n.name);
   const dimOf = (t, c) => { const r = on.find(q => q.fromCard === 'many' && q.toCard === 'one' && norm(q.fromTable) === norm(t) && norm(q.fromColumn) === norm(c)); return r ? r.toTable : null; };
   const proof = (who, v) => `${who}: ${typeof v === 'string' ? v : v.f ? `${v.n} ≠ ${v.f}` : `${v.a} → ${v.b}`}`;
@@ -323,6 +314,8 @@ export function modelHealth(R) {
         if (/^CALCULATE(?:TABLE)?$/.test(f)) g.slice(1).forEach(y => {
           if (!(y[0] && y[0].k === 'word' && y[0].u === 'FILTER')) return;
           const q = argsOf(y, 0), t = q && q.args.length === 2 && q.end === y.length - 1 ? tableOnly(q.args[0], tables) : null; if (!t) return;
+          // Hesaplanan başka bir tablo: FILTER(Satış, …) ilişkideki tabloları da süzer, sütun süzgeci süzmez; aynı şey değildir
+          const own = (g[0] || []).filter(z => (z.k === 'ref' && z.table && tables.has(norm(z.table))) || z.k === 'table' || (z.k === 'word' && tables.has(norm(z.v)))).map(z => norm(z.table || z.v)); if (own.length && own.every(z => z !== norm(t.name))) return;
           const refs = q.args[1].filter(z => z.k === 'ref'); if (refs.length && refs.every(z => z.table && norm(z.table) === norm(t.name) && !nodes.some(o => o.kind === 'measure' && norm(o.name) === norm(z.name))) && !q.args[1].some(z => z.k === 'word' && /^(?:CALCULATE|MAX|MIN|SUM|EARLIER|RELATED|COUNTROWS)$/.test(z.u))) say('filterTable');
         });
         if (isM && TI.test(f) && directNames.size) { const c = ((/^TOTAL/.test(f) ? g[1] : g[0]) || [])[0]; if (c && c.k === 'ref' && c.table && directNames.has(norm(c.table))) say('dqTime', { m: label(n), c: `${c.table}[${c.name}]` }); }
@@ -342,8 +335,8 @@ export function modelHealth(R) {
       if (x.k === 'op' && (x.v === '=' || x.v === '<>') && a[i + 1] && a[i + 1].k === 'word' && a[i + 1].u === 'BLANK' && a[i - 1] && a[i - 1].k === 'ref' && numeric(a[i - 1]) && !a.some((z, q) => z.k === 'num' && +z.v === 0 && a[q - 1] && /^(?:=|==|<>|>)$/.test(a[q - 1].v) && a[q - 2] && a[q - 2].k === 'ref' && norm(a[q - 2].name) === norm(a[i - 1].name))) say('eqBlank');
       if (isM && x.k === 'ref' && YEAR.test(words(x.name).pop() || '') && a[i + 1] && /^==?$/.test(a[i + 1].v) && a[i + 2] && a[i + 2].k === 'num' && /^20\d\d$/.test(a[i + 2].v) && !new RegExp(`${a[i + 2].v}|(?<!\\d)${a[i + 2].v.slice(2)}(?!\\d)`).test(n.name)) say('hardYear', { m: label(n), y: a[i + 2].v });
     });
-    // Hesaplanan sütunda LOOKUPVALUE ( Ürün[Ad], Ürün[Kod], Satış[ÜrünKodu] ): etkin ilişki zaten bu iki sütun arasında
-    if (!isM) a.forEach((x, i) => { const g = x.k === 'word' && x.u === 'LOOKUPVALUE' ? argsOf(a, i) : null; if (!g || g.args.length !== 3 || g.args.some(y => y.length !== 1 || y[0].k !== 'ref')) return; const [r, k, v] = g.args.map(y => y[0]); if (k.table && norm(r.table) === norm(k.table) && norm(v.table || n.table) === norm(n.table) && on.some(q => q.fromCard === 'many' && q.toCard === 'one' && norm(q.fromTable) === norm(n.table) && norm(q.fromColumn) === norm(v.name) && norm(q.toTable) === norm(k.table) && norm(q.toColumn) === norm(k.name))) say('lookupRel', proof(label(n), `RELATED(${r.v})`)); });
+    lookupMistakes(a, { own: isM ? null : n.table, direct: !isM && directNames.has(norm(n.table)), rels: on }, (k, v) => say(k, v ? proof(label(n), v) : label(n)));
+    dateMistakes(a, { isDate: x => { const c = x.table || !isM ? col(x.table || n.table, x.name) : null; return !!c && c.dataType === 'dateTime'; } }, (k, v) => say(k, proof(label(n), v)));
     daxMistakes(a, { name: n.name, format: n.format, isMeasure: isM, measureExpr, dimOf, measures: allNames }, (k, v) => say(k, proof(label(n), v)));
     if (!isM) return;
     const f0 = a[0].k === 'word' && a[0].u === 'FORMAT' ? argsOf(a, 0) : null; if (f0 && f0.end === a.length - 1 && !LABEL.test(n.name) && !DATE_FORMAT.test(((f0.args[1] || [])[0] || {}).val || '')) say('formatMeasure');
@@ -352,6 +345,8 @@ export function modelHealth(R) {
     // Oran ya da ortalama, biçimi yazılmamış ve görselde: 0,1834527 diye çıkar
     if (n.origin === 'model' && !n.format && !(n.more && n.more.format) && n.usages.some(u => u.kind === 'field') && !textual(n) && !a.some(x => x.k === 'word' && /^(?:FORMAT|ROUND|ROUNDUP|ROUNDDOWN|INT|MROUND|CONCATENATEX|SELECTEDVALUE|LASTDATE|FIRSTDATE)$/.test(x.u)) && (a.some(x => isOp(x, '/')) || a.some(x => x.k === 'word' && /^(?:DIVIDE|AVERAGE|AVERAGEX)$/.test(x.u)))) say('noFormat');
     if (a.length > 2 && a[a.length - 1].k === 'num' && +a[a.length - 1].v === 0 && isOp(a[a.length - 2], '+')) say('plusZero');
+    if (countsRows(a)) say('countRows');
+    { const s = refStyle(a, { isColumn: x => colNames.has(norm(x)), isMeasure: x => !!measureExpr(x), hasColumn: (t, x) => !!col(t, x) }); if (s.length) say('refStyle', proof(label(n), s.slice(0, 3).join(', '))); }
     const count = new Map(), other = new Set(); // CALCULATE ve satır gezen işlevlerin içi başka bağlamda hesaplanır, tekrar değildir
     a.forEach((x, i) => { if (x.k === 'word' && PER_ROW.test(x.u)) { const p = argsOf(a, i); if (p) for (let j = i; j < p.end; j++) other.add(j); } });
     a.forEach((x, i) => { if (x.k === 'ref' && !other.has(i) && measureOf(x)) count.set(norm(x.name), (count.get(norm(x.name)) || 0) + 1); });
@@ -382,13 +377,20 @@ export function modelHealth(R) {
   ex.forEach(e => { const own = scanM(e.expr || '').refs; own.forEach(v => { if (v !== e.name) refs.add(v); }); });
   ex.forEach(e => { if (!refs.has(e.name) && !e.valuesColumn && !/^Range(?:Start|End)$/.test(e.name)) add('unusedQuery', e.name); });
 
+  // Modelde tanımlı ama hiçbir formülün, hesaplama öğesinin, rolün ya da başka işlevin çağırmadığı kullanıcı işlevi
+  if ((R.functions || []).length && !(R.modelUnread || []).length) {
+    const calledIn = (x, own) => code(String(x || '')).filter(k => k.t === 'text').map(k => k.v).join(' ').match(/[\p{L}_][\p{L}\p{N}_.]*(?=\s*\()/gu)?.filter(v => norm(v) !== own).map(norm) || [], called = new Set();
+    nodes.forEach(n => calledIn(n.expr).concat(calledIn(n.extras)).forEach(v => called.add(v))); user.forEach(t => [t.expr, ...(t.calcItems || []).flatMap(c => [c.expr, c.format])].forEach(x => calledIn(x).forEach(v => called.add(v)))); (R.roles || []).forEach(r => calledIn(r.expr).forEach(v => called.add(v)));
+    R.functions.forEach(f => calledIn(f.expr, norm(f.name)).forEach(v => called.add(v))); R.functions.forEach(f => { if (!called.has(norm(f.name))) add('unusedFunc', f.name); });
+  }
+
   (R.duplicates || []).forEach(g => add('sameFormula', g.map(i => label(R.nodes[i])).join(' = '), g[0]));
 
   measures.forEach(m => {
     if (!m.expr) return;
     const t = code(m.expr);
-    if (dividesByValue(atoms(m.expr))) add('divide', label(m), m.id);
-    if (calls(t, /\bIFERROR\s*\(/i)) add('iferror', label(m), m.id);
+    if (zeroDivide(atoms(m.expr))) add('divide', label(m), m.id);
+    if (calls(t, /\bIF?S?ERROR\s*\(/i)) add('iferror', label(m), m.id);
     if (calls(t, /\bEVALUATEANDLOG\s*\(/i)) add('evalLog', label(m), m.id);
     const solid = t.filter(k => k.t !== 'text' || k.v.trim());
     if (solid.length === 1 && solid[0].t === 'ref' && [...m.uses].some(i => R.nodes[i].kind === 'measure')) add('wrapper', `${label(m)} = [${solid[0].name}]`, m.id);
@@ -397,6 +399,9 @@ export function modelHealth(R) {
     (r.navBad || []).forEach(o => add(o.code, o.code === 'deadButton' ? { page: o.page, title: (o.visual && o.visual.title) || '', type: o.type, why: o.why } : { title: o.title || '', page: o.page || '', why: o.why }));
     { const Y = new Date().getFullYear(); (r.pinned || []).filter(o => o.year <= Y && o.year >= Y - 2).forEach(o => add('pinnedYear', { page: o.page, col: o.col, year: String(o.year), why: o.page ? 'page' : 'report' })); }
     (r.bare || []).forEach(o => add('emptyVisual', { page: o.page, type: o.type, title: o.title }));
+    (r.search || []).forEach(o => add('slicerSearch', { page: o.page, type: o.type, title: o.title }));
+    (r.faint || []).forEach(o => add('lowContrast', { page: o.page, type: o.type, title: o.title, r: o.r }));
+    (r.hid || []).forEach(o => add('hiddenData', { page: o.page, type: o.type, title: o.title }));
     (r.cut || []).forEach(o => add('cutVisual', { page: o.page, type: o.type, title: o.title, pct: o.pct }));
     // Alternatif metin: hiç yazılmamış raporda tek satır, yazılmaya başlanmış raporda eksik kalan sayfalar
     { const s = Object.entries(r.alt || {}), n = s.reduce((a, [, x]) => a + x.n, 0), ok = s.reduce((a, [, x]) => a + x.ok, 0); if (n && !ok) add('noAlt', { why: 'none', report: r.name, n }); else s.filter(([, x]) => x.ok < x.n).forEach(([page, x]) => add('noAlt', { why: 'page', page, n: x.n - x.ok })); }

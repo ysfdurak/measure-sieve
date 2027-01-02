@@ -2,6 +2,7 @@
 // Kaynak: kopyalanıp yarısı değiştirilmeyen dal, ters yazılan bağlaç, yanlış payda, atlanan sorgu adımı gibi günlük hatalar.
 // İlke: bulgu formülün kendi yazısından kanıtlanır; "olabilir" düzeyinde kalan kalıp girmez. Veri okunmaz.
 import { norm } from './core.js';
+import { scopes } from './formul-riski.js';
 
 const isOp = (x, v) => !!x && x.k === 'op' && x.v === v, isWord = (x, re) => !!x && x.k === 'word' && re.test(x.u);
 const text = a => a.map(x => (x.v === undefined ? '' : String(x.v))).join(' ').toLowerCase();
@@ -94,7 +95,7 @@ export function daxMistakes(a, c, f) {
   a.forEach((x, i) => { if (isWord(x, /^VAR$/) && a[i + 1] && a[i + 1].k === 'word' && isOp(a[i + 2], '=')) { const k = a[i + 1].u; if (vars.has(k)) twice.add(k); let d = 0, j = i + 3; for (; j < a.length; j++) { const y = a[j]; if (y.k === 'op' && /^[({]$/.test(y.v)) d++; else if (y.k === 'op' && /^[)}]$/.test(y.v)) { if (--d < 0) break; } else if (!d && isWord(y, /^(?:VAR|RETURN)$/)) break; } vars.set(k, a.slice(i + 3, j)); decl.push({ k, v: a[i + 1].v, i }); } });
   // ---- Değişkenler
   const used = k => a.filter((x, i) => x.k === 'word' && x.u === k && !(isWord(a[i - 1], /^VAR$/) && isOp(a[i + 1], '='))).length;
-  const idle = decl.filter(d => !twice.has(d.k) && !used(d.k)), ri = a.map((x, i) => (isWord(x, /^RETURN$/) ? i : -1)).filter(i => i >= 0);
+  const live = scopes(a).list, idle = decl.filter((d, i) => (live.length === decl.length ? !live[i].used : !twice.has(d.k) && !used(d.k))), ri = a.map((x, i) => (isWord(x, /^RETURN$/) ? i : -1)).filter(i => i >= 0);
   // Ölçünün adı döndürülen değişkeni söylüyorsa (Smart Min → SmartMin) son değişken yalnız artıktır
   const title = new Set(words(c.name).map(w => w.toLowerCase())), named = v => { const w = words(v).map(x => x.toLowerCase()).filter(x => x.length > 1); return w.length > 0 && w.every(x => title.has(x)); };
   const lastVar = decl[decl.length - 1];

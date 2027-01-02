@@ -1,12 +1,32 @@
 # Kural karşılaştırması: açık kaynak iki listeye göre neyimiz eksik
 
+## Öteki araçların sahasında: kendi test dosyaları ve örnekleri (2 Ocak 2027, 1.11.0)
+
+Aşağıdaki iş hatası sınavında kalıpları biz seçtik. Burada tersi: dosyaları ve "bunu bulurum" denen örnekleri öteki araçlar yazdı. İlk koşu, o dosyalara bakılarak kural yazılmadan önceki sonuçtur.
+
+| Kimin dosyası | Ölçülen | İlk koşu | 1.11.0 |
+|---|---|---|---|
+| DAX denetleyicisinin kendi testleri (modele uygulanan kurallar) | uyarılması gereken 51 yazım | 16 | **47** |
+| | uyarılmaması gereken 61 yazım | 54 | **61** |
+| Öteki araç (0.3.4): 17 test projesi ve gösteri raporu | hata türündeki 101 bulgusu | 91 | **92** |
+| | 2.187 bulgusunun tamamı, yalnız bizim kurallarla | ölçülmedi | **699 (%32)** |
+| | tamamı, Microsoft'un hazır kural dosyası da yüklüyken | ölçülmedi | **1.803 (%82)** |
+| PBI Inspector: "fails" raporundaki 11 temel kural | | 10 | **10** |
+
+- **Sonradan iyileşen sayı bağımsız değildir:** 16 → 47, kaçanlar görülüp kural yazıldıktan sonraki sonuçtur. Bağımsız olan ilk sayıdır.
+- **Bilerek almadıklarımız (4):** tarihe 30 ya da 90 gün eklemek (vade hesabı da böyle yazılır), iki katlı IF, `COALESCE ( x, 0 )`. Sonuncusu denendi, gerçek modellerde 425 uyarı getirdi ve geri alındı; öteki araçta da varsayılan kapalıdır.
+- **%32 neden düşük?** Öteki aracın 2.187 bulgusunun 553'ü eksik açıklama, 467'si biçim. Biz açıklamayı yalnız rapordaki ölçülerde ararız, otomatik tarih tablolarını ve gizli nesneleri saymayız. Biçim kurallarını isteyen ekip Microsoft'un dosyasını yükler.
+- **Hâlâ bizde olmayan:** temadan gelen renkle yazı karşıtlığı (30 bulgunun 29'u), klavye sırası, sorguda açık yazılmış sunucu adı, rapor içinde tanımlı ölçü uyarısı.
+
+**Gerçek dosyalarda:** 2.430 model ve rapor grubunda bölme kuralından 49, FILTER kuralından 58 gereksiz uyarı kalktı. Yeni kurallardan en çok konuşan "tablosuz sütun yazımı" (1.108) düzen başlığındadır; yanlış sayı başlığındaki yeniler toplam 33 kez konuştu.
+
 ## İş hatası sınavı: aynı zor modellerde dört denetim (2 Ocak 2027, 1.11.0)
 
 Soru: gerçek ve karmaşık bir modelde biri iş hayatında yapılan bir hatayı yaparsa araç söylüyor mu?
 
 - **Modeller:** GitHub'da bulunan, daha önce hiç bakmadığımız 90 depodan birer model. Ortancası 15 tablo, 11 ilişki, 90 ölçü, 103 sütun. En büyükleri 100 tablonun ve 37.000 karakterlik ölçülerin üzerinde.
 - **Hatalar:** 37 kalıp, 3.273 hata (`tools/hata-kaliplari.mjs`). Kopyalanan dalın koşulu değişmemiş, artış oranı yanlış döneme bölünmüş, `&&` yerine `||` yazılmış, sorguda bir adım atlanmış gibi. Yerleştirici bizim okuyucumuzu kullanmaz.
-- **Sıra:** Kurallar yalnız eski 60 modele bakılarak yazıldı; 90 model o sırada kapalıydı. Aşağıdaki sayı ilk koşunun sayısıdır (ilk koşu 3.024, son hâli 3.019).
+- **Sıra:** Kurallar yalnız eski 60 modele bakılarak yazıldı; 90 model o sırada kapalıydı. Aşağıdaki sayı ilk koşunun sayısıdır (ilk koşu 3.024, bu tablo 3.019; sonraki kurallarla 3.031).
 - **Sayma:** Her araçta, hata yerleştirilince aynı öğe için çıkan **her** yeni bulgu yakalandı sayıldı; bulgunun konuyu doğru söyleyip söylemediğine bakılmadı. Yalnız biçim ve açıklama uyarıları sayılmadı.
 
 | Hata türü | Yerleştirilen | 1.10.1 | **1.11.0** | Öteki araç (0.3.4, 123 kural) | Microsoft'un 71 kuralı |
@@ -29,7 +49,7 @@ Soru: gerçek ve karmaşık bir modelde biri iş hayatında yapılan bir hatayı
 
 ### Gereksiz uyarı: dokunulmamış 1.797 model, 76.643 ölçü
 
-20 yeni kural toplam 872 kez konuştu; 710'u düzen başlığındaki "kullanılmayan değişken". Kalan 162 bulgudan, her kural ve depo için en çok üçü tek tek okundu. 45'i tek depoda aynı satır güvenliği koşulunun tekrarı: koşul gerçekten herkese her şeyi gösteriyor, ama bilerek mi yazıldığı bilinemez. Ötekiler arasında açık hatalar var: bir yıl ileri giden "Order PY", CALCULATE içinde süzülmeyen haziran satışı, yüzde biçimiyle birlikte 100 ile çarpılan kâr oranı, kendisine bölünen pay. Gereksiz görünenler: aynı şehir listesini kalkış ve varış için iki kez yükleyen tablolar, resim çizen ölçüde `DIVIDE(x, x)`.
+İş hatası grubundaki ilk 20 kural toplam 872 kez konuştu; 710'u düzen başlığındaki "kullanılmayan değişken". Kalan 162 bulgudan, her kural ve depo için en çok üçü tek tek okundu. 45'i tek depoda aynı satır güvenliği koşulunun tekrarı: koşul gerçekten herkese her şeyi gösteriyor, ama bilerek mi yazıldığı bilinemez. Ötekiler arasında açık hatalar var: bir yıl ileri giden "Order PY", CALCULATE içinde süzülmeyen haziran satışı, yüzde biçimiyle birlikte 100 ile çarpılan kâr oranı, kendisine bölünen pay. Gereksiz görünenler: aynı şehir listesini kalkış ve varış için iki kez yükleyen tablolar, resim çizen ölçüde `DIVIDE(x, x)`.
 
 Bu sayım üç hatamızı da buldu (uç değerde yanlış çelişki, ölçü tutucu boş tabloların "aynı sorgu" sayılması, adı döndürülen değişkenle aynı olan ölçü); hepsi yayından önce düzeltildi ve teste girdi.
 

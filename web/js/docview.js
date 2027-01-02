@@ -277,7 +277,7 @@ export const mbText = (t, b) => { const v = b / 1048576, s = v >= 10 ? v.toFixed
 /** Bulgunun ekrandaki satırları; ekran, MCP ve test aynı metni kullanır. */
 export function healthItems(t, f) {
   if (f.code === 'privacyOff') return [t('hl.privacyOff.one')];
-  const gorsel = new Set(['offPage', 'noData', 'emptyVisual', 'cutVisual', 'crowdedVisual']);
+  const gorsel = new Set(['offPage', 'noData', 'emptyVisual', 'cutVisual', 'crowdedVisual', 'slicerSearch', 'lowContrast', 'hiddenData']);
   if (f.code === 'autoDate') return [t('hl.autoDate.one', { n: f.n })];
   if (f.custom) return f.items;
   return f.items.map(x => (typeof x === 'string' ? x : f.code === 'relType' ? t('hl.relType.item', { rel: x.rel, from: t('ty.' + x.from), to: t('ty.' + x.to) })

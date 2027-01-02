@@ -6,6 +6,7 @@ import { modelHealth, HEALTH_RULES } from '../web/js/health.js';
 import { proofHtml, healthHtml } from '../web/js/docview.js';
 import { parseSettings, checkedHealth } from '../web/js/settings.js';
 import { makeT } from '../web/js/i18n.js';
+import { readPbirTexts, contrast } from '../web/js/core.js';
 import { ORNEK, ornekModel } from '../tools/kural-ornekleri.mjs';
 
 const enc = s => new TextEncoder().encode(JSON.stringify(s));
@@ -59,7 +60,34 @@ test('Ölçü ile sorgu aynı kuralda: satırın öğesi kaymaz, ölçü adıyla
   const { settings } = parseSettings(JSON.stringify({ accepted: [{ rule: 'neverTrue', item: 'Çelişen' }] })), c = checkedHealth(R, settings);
   assert.equal(c.accepted.length, 1); assert.deepEqual(c.found.find(x => x.code === 'neverTrue').at, [null]);
 });
+test('Bölme: paydası sıfır olamayan ya da sınanmış yazımda susar, sınama işe yaramıyorsa konuşur', async () => {
+  const divide = async x => (await olcu(x)).includes('divide');
+  for (const x of ['VAR n = 60 RETURN [Revenue] / n', 'VAR n = IF ( [Units] > 1, 6, 2 ) RETURN 1 / n', '1 / SWITCH ( [Units], 0, 6, 1, 2, 3 )', '[Revenue] / MAX ( [Units], 1 )', 'IF ( [Units] <> 0, [Revenue] / [Units] )', 'IF ( [Units] = 0, 1, [Revenue] / [Units] )', 'IF ( ISBLANK ( [Units] ), 1, [Revenue] / [Units] )', 'VAR n = [Units] RETURN IF ( n > 0, CALCULATE ( [Revenue] / n, Sales[Kind] = "A" ) )', 'IF ( [Units] > 0 && [Revenue] / [Units] < 20, 1 )', 'SWITCH ( TRUE (), [Units] = 0, 1, [Revenue] / [Units] )', '[Revenue] / ( -2.5 )']) assert.equal(await divide(x), false, x);
+  for (const x of ['[Revenue] / [Units]', 'IF ( [Units] > 0, 1, [Revenue] / [Units] )', 'VAR n = 0 RETURN 1 / n', '1 / SWITCH ( [Units], 0, 6, 1, 2 )', 'IF ( [Units] <> 0, CALCULATE ( [Revenue] / [Units], Sales[Kind] = "A" ) )', 'IF ( [Units] > 0 || [Cost] > 0, [Revenue] / [Units] )', 'VAR n = [Units] RETURN [Revenue] / n']) assert.equal(await divide(x), true, x);
+});
+test('Tarih: pencere, sıra numarası ve ay başı sayılmaz', async () => {
+  const d = "'Date'[Date]"; for (const x of [`MAX ( 'Date'[MonthNo] ) - 365`, `DATE ( YEAR ( TODAY () ) - 1, MONTH ( TODAY () ), 1 )`, `COUNTROWS ( FILTER ( ALL ( ${d} ), ${d} >= TODAY () - 365 ) )`, `CALCULATE ( [Revenue], DATESINPERIOD ( ${d}, TODAY (), -365, DAY ) )`, `TODAY () - 30`, `CALCULATE ( [Revenue], ${d} = DATE ( 2024, 2, 29 ) )`]) assert.deepEqual((await olcu(x)).filter(c => /fixedDays|leapDay/.test(c)), [], x);
+  for (const [x, k] of [[`MAX ( ${d} ) - 365`, 'fixedDays'], [`VAR g = MAX ( ${d} ) RETURN g + 366`, 'fixedDays'], [`IF ( MOD ( YEAR ( TODAY () ), 4 ) = 0, 366, 365 )`, 'leapDay'], [`IF ( MONTH ( TODAY () ) = 2 && DAY ( TODAY () ) = 29, 1 )`, 'leapDay'], [`DATE ( YEAR ( TODAY () ), 2, 28 )`, 'leapDay']]) assert.ok((await olcu(x)).includes(k), x);
+});
+test('Değişken kapsamı: içteki aynı adlı değişken dıştakini örter; RETURN [Ölçü] tablo sanılmaz', async () => {
+  assert.deepEqual(await olcu('VAR x = 1 RETURN ( VAR x = 2 RETURN x )'), ['unusedVar']); assert.deepEqual(await olcu('VAR a = 2 RETURN [Revenue] * a'), []); assert.deepEqual(await olcu('VAR a = VAR b = 1 RETURN b + 1 RETURN a + [Units]'), []);
+});
+test('Çağrılmayan işlev, DirectQuery sütununda LOOKUPVALUE', async () => {
+  const b = ornekModel({ x: 'Kdv.Ekle ( [Revenue] )' }); b.model.functions = [{ name: 'Kdv.Ekle', expression: '( x ) => x * 1.2' }, { name: 'Eski.Hesap', expression: '( x ) => x' }]; assert.deepEqual(modelHealth(await oku(b)).find(f => f.code === 'unusedFunc')?.items, ['Eski.Hesap']);
+  const q = ornekModel({ tur: 'sutun', ad: 'Ürün', x: "LOOKUPVALUE ( 'Product'[Name], 'Product'[ID], 1 )" }); q.model.tables[0].partitions[0].mode = 'directQuery'; assert.ok(modelHealth(await oku(q)).some(f => f.code === 'lookupDq'));
+});
+test('Rapor: unutulan arama, okunmayan yazı, açılamayan gizli görsel', () => {
+  const L = v => ({ expr: { Literal: { Value: v } } }), renk = h => ({ solid: { color: L(`'${h}'`) } }), alan = { queryState: { Values: { projections: [{ field: { Column: { Expression: { SourceRef: { Entity: 'S' } }, Property: 'C' } } }] } } };
+  const g = (name, visual, ek = {}) => ({ path: `definition/pages/p/visuals/${name}/visual.json`, text: JSON.stringify({ name, position: { x: 0, y: 0, width: 100, height: 100 }, ...ek, ...(visual ? { visual } : {}) }) });
+  const dil = on => ({ visualType: 'slicer', query: alan, objects: { general: [{ properties: { selfFilterEnabled: L(String(on)), selfFilter: { filter: { Where: [{ Condition: {} }] } } } }] } });
+  const metin = (c, bg, boy = '10pt') => ({ visualType: 'textbox', objects: { general: [{ properties: { paragraphs: [{ textRuns: [{ value: 'Not', textStyle: { color: c, fontSize: boy } }] }] } }] }, visualContainerObjects: { background: [{ properties: { show: L('true'), color: renk(bg), transparency: L('0D') } }] } });
+  const rapor = mark => readPbirTexts([{ path: 'definition/pages/p/page.json', text: '{"name":"p","displayName":"P","width":1280,"height":720}' }, g('a', dil(true)), g('b', dil(false)), g('c', metin('#B3B0AD', '#FFFFFF')), g('d', metin('#767676', '#FFFFFF')), g('e', metin('#8A8A8A', '#FFFFFF', '24pt')), g('grup', null, { visualGroup: { displayName: 'G' }, isHidden: true }), g('f', { visualType: 'card', query: alan }, { parentGroupName: 'grup' }), g('h', { visualType: 'card', query: alan }, { isHidden: true }), g('i', { visualType: 'card', query: alan }),
+    { path: 'definition/bookmarks/m.bookmark.json', text: JSON.stringify({ name: 'm', displayName: 'M', explorationState: { activeSection: 'p', sections: { p: mark } } }) }], 'r');
+  const r = rapor({}); assert.equal(r.search.length, 1); assert.deepEqual(r.faint.map(x => x.r), ['2.1']); assert.equal(r.hid.length, 2);
+  assert.equal(rapor({ visualContainers: { h: { singleVisual: {} } }, visualContainerGroups: { grup: { isHidden: false } } }).hid.length, 0, 'yer imi açıyor'); assert.equal(rapor({ visualContainers: { h: { singleVisual: { display: { mode: 'hidden' } } } } }).hid.length, 2, 'yer imi de gizli tutuyor');
+  assert.equal(contrast('#000000', '#FFFFFF').toFixed(1), '21.0');
+});
 test('Her iş hatası kuralının örneği ve iki dilde metni var', () => {
-  const yeni = ['neverTrue', 'alwaysTrue', 'deadBranch', 'sameResult', 'sameSides', 'growthBase', 'varInCalc', 'sumInIter', 'sumProduct', 'wrongReturn', 'periodName', 'countFact', 'pctTwice', 'rangeGap', 'sortWrong', 'fixedDays', 'skippedStep', 'sameQuery', 'lookupRel', 'unusedVar'];
+  const yeni = ['neverTrue', 'alwaysTrue', 'deadBranch', 'sameResult', 'sameSides', 'growthBase', 'varInCalc', 'sumInIter', 'sumProduct', 'wrongReturn', 'periodName', 'countFact', 'pctTwice', 'rangeGap', 'sortWrong', 'fixedDays', 'skippedStep', 'sameQuery', 'lookupRel', 'unusedVar', 'leapDay', 'lookupBidi', 'lookupIferror', 'countRows', 'refStyle'];
   yeni.forEach(c => { assert.ok(HEALTH_RULES.some(([k]) => k === c), c); assert.ok(ORNEK[c], c + ': örnek yok'); });
 });

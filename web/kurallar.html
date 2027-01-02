@@ -8,7 +8,7 @@
 <link rel="icon" href="ikon/192.png"><link rel="apple-touch-icon" href="ikon/192.png"><link rel="stylesheet" href="fonts/fonts.css"><link rel="stylesheet" href="app.css"><link rel="stylesheet" href="kurallar.css"></head>
 <body><div class="wrap">
 <nav class="bar"><a href="./">Measure Sieve</a><a href="rules.html" hreflang="en" lang="en">English</a></nav>
-<header class="kbas"><h1>Model sağlığı kuralları</h1><p>111 kural. Her biri ne olduğunu, neden sorun olduğunu ve ne yapılacağını söyler. Dosya tarayıcıda okunur, hiçbir yere gönderilmez; veri satırlarına bakılmaz.</p><p class="muted">Önemli olan önce: yanlış sayı riski en üstte, düzen önerileri en altta.</p>
+<header class="kbas"><h1>Model sağlığı kuralları</h1><p>121 kural. Her biri ne olduğunu, neden sorun olduğunu ve ne yapılacağını söyler. Dosya tarayıcıda okunur, hiçbir yere gönderilmez; veri satırlarına bakılmaz.</p><p class="muted">Önemli olan önce: yanlış sayı riski en üstte, düzen önerileri en altta.</p>
 <label class="kara"><span>Kural ara</span><input type="search" id="ara" autocomplete="off"></label><p id="bos" role="status" hidden>Bu sözcükle kural bulunamadı.</p></header>
 <main class="kliste">
 <section class="kgrup"><h2>Yanlış sayı riski</h2>
@@ -188,6 +188,19 @@ RETURN
 <p class="muted">Ölçünün adı: Ciro LY</p>
 <div class="ikili"><div><h4>Uyarı çıkar</h4><pre>CALCULATE ( [Ciro], DATEADD ( 'Tarih'[Tarih], -365, DAY ) )</pre></div><div><h4>Uyarı çıkmaz</h4><pre>CALCULATE ( [Ciro], DATEADD ( 'Tarih'[Tarih], -1, YEAR ) )</pre></div></div>
 </article>
+<article class="kural" id="leapDay"><header><h3>Şubat sonunda kayan tarih hesabı</h3><a class="kk" href="#leapDay"><code>leapDay</code></a></header>
+<p>DATE ( YEAR ( x ) - 1, MONTH ( x ), DAY ( x ) ) 29 Şubat için 1 Mart verir; bir ay geri gidince 31 Mart da 3 Mart olur. Artık yılı elle sınayan formül de aynı yerde yanılır. Tek tarih için EDATE ( x, -12 ), dönem için SAMEPERIODLASTYEAR kullan.</p>
+<div class="ikili"><div><h4>Uyarı çıkar</h4><pre>VAR Day = MAX ( 'Tarih'[Tarih] )
+RETURN
+    DATE ( YEAR ( Day ) - 1, MONTH ( Day ), DAY ( Day ) )</pre></div><div><h4>Uyarı çıkmaz</h4><pre>EDATE ( MAX ( 'Tarih'[Tarih] ), -12 )</pre></div></div>
+</article>
+<article class="kural" id="lookupBidi"><header><h3>LOOKUPVALUE süzülmüş tabloda arıyor</h3><a class="kk" href="#lookupBidi"><code>lookupBidi</code></a></header>
+<p>Aranan tabloya çift yönlü ya da çoktan çoğa bir ilişkiyle başka bir tablonun süzgeci ulaşıyor. LOOKUPVALUE bu süzgeci kaldırmaz; aranan satır süzülmüşse sonuç boş gelir. CALCULATE ( … , REMOVEFILTERS ( öteki tablo ) ) içine al ya da ilişkiyi tek yöne çevir.</p>
+<div class="ikili"><div><h4>Uyarı çıkar</h4><pre>LOOKUPVALUE ( 'Ürün'[Ad], 'Ürün'[Kod], 1 )</pre></div><div><h4>Uyarı çıkmaz</h4><pre>CALCULATE (
+    LOOKUPVALUE ( 'Ürün'[Ad], 'Ürün'[Kod], 1 ),
+    REMOVEFILTERS ( Satış )
+)</pre></div></div>
+</article>
 <article class="kural" id="oneMinus"><header><h3>1 - DIVIDE: veri yokken %100 çıkar</h3><a class="kk" href="#oneMinus"><code>oneMinus</code></a></header>
 <p>Pay ve payda boşken DIVIDE boş döner, 1 - boş ise 1 olur; satışı olmayan ürün ya da ay %100 görünür. DIVIDE(payda - pay, payda) yaz.</p>
 </article>
@@ -269,7 +282,7 @@ in
 <article class="kural" id="divide"><header><h3>&quot;/&quot; ile bölme</h3><a class="kk" href="#divide"><code>divide</code></a></header>
 <p>Payda sıfır olunca görselde Sonsuz ya da NaN çıkar. DIVIDE(pay, payda) boş döndürür. Payda hiç sıfır olmuyorsa sorun yok.</p>
 </article>
-<article class="kural" id="iferror"><header><h3>IFERROR kullanan ölçü</h3><a class="kk" href="#iferror"><code>iferror</code></a></header>
+<article class="kural" id="iferror"><header><h3>IFERROR ya da ISERROR kullanan ölçü</h3><a class="kk" href="#iferror"><code>iferror</code></a></header>
 <p>Hatayı gizler ve sorguyu yavaşlatabilir. Bölme hatası içinse DIVIDE kullan.</p>
 </article>
 <article class="kural" id="searchNoAlt"><header><h3>SEARCH ya da FIND bulamayınca hata verir</h3><a class="kk" href="#searchNoAlt"><code>searchNoAlt</code></a></header>
@@ -278,6 +291,16 @@ in
 <article class="kural" id="lookupRel"><header><h3>İlişki varken LOOKUPVALUE</h3><a class="kk" href="#lookupRel"><code>lookupRel</code></a></header>
 <p>Aranan tablo bu sütunla zaten bağlı. RELATED ( … ) aynı değeri ilişkiden getirir, daha kısa ve daha hızlıdır.</p>
 <div class="ikili"><div><h4>Uyarı çıkar</h4><pre>LOOKUPVALUE ( 'Ürün'[Ad], 'Ürün'[Kod], Satış[ÜrünKodu] )</pre></div><div><h4>Uyarı çıkmaz</h4><pre>RELATED ( 'Ürün'[Ad] )</pre></div></div>
+</article>
+<article class="kural" id="lookupIferror"><header><h3>IFERROR içinde LOOKUPVALUE</h3><a class="kk" href="#lookupIferror"><code>lookupIferror</code></a></header>
+<p>LOOKUPVALUE bulunamayan ya da birden çok çıkan değer için dördüncü bağımsız değişkeni zaten kullanır. IFERROR yerine onu yaz; yoksa başka hatalar da gizlenir.</p>
+<div class="ikili"><div><h4>Uyarı çıkar</h4><pre>IFERROR (
+    LOOKUPVALUE ( 'Ürün'[Ad], 'Ürün'[Kod], 1 ),
+    &quot;?&quot;
+)</pre></div><div><h4>Uyarı çıkmaz</h4><pre>LOOKUPVALUE ( 'Ürün'[Ad], 'Ürün'[Kod], 1, &quot;?&quot; )</pre></div></div>
+</article>
+<article class="kural" id="lookupDq"><header><h3>DirectQuery tablosunun hesaplanan sütununda LOOKUPVALUE</h3><a class="kk" href="#lookupDq"><code>lookupDq</code></a></header>
+<p>Microsoft bu kullanımı desteklenmiyor olarak belgeliyor; yenileme ya da sorgu hata verebilir. Değeri kaynakta ya da Power Query birleştirmesiyle getir.</p>
 </article>
 <article class="kural" id="filterTable"><header><h3>Tek sütun için bütün tabloyu süzen FILTER</h3><a class="kk" href="#filterTable"><code>filterTable</code></a></header>
 <p>Tablonun her satırı ve sütunu işleme girer. Koşulu doğrudan yaz: CALCULATE([Ciro], Ürün[Renk] = &quot;Kırmızı&quot;). Bu yazım o sütundaki seçimin yerine geçer; seçim korunsun istersen KEEPFILTERS ekle.</p>
@@ -371,6 +394,12 @@ in
 <article class="kural" id="emptyVisual"><header><h3>Alanı olmayan görsel</h3><a class="kk" href="#emptyVisual"><code>emptyVisual</code></a></header>
 <p>Okuyucu boş bir çerçeve görür. Alan ekle ya da görseli sil.</p>
 </article>
+<article class="kural" id="slicerSearch"><header><h3>Dilimleyicide unutulan arama</h3><a class="kk" href="#slicerSearch"><code>slicerSearch</code></a></header>
+<p>Rapor, arama kutusunda bir sözcük yazılı olarak kaydedilmiş. Okuyucu listenin yalnız bir bölümünü görür ve eksik değerlerin olmadığını sanır. Aramayı temizleyip raporu yeniden kaydet.</p>
+</article>
+<article class="kural" id="lowContrast"><header><h3>Zor okunan yazı</h3><a class="kk" href="#lowContrast"><code>lowContrast</code></a></header>
+<p>Yazı rengi zemine çok yakın. Küçük yazıda en az 4,5, büyük yazıda en az 3 karşıtlık gerekir (WCAG 2.2). Yalnız iki rengi de elle yazılmış görsellere bakılır; temadan gelen renk tahmin edilmez. Yazıyı koyulaştır.</p>
+</article>
 <article class="kural" id="cutVisual"><header><h3>Sayfanın kenarından taşan görsel</h3><a class="kk" href="#cutVisual"><code>cutVisual</code></a></header>
 <p>Taşan kısım okuyucuya görünmez. Görseli sayfanın içine al ya da küçült.</p>
 </article>
@@ -401,6 +430,17 @@ in
 <div class="ikili"><div><h4>Uyarı çıkar</h4><pre>VAR Eski = [Maliyet]
 RETURN
     [Ciro] * 2</pre></div><div><h4>Uyarı çıkmaz</h4><pre>[Ciro] * 2</pre></div></div>
+</article>
+<article class="kural" id="countRows"><header><h3>SUMX ile satır sayılıyor</h3><a class="kk" href="#countRows"><code>countRows</code></a></header>
+<p>SUMX ( VALUES ( … ), 1 ) satır saymanın uzun yoludur. COUNTROWS ( VALUES ( … ) ) aynı sonucu verir ve okuyan ne yapıldığını hemen anlar.</p>
+<div class="ikili"><div><h4>Uyarı çıkar</h4><pre>SUMX ( VALUES ( Satış[Kanal] ), 1 )</pre></div><div><h4>Uyarı çıkmaz</h4><pre>COUNTROWS ( VALUES ( Satış[Kanal] ) )</pre></div></div>
+</article>
+<article class="kural" id="refStyle"><header><h3>Tablosuz sütun ya da tablolu ölçü yazımı</h3><a class="kk" href="#refStyle"><code>refStyle</code></a></header>
+<p>Sütun Satış[Tutar], ölçü [Ciro] diye yazılırsa okuyan hangisinin ölçü olduğunu bir bakışta ayırır; aynı adlı bir ölçü eklenince formül de bozulmaz.</p>
+<div class="ikili"><div><h4>Uyarı çıkar</h4><pre>AVERAGE ( [Fiyat] )</pre></div><div><h4>Uyarı çıkmaz</h4><pre>AVERAGE ( Satış[Fiyat] )</pre></div></div>
+</article>
+<article class="kural" id="unusedFunc"><header><h3>Çağrılmayan kullanıcı işlevi</h3><a class="kk" href="#unusedFunc"><code>unusedFunc</code></a></header>
+<p>Modelde tanımlı ama hiçbir ölçü, sütun, hesaplama öğesi, rol ya da işlev çağırmıyor. Bırakılacaksa neden durduğunu açıklamasına yaz, yoksa sil.</p>
 </article>
 <article class="kural" id="doubleCol"><header><h3>Yaklaşık ondalık (double) sütun</h3><a class="kk" href="#doubleCol"><code>doubleCol</code></a></header>
 <p>Yaklaşık saklanır; toplamda kuruş farkı çıkabilir ve daha çok yer tutar. Para tutarında &quot;Sabit ondalık sayı&quot; kullan. Oran ve ölçüm değerinde sorun değildir.</p>
@@ -452,6 +492,9 @@ RETURN
 </article>
 <article class="kural" id="ownColor"><header><h3>Tema yerine elle yazılmış renk</h3><a class="kk" href="#ownColor"><code>ownColor</code></a></header>
 <p>Tema değişince bu görseller eski renginde kalır. Biçim bölümünde tema renklerinden birini seç.</p>
+</article>
+<article class="kural" id="hiddenData"><header><h3>Gizli kalan veri görseli</h3><a class="kk" href="#hiddenData"><code>hiddenData</code></a></header>
+<p>Görsel gizli ve onu açan bir yer imi yok; okuyucu hiç göremez. Alanları modelde kullanılıyor sayılır, raporu okuyan kişiyi de yanıltır. Gerekmiyorsa sil.</p>
 </article></section>
 </main>
 <section class="kekip"><h2>Kuralı kapatma, bulguyu kabul etme</h2><p>Modelin yanına measure-sieve.json koy. Kapattığın kural hiçbir yerde çıkmaz; bilerek bırakılan bulgu nedeniyle birlikte ayrı listede durur. <a href="https://github.com/ysfdurak/measure-sieve/blob/main/docs/EKIP_AYARLARI.md">Ekip ayarları</a></p>

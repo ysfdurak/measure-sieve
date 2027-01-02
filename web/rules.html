@@ -8,7 +8,7 @@
 <link rel="icon" href="ikon/192.png"><link rel="apple-touch-icon" href="ikon/192.png"><link rel="stylesheet" href="fonts/fonts.css"><link rel="stylesheet" href="app.css"><link rel="stylesheet" href="kurallar.css"></head>
 <body><div class="wrap">
 <nav class="bar"><a href="./?lang=en">Measure Sieve</a><a href="kurallar.html" hreflang="tr" lang="tr">Türkçe</a></nav>
-<header class="kbas"><h1>Model health rules</h1><p>111 rules. Each one says what happens, why it matters and what to do. The file is read in your browser and sent nowhere; data rows are not read.</p><p class="muted">Most important first: risk of wrong numbers on top, tidiness at the bottom.</p>
+<header class="kbas"><h1>Model health rules</h1><p>121 rules. Each one says what happens, why it matters and what to do. The file is read in your browser and sent nowhere; data rows are not read.</p><p class="muted">Most important first: risk of wrong numbers on top, tidiness at the bottom.</p>
 <label class="kara"><span>Search rules</span><input type="search" id="ara" autocomplete="off"></label><p id="bos" role="status" hidden>No rule matches this word.</p></header>
 <main class="kliste">
 <section class="kgrup"><h2>Risk of wrong numbers</h2>
@@ -188,6 +188,19 @@ RETURN
 <p class="muted">Measure name: Revenue LY</p>
 <div class="ikili"><div><h4>Triggers the warning</h4><pre>CALCULATE ( [Revenue], DATEADD ( 'Date'[Date], -365, DAY ) )</pre></div><div><h4>No warning</h4><pre>CALCULATE ( [Revenue], DATEADD ( 'Date'[Date], -1, YEAR ) )</pre></div></div>
 </article>
+<article class="kural" id="leapDay"><header><h3>Date arithmetic that slips at the end of February</h3><a class="kk" href="#leapDay"><code>leapDay</code></a></header>
+<p>DATE ( YEAR ( x ) - 1, MONTH ( x ), DAY ( x ) ) returns 1 March for 29 February, and going back one month turns 31 March into 3 March. Formulas that test for leap years by hand go wrong in the same place. Use EDATE ( x, -12 ) for one date, SAMEPERIODLASTYEAR for a period.</p>
+<div class="ikili"><div><h4>Triggers the warning</h4><pre>VAR Day = MAX ( 'Date'[Date] )
+RETURN
+    DATE ( YEAR ( Day ) - 1, MONTH ( Day ), DAY ( Day ) )</pre></div><div><h4>No warning</h4><pre>EDATE ( MAX ( 'Date'[Date] ), -12 )</pre></div></div>
+</article>
+<article class="kural" id="lookupBidi"><header><h3>LOOKUPVALUE searches a filtered table</h3><a class="kk" href="#lookupBidi"><code>lookupBidi</code></a></header>
+<p>A filter from another table reaches the lookup table through a bidirectional or many-to-many relationship. LOOKUPVALUE does not remove that filter; if the row is filtered out, the result is blank. Wrap it in CALCULATE ( … , REMOVEFILTERS ( other table ) ) or make the relationship single-direction.</p>
+<div class="ikili"><div><h4>Triggers the warning</h4><pre>LOOKUPVALUE ( 'Product'[Name], 'Product'[ID], 1 )</pre></div><div><h4>No warning</h4><pre>CALCULATE (
+    LOOKUPVALUE ( 'Product'[Name], 'Product'[ID], 1 ),
+    REMOVEFILTERS ( Sales )
+)</pre></div></div>
+</article>
 <article class="kural" id="oneMinus"><header><h3>1 - DIVIDE: shows 100% when there is no data</h3><a class="kk" href="#oneMinus"><code>oneMinus</code></a></header>
 <p>When both parts are blank, DIVIDE returns blank and 1 - blank is 1, so a product or month without sales shows 100%. Write DIVIDE(total - part, total).</p>
 </article>
@@ -269,7 +282,7 @@ in
 <article class="kural" id="divide"><header><h3>Division with &quot;/&quot;</h3><a class="kk" href="#divide"><code>divide</code></a></header>
 <p>When the denominator is zero the visual shows Infinity or NaN. DIVIDE(a, b) returns blank. It is fine if the denominator is never zero.</p>
 </article>
-<article class="kural" id="iferror"><header><h3>Measure using IFERROR</h3><a class="kk" href="#iferror"><code>iferror</code></a></header>
+<article class="kural" id="iferror"><header><h3>Measure using IFERROR or ISERROR</h3><a class="kk" href="#iferror"><code>iferror</code></a></header>
 <p>It hides the error and can slow the query down. If it guards a division, use DIVIDE.</p>
 </article>
 <article class="kural" id="searchNoAlt"><header><h3>SEARCH or FIND that fails when nothing is found</h3><a class="kk" href="#searchNoAlt"><code>searchNoAlt</code></a></header>
@@ -278,6 +291,16 @@ in
 <article class="kural" id="lookupRel"><header><h3>LOOKUPVALUE where a relationship exists</h3><a class="kk" href="#lookupRel"><code>lookupRel</code></a></header>
 <p>The table you look up is already related through this column. RELATED ( … ) returns the same value from the relationship; it is shorter and faster.</p>
 <div class="ikili"><div><h4>Triggers the warning</h4><pre>LOOKUPVALUE ( 'Product'[Name], 'Product'[ID], Sales[ProductID] )</pre></div><div><h4>No warning</h4><pre>RELATED ( 'Product'[Name] )</pre></div></div>
+</article>
+<article class="kural" id="lookupIferror"><header><h3>LOOKUPVALUE inside IFERROR</h3><a class="kk" href="#lookupIferror"><code>lookupIferror</code></a></header>
+<p>LOOKUPVALUE already has a fourth argument for a value that is missing or found more than once. Use it instead of IFERROR, which also hides other errors.</p>
+<div class="ikili"><div><h4>Triggers the warning</h4><pre>IFERROR (
+    LOOKUPVALUE ( 'Product'[Name], 'Product'[ID], 1 ),
+    &quot;?&quot;
+)</pre></div><div><h4>No warning</h4><pre>LOOKUPVALUE ( 'Product'[Name], 'Product'[ID], 1, &quot;?&quot; )</pre></div></div>
+</article>
+<article class="kural" id="lookupDq"><header><h3>LOOKUPVALUE in a calculated column of a DirectQuery table</h3><a class="kk" href="#lookupDq"><code>lookupDq</code></a></header>
+<p>Microsoft documents this use as not supported; refresh or queries can fail. Bring the value in at the source or with a Power Query merge.</p>
 </article>
 <article class="kural" id="filterTable"><header><h3>FILTER over a whole table for a column condition</h3><a class="kk" href="#filterTable"><code>filterTable</code></a></header>
 <p>Every row and column of the table is processed. Write the condition directly: CALCULATE([Sales], Product[Color] = &quot;Red&quot;). That form replaces the selection on the column; add KEEPFILTERS to keep it.</p>
@@ -371,6 +394,12 @@ in
 <article class="kural" id="emptyVisual"><header><h3>Visual with no fields</h3><a class="kk" href="#emptyVisual"><code>emptyVisual</code></a></header>
 <p>Readers see an empty frame. Add a field or delete the visual.</p>
 </article>
+<article class="kural" id="slicerSearch"><header><h3>Search left in a slicer</h3><a class="kk" href="#slicerSearch"><code>slicerSearch</code></a></header>
+<p>The report was saved with a word typed in the search box. Readers see only part of the list and think the missing values do not exist. Clear the search and save the report again.</p>
+</article>
+<article class="kural" id="lowContrast"><header><h3>Text that is hard to read</h3><a class="kk" href="#lowContrast"><code>lowContrast</code></a></header>
+<p>The text colour is too close to the background. Small text needs a contrast of at least 4.5, large text at least 3 (WCAG 2.2). Only visuals with both colours set by hand are checked; theme colours are not guessed. Make the text darker.</p>
+</article>
 <article class="kural" id="cutVisual"><header><h3>Visual running over the page edge</h3><a class="kk" href="#cutVisual"><code>cutVisual</code></a></header>
 <p>Readers cannot see the part outside the page. Move the visual inside or make it smaller.</p>
 </article>
@@ -401,6 +430,17 @@ in
 <div class="ikili"><div><h4>Triggers the warning</h4><pre>VAR Old = [Cost]
 RETURN
     [Revenue] * 2</pre></div><div><h4>No warning</h4><pre>[Revenue] * 2</pre></div></div>
+</article>
+<article class="kural" id="countRows"><header><h3>SUMX used to count rows</h3><a class="kk" href="#countRows"><code>countRows</code></a></header>
+<p>SUMX ( VALUES ( … ), 1 ) is the long way to count rows. COUNTROWS ( VALUES ( … ) ) gives the same result and readers see at once what it does.</p>
+<div class="ikili"><div><h4>Triggers the warning</h4><pre>SUMX ( VALUES ( Sales[Kind] ), 1 )</pre></div><div><h4>No warning</h4><pre>COUNTROWS ( VALUES ( Sales[Kind] ) )</pre></div></div>
+</article>
+<article class="kural" id="refStyle"><header><h3>Column without its table, or measure with one</h3><a class="kk" href="#refStyle"><code>refStyle</code></a></header>
+<p>If columns are written Sales[Amount] and measures [Revenue], readers can tell them apart at a glance, and adding a measure with the same name does not break the formula.</p>
+<div class="ikili"><div><h4>Triggers the warning</h4><pre>AVERAGE ( [Price] )</pre></div><div><h4>No warning</h4><pre>AVERAGE ( Sales[Price] )</pre></div></div>
+</article>
+<article class="kural" id="unusedFunc"><header><h3>User-defined function that is never called</h3><a class="kk" href="#unusedFunc"><code>unusedFunc</code></a></header>
+<p>It is defined in the model, but no measure, column, calculation item, role or function calls it. If it must stay, say why in its description; otherwise delete it.</p>
 </article>
 <article class="kural" id="doubleCol"><header><h3>Approximate decimal (double) column</h3><a class="kk" href="#doubleCol"><code>doubleCol</code></a></header>
 <p>Values are stored approximately; totals can be off by cents and take more space. Use &quot;Fixed decimal number&quot; for money. It is fine for ratios and measurements.</p>
@@ -452,6 +492,9 @@ RETURN
 </article>
 <article class="kural" id="ownColor"><header><h3>Colour typed by hand instead of the theme</h3><a class="kk" href="#ownColor"><code>ownColor</code></a></header>
 <p>When the theme changes, these visuals keep the old colour. Pick one of the theme colours in the Format pane.</p>
+</article>
+<article class="kural" id="hiddenData"><header><h3>Data visual that stays hidden</h3><a class="kk" href="#hiddenData"><code>hiddenData</code></a></header>
+<p>The visual is hidden and no bookmark shows it, so readers never see it. Its fields still count as used in the model, which misleads whoever maintains the report. Delete it if it is not needed.</p>
 </article></section>
 </main>
 <section class="kekip"><h2>Turn a rule off, accept a finding</h2><p>Put measure-sieve.json next to the model. A rule you turn off appears nowhere; a finding you keep on purpose stays in a separate list with its reason. <a href="https://github.com/ysfdurak/measure-sieve/blob/main/docs/EKIP_AYARLARI.md">Team settings (Turkish)</a></p>
