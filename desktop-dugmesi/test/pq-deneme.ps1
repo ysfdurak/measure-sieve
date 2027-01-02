@@ -1,6 +1,6 @@
 ﻿param([string]$Klasor = 'C:\ad')
-$ErrorActionPreference = 'Continue'; $test = Split-Path -Parent $MyInvocation.MyCommand.Path
-$s = [System.IO.File]::ReadAllText((Join-Path $test 'ad-degistir.ps1')); $i = $s.IndexOf('$asil = Ac-Bak'); . ([scriptblock]::Create($s.Substring($s.IndexOf("`n", $s.IndexOf('param(')), $i - $s.IndexOf("`n", $s.IndexOf('param('))).Replace('$test = Split-Path -Parent $MyInvocation.MyCommand.Path;', '').Replace('$Surum 2>&1', 'HEAD 2>&1')))
+$Depo = 'FowmyM/pbip-pull-request-demo'; $Surum = 'eb74a4a80d4c1eb1c64fedcdcdc63d08e47ae3e1'; $ErrorActionPreference = 'Continue'; $test = Split-Path -Parent $MyInvocation.MyCommand.Path
+$s = [System.IO.File]::ReadAllText((Join-Path $test 'ad-degistir.ps1')); $i = $s.IndexOf('$asil = Ac-Bak'); . ([scriptblock]::Create($s.Substring($s.IndexOf("`n", $s.IndexOf('param(')), $i - $s.IndexOf("`n", $s.IndexOf('param('))).Replace('$test = Split-Path -Parent $MyInvocation.MyCommand.Path;', '')))
 $b = Get-Content (Join-Path (Split-Path -Parent $test) 'measure-sieve.ps1') -Raw; [void](Ac-Bak 'asil'); $p = Get-Process PBIDesktop | Select-Object -First 1
 $m = Get-Process msmdsrv | Select-Object -First 1; $port = (Get-NetTCPConnection -State Listen -OwningProcess $m.Id | Select-Object -First 1).LocalPort
 $ast = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path (Split-Path -Parent $test) 'measure-sieve.ps1'), [ref]$null, [ref]$null); $NoOpen = $true; $tr = $true; $tom = $null; $Server = "localhost:$port"; $Database = 'x'; $utf8 = New-Object System.Text.UTF8Encoding($false); $here = 'C:\ad\yedek'; $name = 'pq'; $undo = New-Object System.Collections.ArrayList
