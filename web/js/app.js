@@ -322,8 +322,8 @@ document.addEventListener('click', e => { if (!e.target.closest('#liveSum') || !
 /** Gizlenip bekletilenler: kaç gündür gizli, hâlâ kullanılmıyor mu. Silme kararını kullanıcı verir, program kendiliğinden silmez. */
 function waitHtml(R, busy) {
   const W = waitingItems(R); if (!W.length) return ''; const k = W.filter(w => w.used), bos = W.length - k.length;
-  return `<details class="wait" id="wait" ${state.live.waitOpen ? 'open' : ''}><summary>${esc(t('wait.title', { n: W.length, d: W[0].gun }))}</summary>${k.length ? `<p><b>${esc(t('wait.used', { n: k.length }))}</b></p>` : ''}
-    <ul>${W.slice(0, 60).map(w => `<li>${esc(w.item.tur === 'tablo' ? w.item.ad : `${w.item.tablo}[${w.item.ad}]`)} · ${esc(t('wait.day', { n: w.gun }))}${w.used ? ` · <b>${esc(t('wait.now'))}</b>` : ''}</li>`).join('')}</ul>${W.length > 60 ? `<p>${esc(t('panel.more', { n: W.length - 60 }))}</p>` : ''}
+  return `<details class="wait" id="wait" ${state.live.waitOpen ? 'open' : ''}><summary>${esc(t(W[0].gun ? 'wait.title' : 'wait.titleNew', { n: W.length, d: W[0].gun }))}</summary>${k.length ? `<p><b>${esc(t('wait.used', { n: k.length }))}</b></p>` : ''}
+    <ul>${W.slice(0, 60).map(w => `<li>${esc(w.item.tur === 'tablo' ? w.item.ad : `${w.item.tablo}[${w.item.ad}]`)} · ${esc(t(w.gun ? 'wait.day' : 'wait.today', { n: w.gun }))}${w.used ? ` · <b>${esc(t('wait.now'))}</b>` : ''}</li>`).join('')}</ul>${W.length > 60 ? `<p>${esc(t('panel.more', { n: W.length - 60 }))}</p>` : ''}
     <div class="btns">${bos ? `<button class="btn" type="button" id="waitSel" ${busy ? 'disabled' : ''}>${esc(t('wait.sel', { n: bos }))}</button>` : ''}<button class="btn" type="button" id="waitShow" ${busy ? 'disabled' : ''}>${esc(t('wait.show', { n: W.length }))}</button></div></details>`;
 }
 document.addEventListener('toggle', e => { if (e.target.id === 'wait') state.live.waitOpen = e.target.open; }, true);
@@ -357,7 +357,7 @@ document.addEventListener('click', e => {
   const row = e.target.closest('.rowhead'); if (row && !e.target.closest('.pick, button')) { row.querySelector('[data-toggle]').click(); return; }   // satırın her yeri açar
   if (!host || state.live.busy) return;
   if (id === 'deskRefresh') { state.live.msg = ''; liveBusy('refresh'); send({ is: 'yenile' }); }
-  if (id === 'liveDel') { state.live.ask = true; state.live.msg = state.live.err = ''; renderPanel(); $('#liveNo').focus(); }
+  if (id === 'liveDel') { state.live.ask = true; state.live.msg = state.live.err = ''; renderPanel(); $('#liveNo').focus({ preventScroll: true }); $('#liveAsk').scrollIntoView({ block: 'start' }); }
   if (id === 'liveTag') { const d = new Date(), gun = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`, l = tagPlan(state.res, selection()).map(({ tur, ...x }) => ({ ...x, tur: 'etiket', oge: tur, yeni: gun })); if (!l.length) return; state.live.waitOpen = true; liveBusy('fix'); state.live.tagAsk = 'hide'; send({ is: 'duzelt', duzeltmeler: l }); }
   if (id === 'waitShow') { const l = waitingItems(state.res).map(({ item: { tur, ...x } }) => ({ ...x, tur: 'etiketsil', oge: tur })); liveBusy('fix'); state.live.tagAsk = 'show'; send({ is: 'duzelt', duzeltmeler: l }); }
   if (id === 'waitSel') { waitingItems(state.res).filter(w => !w.used).forEach(w => state.selected.add(w.key)); render(); $('#panel').focus({ preventScroll: true }); }
@@ -383,7 +383,7 @@ async function onHost(m) {
   if (!m || typeof m !== 'object') return;
   const L = state.live;
   if (m.is === 'sonuc') { const f = waiting.get(m.no); waiting.delete(m.no); if (f) f(m); return; }
-  if (m.is === 'veri') { L.busy = ''; state.doc.run = state.doc.times = state.doc.tests = state.doc.step = null; L.ask = false; L.fix = ''; L.undo = m.geri || 0; L.undoKind = m.geriTur || 'sil'; L.err = ''; state.edit = { ...yeniEdit(), q: state.edit.q }; L.tried = m.deneme || null; L.msg = m.deneme ? (m.deneme.kesin ? t('live.done', { n: m.deneme.oge }) : '') : m.silinen ? t('live.done', { n: m.silinen }) : m.duzelen ? t(L.tagAsk === 'hide' ? 'wait.done' : L.tagAsk === 'show' ? 'wait.shown' : 'fix.done', { n: m.duzelen }) : m.dondu ? t(m.donen === 'duzelt' ? 'fix.undone' : 'live.undone', { n: m.dondu }) : ''; L.tagged = !!(m.duzelen && L.tagAsk); L.tagAsk = ''; L.sum = null; await loadDesktop(m.veri); if (m.deneme) { endSum(); renderPanel(); } if (m.silinen || m.deneme || m.dondu) $('#panel').focus({ preventScroll: true }); }
+  if (m.is === 'veri') { L.busy = ''; state.doc.run = state.doc.times = state.doc.tests = state.doc.step = null; L.ask = false; L.fix = ''; L.undo = m.geri || 0; L.undoKind = m.geriTur || 'sil'; L.err = ''; state.edit = { ...yeniEdit(), q: state.edit.q }; L.tried = m.deneme || null; L.msg = m.deneme ? (m.deneme.kesin ? t('live.done', { n: m.deneme.oge }) : '') : m.silinen ? t('live.done', { n: m.silinen }) : m.duzelen ? t(L.tagAsk === 'hide' ? 'wait.done' : L.tagAsk === 'show' ? 'wait.shown' : 'fix.done', { n: m.duzelen }) : m.dondu ? t(m.donen === 'duzelt' ? 'fix.undone' : 'live.undone', { n: m.dondu }) : ''; L.tagged = !!(m.duzelen && L.tagAsk); L.tagAsk = ''; L.sum = null; await loadDesktop(m.veri); if (m.deneme) { endSum(); renderPanel(); } if (m.silinen || m.deneme || m.dondu || m.duzelen) { const p = $('#panel'); p.scrollTop = 0; if (state.mode !== 'doc') p.focus({ preventScroll: true }); } }
   if (m.is === 'ayar') {
     L.busy = ''; const U = state.setUi; U.msg = U.err = ''; state.desk.ayar = m.metin == null ? null : m.metin;
     if (state.deskX) state.deskX.settings = m.metin == null ? [] : [{ name: m.ad, text: m.metin, files: [...(state.desk.files || []), ...state.setBpa] }];
