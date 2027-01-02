@@ -1,0 +1,521 @@
+<!doctype html>
+<html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Model sağlığı kuralları · Measure Sieve</title>
+<meta name="description" content="Measure Sieve kuralları: Power BI modelinde yanlış sayıya, yavaşlığa ve kafa karışıklığına yol açan yazımlar, nedeni ve çözümü.">
+<link rel="canonical" href="https://measure-sieve.ysfdurak.com/kurallar">
+<link rel="alternate" hreflang="tr" href="https://measure-sieve.ysfdurak.com/kurallar"><link rel="alternate" hreflang="en" href="https://measure-sieve.ysfdurak.com/rules">
+<meta property="og:title" content="Model sağlığı kuralları · Measure Sieve"><meta property="og:description" content="Measure Sieve kuralları: Power BI modelinde yanlış sayıya, yavaşlığa ve kafa karışıklığına yol açan yazımlar, nedeni ve çözümü."><meta property="og:url" content="https://measure-sieve.ysfdurak.com/kurallar">
+<link rel="icon" href="ikon/192.png"><link rel="apple-touch-icon" href="ikon/192.png"><link rel="stylesheet" href="fonts/fonts.css"><link rel="stylesheet" href="app.css"><link rel="stylesheet" href="kurallar.css"></head>
+<body><div class="wrap">
+<nav class="bar"><a href="./">Measure Sieve</a><a href="rules.html" hreflang="en" lang="en">English</a></nav>
+<header class="kbas"><h1>Model sağlığı kuralları</h1><p>127 kural. Her biri ne olduğunu, neden sorun olduğunu ve ne yapılacağını söyler. Dosya tarayıcıda okunur, hiçbir yere gönderilmez; veri satırlarına bakılmaz.</p><p class="muted">Önemli olan önce: yanlış sayı riski en üstte, düzen önerileri en altta.</p>
+<label class="kara"><span>Kural ara</span><input type="search" id="ara" autocomplete="off"></label><p id="bos" role="status" hidden>Bu sözcükle kural bulunamadı.</p></header>
+<main class="kliste">
+<section class="kgrup"><h2>Yanlış sayı riski</h2>
+<article class="kural" id="relType"><header><h3>İlişkinin iki ucu farklı veri türünde</h3><a class="kk" href="#relType"><code>relType</code></a></header>
+<p>Metin &quot;007&quot; ile sayı 7 eşleşmeyebilir ve satırlar boşa düşer. İki sütunu Power Query'de aynı türe çevir.</p>
+</article>
+<article class="kural" id="inactiveNever"><header><h3>Hiçbir formülün açmadığı pasif ilişki</h3><a class="kk" href="#inactiveNever"><code>inactiveNever</code></a></header>
+<p>Pasif ilişki yalnız USERELATIONSHIP ile çalışır; yüklenen dosyalarda onu açan formül yok. Teslim tarihi gibi bir bakış unutulmuş olabilir. Gerekmiyorsa sil.</p>
+</article>
+<article class="kural" id="userelRls"><header><h3>USERELATIONSHIP ve satır güvenliği aynı tabloda</h3><a class="kk" href="#userelRls"><code>userelRls</code></a></header>
+<p>Satır güvenliği olan tabloda USERELATIONSHIP hata verebilir. Raporu bir rolle görüntüleyip bu ölçüleri dene.</p>
+</article>
+<article class="kural" id="sumId"><header><h3>Kendiliğinden toplanan yıl, kod ya da kimlik sütunu</h3><a class="kk" href="#sumId"><code>sumId</code></a></header>
+<p>Görsele sürüklenince toplanır: 2025 + 2026 = 4051. Sütunun özetlemesini &quot;Özetleme&quot; yap.</p>
+</article>
+<article class="kural" id="monthSort"><header><h3>Alfabetik sıralanan ay ya da gün adı</h3><a class="kk" href="#monthSort"><code>monthSort</code></a></header>
+<p>Sıralama sütunu yok; grafikte Ağustos, Nisan'dan, Cuma, Pazartesi'den önce gelir. Ay ya da gün numarasını sıralama sütunu yap.</p>
+</article>
+<article class="kural" id="switchOrder"><header><h3>SWITCH'te hiç çalışmayan koşul</h3><a class="kk" href="#switchOrder"><code>switchOrder</code></a></header>
+<p>SWITCH ilk doğru koşulda durur. Öndeki koşul sonrakinin bütün değerlerini aldığı için sonraki sonuç hiç görünmez. Dar olan koşulu öne al.</p>
+</article>
+<article class="kural" id="sameBranch"><header><h3>İki sonucu da aynı olan IF</h3><a class="kk" href="#sameBranch"><code>sameBranch</code></a></header>
+<p>Koşul doğru da olsa yanlış da olsa aynı değer döner. Büyük olasılıkla ikinci sonuç kopyalandıktan sonra değiştirilmemiş.</p>
+</article>
+<article class="kural" id="rankTable"><header><h3>RANKX tabloyu ALL olmadan sıralıyor</h3><a class="kk" href="#rankTable"><code>rankTable</code></a></header>
+<p>Görselde her satır yalnız kendisiyle karşılaştırılır ve herkes 1. çıkar. Tabloyu ALL ya da ALLSELECTED içine al.</p>
+</article>
+<article class="kural" id="eqBlank"><header><h3>Boş denetimi sıfırı da boş sayıyor</h3><a class="kk" href="#eqBlank"><code>eqBlank</code></a></header>
+<p>DAX'ta 0 = BLANK() doğrudur; gerçek sıfırlar boş gibi işlem görür. ISBLANK ya da == kullan.</p>
+</article>
+<article class="kural" id="avgRatio"><header><h3>Oran sütununun düz ortalaması</h3><a class="kk" href="#avgRatio"><code>avgRatio</code></a></header>
+<p>10 satışlık mağaza ile 10.000 satışlık mağazanın oranı eşit ağırlık alır. Payı ve paydayı ayrı topla, sonra böl. Satırlar aynı büyüklükteyse sorun değildir.</p>
+</article>
+<article class="kural" id="tiFactDate"><header><h3>Tarih hesabı takvim yerine işlem tablosundaki tarihle</h3><a class="kk" href="#tiFactDate"><code>tiFactDate</code></a></header>
+<p>Satış olmayan günler o sütunda yoktur; geçen yıl ve yıl başından bugüne hesapları eksik kalabilir ya da hata verir. Takvim tablosunun tarih sütununu kullan.</p>
+</article>
+<article class="kural" id="hardYear"><header><h3>Formülün içine yazılmış yıl</h3><a class="kk" href="#hardYear"><code>hardYear</code></a></header>
+<p>Yıl değişince ölçü eski yılı göstermeye devam eder. Yılı takvimden ya da dilimleyiciden al.</p>
+</article>
+<article class="kural" id="dateText"><header><h3>Metinden çevrilen gün/ay tarihi</h3><a class="kk" href="#dateText"><code>dateText</code></a></header>
+<p>DATEVALUE(&quot;03/04/2026&quot;) bilgisayarın diline göre 3 Nisan ya da 4 Mart olur. DATE(2026, 4, 3) yaz.</p>
+</article>
+<article class="kural" id="todayCol"><header><h3>Hesaplanmış sütunda TODAY ya da NOW</h3><a class="kk" href="#todayCol"><code>todayCol</code></a></header>
+<p>Sütun yalnız yenilemede hesaplanır. Yenileme durursa &quot;kaç gün kaldı&quot; sayısı eski günde kalır. Güncel olması gerekiyorsa ölçü yap.</p>
+</article>
+<article class="kural" id="m2m"><header><h3>Çoktan çoğa ilişki</h3><a class="kk" href="#m2m"><code>m2m</code></a></header>
+<p>İki tarafta da aynı değer birden çok kez var; satır toplamları genel toplamı tutmayabilir. Araya her değerin bir kez geçtiği bir tablo koy.</p>
+</article>
+<article class="kural" id="bidi"><header><h3>İki yönlü süzen ilişki</h3><a class="kk" href="#bidi"><code>bidi</code></a></header>
+<p>Süzgeç ters yönde de yayılır; beklenmeyen tablolar süzülür ve model yavaşlayabilir. Yalnız bir ölçü için gerekiyorsa o ölçüde CROSSFILTER kullan.</p>
+</article>
+<article class="kural" id="rlsUser"><header><h3>Güvenlik kuralına yazılmış e-posta adresi</h3><a class="kk" href="#rlsUser"><code>rlsUser</code></a></header>
+<p>Kişi ayrılınca ya da adresi değişince kural sessizce yanlış çalışır. Adresleri bir tabloda tut, USERPRINCIPALNAME ile eşleştir.</p>
+</article>
+<article class="kural" id="neverTrue"><header><h3>Hiçbir zaman sağlanmayan koşul</h3><a class="kk" href="#neverTrue"><code>neverTrue</code></a></header>
+<p>Koşullar birbiriyle çelişiyor: aynı sütun aynı anda iki farklı değere eşit olamaz ya da aralık boş. Ölçü boş döner, sorgu hiç satır getirmez, satır güvenliğinde kullanıcı hiçbir şey görmez. İkisinden biri yeterliyse &amp;&amp; yerine || ya da IN { … } yaz.</p>
+<div class="ikili"><div><h4>Uyarı çıkar</h4><pre>CALCULATE (
+    [Ciro],
+    Satış[Kanal] = &quot;İnternet&quot;,
+    Satış[Kanal] = &quot;Mağaza&quot;
+)</pre></div><div><h4>Uyarı çıkmaz</h4><pre>CALCULATE (
+    [Ciro],
+    Satış[Kanal] IN { &quot;İnternet&quot;, &quot;Mağaza&quot; }
+)</pre></div></div>
+</article>
+<article class="kural" id="alwaysTrue"><header><h3>Her satırı geçiren koşul</h3><a class="kk" href="#alwaysTrue"><code>alwaysTrue</code></a></header>
+<p>Koşul hiçbir satırı elemiyor: sütun kendisiyle karşılaştırılmış ya da &lt;&gt; ile || birlikte kullanılmış. &quot;A da B de olmasın&quot; demek için &amp;&amp; gerekir. Kendisiyle karşılaştırmada sağ tarafa değişken (VAR) yaz.</p>
+<div class="ikili"><div><h4>Uyarı çıkar</h4><pre>CALCULATE (
+    [Ciro],
+    Satış[Kanal] &lt;&gt; &quot;İade&quot; || Satış[Kanal] &lt;&gt; &quot;İptal&quot;
+)</pre></div><div><h4>Uyarı çıkmaz</h4><pre>CALCULATE (
+    [Ciro],
+    Satış[Kanal] &lt;&gt; &quot;İade&quot; &amp;&amp; Satış[Kanal] &lt;&gt; &quot;İptal&quot;
+)</pre></div></div>
+</article>
+<article class="kural" id="deadBranch"><header><h3>Aynı koşul iki kez yazılmış, ikincisi çalışmaz</h3><a class="kk" href="#deadBranch"><code>deadBranch</code></a></header>
+<p>SWITCH ve IF ilk doğru koşulda durur. Dal kopyalanıp koşulu değiştirilmemiş görünüyor: ikinci sonuç hiç gelmez, kastedilen değer de ELSE'e düşer. Koşulu düzelt ya da dalı sil.</p>
+<div class="ikili"><div><h4>Uyarı çıkar</h4><pre>SWITCH (
+    SELECTEDVALUE ( Satış[Kanal] ),
+    &quot;İnternet&quot;, [Ciro],
+    &quot;İnternet&quot;, [Maliyet],
+    [Adet]
+)</pre></div><div><h4>Uyarı çıkmaz</h4><pre>SWITCH (
+    SELECTEDVALUE ( Satış[Kanal] ),
+    &quot;İnternet&quot;, [Ciro],
+    &quot;Mağaza&quot;, [Maliyet],
+    [Adet]
+)</pre></div></div>
+</article>
+<article class="kural" id="sameResult"><header><h3>Kopyalanan dalın sonucu değiştirilmemiş</h3><a class="kk" href="#sameResult"><code>sameResult</code></a></header>
+<p>Öteki dallarda seçeneğin adı sonuçtaki ölçüde de geçiyor, bu dalda ise başka bir seçeneğin ölçüsü duruyor. Kullanıcı bu seçeneği seçince ötekinin sayısını görür. Dalın sonucunu düzelt.</p>
+<div class="ikili"><div><h4>Uyarı çıkar</h4><pre>SWITCH (
+    SELECTEDVALUE ( Satış[Kanal] ),
+    &quot;Ciro&quot;, [Ciro],
+    &quot;Maliyet&quot;, [Ciro],
+    &quot;Adet&quot;, [Adet]
+)</pre></div><div><h4>Uyarı çıkmaz</h4><pre>SWITCH (
+    SELECTEDVALUE ( Satış[Kanal] ),
+    &quot;Ciro&quot;, [Ciro],
+    &quot;Maliyet&quot;, [Maliyet],
+    &quot;Adet&quot;, [Adet]
+)</pre></div></div>
+</article>
+<article class="kural" id="sameSides"><header><h3>Değer kendisine bölünüyor ya da kendisinden çıkarılıyor</h3><a class="kk" href="#sameSides"><code>sameSides</code></a></header>
+<p>Sonuç her zaman 1 ya da 0 olur. Çoğunlukla kopyalanan ikinci ölçü değiştirilmemiştir. Payda ya da çıkarılan için kastedilen ölçüyü yaz.</p>
+<div class="ikili"><div><h4>Uyarı çıkar</h4><pre>DIVIDE ( [Maliyet], [Maliyet] )</pre></div><div><h4>Uyarı çıkmaz</h4><pre>DIVIDE ( [Maliyet], [Ciro] )</pre></div></div>
+</article>
+<article class="kural" id="growthBase"><header><h3>Değişim oranı önceki döneme değil bu döneme bölünmüş</h3><a class="kk" href="#growthBase"><code>growthBase</code></a></header>
+<p>Artış oranı (bu dönem - önceki dönem) / önceki dönemdir. Bu döneme bölününce %100 artış %50 görünür. Paydaya önceki dönemi yaz.</p>
+<p class="muted">Biçim: 0.0%</p>
+<div class="ikili"><div><h4>Uyarı çıkar</h4><pre>VAR Önceki =
+    CALCULATE ( [Ciro], SAMEPERIODLASTYEAR ( 'Tarih'[Tarih] ) )
+RETURN
+    DIVIDE ( [Ciro] - Önceki, [Ciro] )</pre></div><div><h4>Uyarı çıkmaz</h4><pre>VAR Önceki =
+    CALCULATE ( [Ciro], SAMEPERIODLASTYEAR ( 'Tarih'[Tarih] ) )
+RETURN
+    DIVIDE ( [Ciro] - Önceki, Önceki )</pre></div></div>
+</article>
+<article class="kural" id="varInCalc"><header><h3>CALCULATE içindeki değişken süzülmez</h3><a class="kk" href="#varInCalc"><code>varInCalc</code></a></header>
+<p>VAR, tanımlandığı yerde bir kez hesaplanır; CALCULATE'in süzgeçleri onu değiştirmez ve sonuç süzgeçsiz değerdir. CALCULATE içine değişkeni değil ölçünün kendisini yaz.</p>
+<div class="ikili"><div><h4>Uyarı çıkar</h4><pre>VAR Toplam = [Ciro]
+RETURN
+    CALCULATE ( Toplam, Satış[Kanal] = &quot;İnternet&quot; )</pre></div><div><h4>Uyarı çıkmaz</h4><pre>CALCULATE ( [Ciro], Satış[Kanal] = &quot;İnternet&quot; )</pre></div></div>
+</article>
+<article class="kural" id="sumInIter"><header><h3>Satır satır gezen işlevin içinde genel toplam</h3><a class="kk" href="#sumInIter"><code>sumInIter</code></a></header>
+<p>SUMX gibi işlevler satır satır gezer ama içteki SUM o satıra inmez, her satırda bütün toplamı yeniden verir. Sonuç satır sayısı kadar şişer. Sütunu SUM olmadan yaz ya da CALCULATE ( SUM ( … ) ) kullan.</p>
+<div class="ikili"><div><h4>Uyarı çıkar</h4><pre>SUMX ( Satış, SUM ( Satış[Miktar] ) * Satış[Fiyat] )</pre></div><div><h4>Uyarı çıkmaz</h4><pre>SUMX ( Satış, Satış[Miktar] * Satış[Fiyat] )</pre></div></div>
+</article>
+<article class="kural" id="sumProduct"><header><h3>Satır satır çarpmak yerine toplamlar çarpılmış</h3><a class="kk" href="#sumProduct"><code>sumProduct</code></a></header>
+<p>Fiyat × adet her satırda ayrı hesaplanıp toplanmalıdır; iki toplamın çarpımı çok daha büyük bir sayı verir. SUMX ( tablo, tablo[a] * tablo[b] ) yaz.</p>
+<div class="ikili"><div><h4>Uyarı çıkar</h4><pre>SUM ( Satış[Miktar] ) * SUM ( Satış[Fiyat] )</pre></div><div><h4>Uyarı çıkmaz</h4><pre>SUMX ( Satış, Satış[Miktar] * Satış[Fiyat] )</pre></div></div>
+</article>
+<article class="kural" id="wrongReturn"><header><h3>RETURN son değişkeni döndürmüyor</h3><a class="kk" href="#wrongReturn"><code>wrongReturn</code></a></header>
+<p>Son değişken öncekilerden hesaplanmış ama hiçbir yerde kullanılmamış; RETURN başka bir değişkeni veriyor. Denemek için değiştirilip geri alınmamış olabilir. Doğru sonuç buysa fazla değişkeni sil.</p>
+<div class="ikili"><div><h4>Uyarı çıkar</h4><pre>VAR Gelir = [Ciro]
+VAR Sonuç = Gelir - [Maliyet]
+RETURN
+    Gelir</pre></div><div><h4>Uyarı çıkmaz</h4><pre>VAR Gelir = [Ciro]
+VAR Sonuç = Gelir - [Maliyet]
+RETURN
+    Sonuç</pre></div></div>
+</article>
+<article class="kural" id="periodName"><header><h3>Ölçünün adı ile hesapladığı dönem farklı</h3><a class="kk" href="#periodName"><code>periodName</code></a></header>
+<p>Ad bir dönemi söylüyor, formül başka bir dönemi hesaplıyor (YTD adıyla ay başından bugüne, önceki yıl adıyla bir yıl ileri gibi). Okuyan adı esas alır. Formülü ya da adı düzelt.</p>
+<p class="muted">Ölçünün adı: Ciro YTD</p>
+<div class="ikili"><div><h4>Uyarı çıkar</h4><pre>TOTALMTD ( [Ciro], 'Tarih'[Tarih] )</pre></div><div><h4>Uyarı çıkmaz</h4><pre>TOTALYTD ( [Ciro], 'Tarih'[Tarih] )</pre></div></div>
+</article>
+<article class="kural" id="countFact"><header><h3>Farklı kayıt yerine satır sayılıyor</h3><a class="kk" href="#countFact"><code>countFact</code></a></header>
+<p>Sütun işlem tablosunda tekrar eder; COUNT aynı müşteriyi her işlemi için yeniden sayar. Kaç farklı kayıt olduğunu istiyorsan DISTINCTCOUNT yaz.</p>
+<p class="muted">Ölçünün adı: Satılan ürün</p>
+<div class="ikili"><div><h4>Uyarı çıkar</h4><pre>COUNT ( Satış[ÜrünKodu] )</pre></div><div><h4>Uyarı çıkmaz</h4><pre>DISTINCTCOUNT ( Satış[ÜrünKodu] )</pre></div></div>
+</article>
+<article class="kural" id="pctTwice"><header><h3>Yüzde iki kez uygulanmış</h3><a class="kk" href="#pctTwice"><code>pctTwice</code></a></header>
+<p>Biçim zaten 100 ile çarpıp % ekliyor; formül de 100 ile çarpınca %25 yerine %2.500 görünür. Formüldeki * 100'ü sil.</p>
+<p class="muted">Biçim: 0.0%</p>
+<div class="ikili"><div><h4>Uyarı çıkar</h4><pre>DIVIDE ( [Maliyet], [Ciro] ) * 100</pre></div><div><h4>Uyarı çıkmaz</h4><pre>DIVIDE ( [Maliyet], [Ciro] )</pre></div></div>
+</article>
+<article class="kural" id="rangeGap"><header><h3>Aralıkların sınırında değer açıkta kalıyor</h3><a class="kk" href="#rangeGap"><code>rangeGap</code></a></header>
+<p>Bir dal sınırdan küçüğü, öteki sınırdan büyüğü alıyor; sınıra eşit değer hiçbirine girmez ve ELSE olmadığı için boş döner. Koşullardan birine = ekle.</p>
+<div class="ikili"><div><h4>Uyarı çıkar</h4><pre>SWITCH (
+    TRUE (),
+    [Ciro] &lt; 100, &quot;Düşük&quot;,
+    [Ciro] &gt; 100, &quot;Yüksek&quot;
+)</pre></div><div><h4>Uyarı çıkmaz</h4><pre>SWITCH (
+    TRUE (),
+    [Ciro] &lt; 100, &quot;Düşük&quot;,
+    [Ciro] &gt;= 100, &quot;Yüksek&quot;
+)</pre></div></div>
+</article>
+<article class="kural" id="sortWrong"><header><h3>Ay ya da gün adı yıla göre sıralanmış</h3><a class="kk" href="#sortWrong"><code>sortWrong</code></a></header>
+<p>Aynı yılın ayları aynı sıra değerini aldığı için kendi aralarında alfabetik ya da rastgele dizilir. Sıralama sütunu olarak ay numarasını (ay-yıl için yıl*100+ay) seç.</p>
+<p class="muted">Ay sütununun sıralama sütunu</p>
+<div class="ikili"><div><h4>Uyarı çıkar</h4><pre>Yıl</pre></div><div><h4>Uyarı çıkmaz</h4><pre>AyNo</pre></div></div>
+</article>
+<article class="kural" id="fixedDays"><header><h3>Geçen yıl 365 gün geri gidilerek bulunuyor</h3><a class="kk" href="#fixedDays"><code>fixedDays</code></a></header>
+<p>Artık yıldan sonra karşılaştırma bir gün kayar. SAMEPERIODLASTYEAR ya da DATEADD ( … , -1, YEAR ) kullan.</p>
+<p class="muted">Ölçünün adı: Ciro LY</p>
+<div class="ikili"><div><h4>Uyarı çıkar</h4><pre>CALCULATE ( [Ciro], DATEADD ( 'Tarih'[Tarih], -365, DAY ) )</pre></div><div><h4>Uyarı çıkmaz</h4><pre>CALCULATE ( [Ciro], DATEADD ( 'Tarih'[Tarih], -1, YEAR ) )</pre></div></div>
+</article>
+<article class="kural" id="leapDay"><header><h3>Şubat sonunda kayan tarih hesabı</h3><a class="kk" href="#leapDay"><code>leapDay</code></a></header>
+<p>DATE ( YEAR ( x ) - 1, MONTH ( x ), DAY ( x ) ) 29 Şubat için 1 Mart verir; bir ay geri gidince 31 Mart da 3 Mart olur. Artık yılı elle sınayan formül de aynı yerde yanılır. Tek tarih için EDATE ( x, -12 ), dönem için SAMEPERIODLASTYEAR kullan.</p>
+<div class="ikili"><div><h4>Uyarı çıkar</h4><pre>VAR Day = MAX ( 'Tarih'[Tarih] )
+RETURN
+    DATE ( YEAR ( Day ) - 1, MONTH ( Day ), DAY ( Day ) )</pre></div><div><h4>Uyarı çıkmaz</h4><pre>EDATE ( MAX ( 'Tarih'[Tarih] ), -12 )</pre></div></div>
+</article>
+<article class="kural" id="lookupBidi"><header><h3>LOOKUPVALUE süzülmüş tabloda arıyor</h3><a class="kk" href="#lookupBidi"><code>lookupBidi</code></a></header>
+<p>Aranan tabloya çift yönlü ya da çoktan çoğa bir ilişkiyle başka bir tablonun süzgeci ulaşıyor. LOOKUPVALUE bu süzgeci kaldırmaz; aranan satır süzülmüşse sonuç boş gelir. CALCULATE ( … , REMOVEFILTERS ( öteki tablo ) ) içine al ya da ilişkiyi tek yöne çevir.</p>
+<div class="ikili"><div><h4>Uyarı çıkar</h4><pre>LOOKUPVALUE ( 'Ürün'[Ad], 'Ürün'[Kod], 1 )</pre></div><div><h4>Uyarı çıkmaz</h4><pre>CALCULATE (
+    LOOKUPVALUE ( 'Ürün'[Ad], 'Ürün'[Kod], 1 ),
+    REMOVEFILTERS ( Satış )
+)</pre></div></div>
+</article>
+<article class="kural" id="oneMinus"><header><h3>1 - DIVIDE: veri yokken %100 çıkar</h3><a class="kk" href="#oneMinus"><code>oneMinus</code></a></header>
+<p>Pay ve payda boşken DIVIDE boş döner, 1 - boş ise 1 olur; satışı olmayan ürün ya da ay %100 görünür. DIVIDE(payda - pay, payda) yaz.</p>
+</article>
+<article class="kural" id="dateMark"><header><h3>Takvim tablosu işaretlenmemiş, ilişki de tarih sütunundan değil</h3><a class="kk" href="#dateMark"><code>dateMark</code></a></header>
+<p>Tarih işlevi öteki takvim sütunlarındaki (yıl, ay) süzgeci kaldırmaz; yıla göre süzülmüş raporda geçen yıl boş ya da yanlış çıkar. Takvim tablosunda Tablo araçları → Tarih tablosu olarak işaretle.</p>
+</article>
+<article class="kural" id="deadSlicer"><header><h3>Hiçbir şeyi değiştirmeyen dilimleyici</h3><a class="kk" href="#deadSlicer"><code>deadSlicer</code></a></header>
+<p>Tablo başka tabloya bağlı değil ve hiçbir ölçü onu okumuyor. Okuyucu seçim yapar, sayılar değişmez. İlişki kur ya da dilimleyiciyi kaldır.</p>
+</article>
+<article class="kural" id="mapCategory"><header><h3>Haritada kullanılan yer adının türü belirtilmemiş</h3><a class="kk" href="#mapCategory"><code>mapCategory</code></a></header>
+<p>Harita yeri tahmin eder: aynı adlı şehir başka ülkede gösterilebilir. Sütun araçları → Veri kategorisi'nden ülke, şehir ya da il seç.</p>
+</article>
+<article class="kural" id="missingKey"><header><h3>Karşı tabloda bulunmayan kod</h3><a class="kk" href="#missingKey"><code>missingKey</code></a></header>
+<p>İşlem tablosundaki bazı kodlar bu tabloda yok; o satırların tutarı raporda &quot;(Boş)&quot; satırında toplanır. Eksik kodları tabloya ekle ya da kaynağı düzelt.</p>
+</article>
+<article class="kural" id="m2mRls"><header><h3>Satır güvenliği olan tabloda çoktan çoğa ilişki</h3><a class="kk" href="#m2mRls"><code>m2mRls</code></a></header>
+<p>Güvenlik süzgeci bu ilişkiden geçerken beklenmeyen satırları açabilir ya da gizleyebilir. Araya her değerin bir kez geçtiği bir tablo koy ve &quot;Şu rol olarak görüntüle&quot; ile dene.</p>
+</article>
+<article class="kural" id="sortDistinct"><header><h3>Sıralayıp tekrarları silen sorgu yanlış satırı tutabilir</h3><a class="kk" href="#sortDistinct"><code>sortDistinct</code></a></header>
+<p>Power Query tekrarları silerken önceki sıralamayı korumayabilir: &quot;en son kayıt kalsın&quot; beklerken eskisi kalabilir. Sıralamayı Table.Buffer( … ) içine al, sonra tekrarları sil.</p>
+</article>
+<article class="kural" id="refreshRange"><header><h3>Artımlı yenilemede sınır iki kez ya da hiç alınmıyor</h3><a class="kk" href="#refreshRange"><code>refreshRange</code></a></header>
+<p>İki uç da dahilse sınırdaki kayıt iki bölüme birden girer ve iki kez toplanır; iki uç da hariçse hiç girmez. Biri dahil, biri hariç olmalı: [Tarih] &gt;= RangeStart and [Tarih] &lt; RangeEnd.</p>
+</article>
+<article class="kural" id="fixedDate"><header><h3>Sorguda sabit bitiş tarihi</h3><a class="kk" href="#fixedDate"><code>fixedDate</code></a></header>
+<p>O tarihten sonraki kayıtlar rapora hiç girmez ve toplam sessizce eksik kalır. Bitişi bir parametreye ya da bugünün tarihine bağla.</p>
+</article></section>
+<section class="kgrup"><h2>Veri kaynağı</h2>
+<article class="kural" id="mSecret"><header><h3>Sorguya yazılmış parola ya da anahtar</h3><a class="kk" href="#mSecret"><code>mSecret</code></a></header>
+<p>Raporu açabilen ya da .pbix dosyasını alan herkes Power Query'de okur. Anahtarı değiştir; bilgiyi veri kaynağı ayarlarındaki kimlik bilgisine taşı.</p>
+</article>
+<article class="kural" id="dynSource"><header><h3>Adresi ya da yolu satırdan ya da işlevden gelen kaynak</h3><a class="kk" href="#dynSource"><code>dynSource</code></a></header>
+<p>Desktop'ta çalışır ama Power BI hizmeti kaynağı önceden göremediği için yenilemeyi reddedebilir. Web adresinde sabit kısmı ilk değer yap, değişen kısmı RelativePath ve Query ile ver. Dosyada yolu bir parametreden al.</p>
+</article>
+<article class="kural" id="scriptQuery"><header><h3>Python ya da R çalıştıran sorgu</h3><a class="kk" href="#scriptQuery"><code>scriptQuery</code></a></header>
+<p>Power BI hizmetinde yalnız kişisel ağ geçidiyle yenilenir; o bilgisayar kapalıysa durur. Aynı işi Power Query adımlarıyla yapabiliyorsan betiği kaldır.</p>
+</article>
+<article class="kural" id="oldExcel"><header><h3>Eski Excel dosyası (.xls)</h3><a class="kk" href="#oldExcel"><code>oldExcel</code></a></header>
+<p>Bu biçim ayrı bir sürücü ister; sürücüsü olmayan bilgisayarda ve hizmette yenileme hata verir. Dosyayı .xlsx olarak kaydet.</p>
+</article>
+<article class="kural" id="firstN"><header><h3>Sorguda &quot;ilk n satır&quot; adımı</h3><a class="kk" href="#firstN"><code>firstN</code></a></header>
+<p>Geliştirirken konan satır sınırı kalmış olabilir; öyleyse rapor verinin yalnız bir kısmını toplar. Bilerek konmadıysa Power Query'de adımı sil.</p>
+</article>
+<article class="kural" id="dropErrors"><header><h3>Hatalı satırları atan sorgu</h3><a class="kk" href="#dropErrors"><code>dropErrors</code></a></header>
+<p>Okunamayan satırlar iz bırakmadan silinir ve toplam eksik kalır. Hatanın nedenini düzelt ya da atılan satırları ayrı bir sorguda say.</p>
+</article>
+<article class="kural" id="localPath"><header><h3>Bir bilgisayarın diskindeki dosya</h3><a class="kk" href="#localPath"><code>localPath</code></a></header>
+<p>Kaynak sürücü harfiyle yazılmış (C:\ gibi). O bilgisayar kapalıysa ya da rapor devredilirse yenileme durur. Dosyayı SharePoint'e ya da ortak klasöre taşı.</p>
+</article>
+<article class="kural" id="devSource"><header><h3>Yerel ya da deneme sunucusuna bağlı sorgu</h3><a class="kk" href="#devSource"><code>devSource</code></a></header>
+<p>Sunucu adı &quot;.&quot;, localhost, test ya da dev. Rapor gerçek veriyi göstermiyor olabilir. Sunucu adını parametre yap ve canlıya çevir.</p>
+</article>
+<article class="kural" id="privacyOff"><header><h3>Gizlilik düzeyleri yok sayılıyor</h3><a class="kk" href="#privacyOff"><code>privacyOff</code></a></header>
+<p>Bu ayar yalnız bilgisayarındaki yenilemede geçer, Power BI hizmeti uymaz. Masaüstünde çalışan yenileme yayından sonra hata verebilir. Kaynakların gizlilik düzeyini hizmette ayarla.</p>
+</article>
+<article class="kural" id="unusedQuery"><header><h3>Hiçbir tablonun kullanmadığı Power Query sorgusu</h3><a class="kk" href="#unusedQuery"><code>unusedQuery</code></a></header>
+<p>Sorgu, parametre ya da işlev hiçbir yerde anılmıyor. Yer kaplamaz ama okuyanı yanıltır; Power Query'de silinebilir.</p>
+</article>
+<article class="kural" id="pivotMonths"><header><h3>Aylar ayrı sütunlarda</h3><a class="kk" href="#pivotMonths"><code>pivotMonths</code></a></header>
+<p>Yıla ya da çeyreğe göre toplamak için her ay ayrı yazılmak zorunda kalır, yeni ay gelince formüller eksik kalır. Power Query'de bu sütunları seçip &quot;Sütunların özetini çöz&quot; uygula.</p>
+</article>
+<article class="kural" id="skippedStep"><header><h3>Yaptığı iş kaybolan sorgu adımı</h3><a class="kk" href="#skippedStep"><code>skippedStep</code></a></header>
+<p>Adım bir öncekini işliyor ama sonraki adımlar onu değil, daha öncekini okuyor. Süzme, değiştirme ya da birleştirme sonuca girmez. Sonraki adımı bu adıma bağla; gerekmiyorsa sil.</p>
+<div class="ikili"><div><h4>Uyarı çıkar</h4><pre>let
+    Source = Sql.Database(&quot;srv01&quot;, &quot;Sales&quot;),
+    Renamed = Table.RenameColumns(Source, {{&quot;amt&quot;, &quot;Price&quot;}}),
+    OnlyValid = Table.SelectRows(Renamed, each [Qty] &gt; 0),
+    Typed = Table.TransformColumnTypes(Renamed, {{&quot;Qty&quot;, Int64.Type}})
+in
+    Typed</pre></div><div><h4>Uyarı çıkmaz</h4><pre>let
+    Source = Sql.Database(&quot;srv01&quot;, &quot;Sales&quot;),
+    Renamed = Table.RenameColumns(Source, {{&quot;amt&quot;, &quot;Price&quot;}}),
+    OnlyValid = Table.SelectRows(Renamed, each [Qty] &gt; 0),
+    Typed = Table.TransformColumnTypes(OnlyValid, {{&quot;Qty&quot;, Int64.Type}})
+in
+    Typed</pre></div></div>
+</article></section>
+<section class="kgrup"><h2>Formüller</h2>
+<article class="kural" id="divide"><header><h3>&quot;/&quot; ile bölme</h3><a class="kk" href="#divide"><code>divide</code></a></header>
+<p>Payda sıfır olunca görselde Sonsuz ya da NaN çıkar. DIVIDE(pay, payda) boş döndürür. Payda hiç sıfır olmuyorsa sorun yok.</p>
+</article>
+<article class="kural" id="iferror"><header><h3>IFERROR ya da ISERROR kullanan ölçü</h3><a class="kk" href="#iferror"><code>iferror</code></a></header>
+<p>Hatayı gizler ve sorguyu yavaşlatabilir. Bölme hatası içinse DIVIDE kullan.</p>
+</article>
+<article class="kural" id="searchNoAlt"><header><h3>SEARCH ya da FIND bulamayınca hata verir</h3><a class="kk" href="#searchNoAlt"><code>searchNoAlt</code></a></header>
+<p>Aranan metin tek satırda bile yoksa görselin tamamı hata verir. Dördüncü değeri yaz: SEARCH(&quot;x&quot;, [Ad], 1, 0).</p>
+</article>
+<article class="kural" id="lookupRel"><header><h3>İlişki varken LOOKUPVALUE</h3><a class="kk" href="#lookupRel"><code>lookupRel</code></a></header>
+<p>Aranan tablo bu sütunla zaten bağlı. RELATED ( … ) aynı değeri ilişkiden getirir, daha kısa ve daha hızlıdır.</p>
+<div class="ikili"><div><h4>Uyarı çıkar</h4><pre>LOOKUPVALUE ( 'Ürün'[Ad], 'Ürün'[Kod], Satış[ÜrünKodu] )</pre></div><div><h4>Uyarı çıkmaz</h4><pre>RELATED ( 'Ürün'[Ad] )</pre></div></div>
+</article>
+<article class="kural" id="lookupIferror"><header><h3>IFERROR içinde LOOKUPVALUE</h3><a class="kk" href="#lookupIferror"><code>lookupIferror</code></a></header>
+<p>LOOKUPVALUE bulunamayan ya da birden çok çıkan değer için dördüncü bağımsız değişkeni zaten kullanır. IFERROR yerine onu yaz; yoksa başka hatalar da gizlenir.</p>
+<div class="ikili"><div><h4>Uyarı çıkar</h4><pre>IFERROR (
+    LOOKUPVALUE ( 'Ürün'[Ad], 'Ürün'[Kod], 1 ),
+    &quot;?&quot;
+)</pre></div><div><h4>Uyarı çıkmaz</h4><pre>LOOKUPVALUE ( 'Ürün'[Ad], 'Ürün'[Kod], 1, &quot;?&quot; )</pre></div></div>
+</article>
+<article class="kural" id="lookupDq"><header><h3>DirectQuery tablosunun hesaplanan sütununda LOOKUPVALUE</h3><a class="kk" href="#lookupDq"><code>lookupDq</code></a></header>
+<p>Microsoft bu kullanımı desteklenmiyor olarak belgeliyor; yenileme ya da sorgu hata verebilir. Değeri kaynakta ya da Power Query birleştirmesiyle getir.</p>
+</article>
+<article class="kural" id="filterTable"><header><h3>Tek sütun için bütün tabloyu süzen FILTER</h3><a class="kk" href="#filterTable"><code>filterTable</code></a></header>
+<p>Tablonun her satırı ve sütunu işleme girer. Koşulu doğrudan yaz: CALCULATE([Ciro], Ürün[Renk] = &quot;Kırmızı&quot;). Bu yazım o sütundaki seçimin yerine geçer; seçim korunsun istersen KEEPFILTERS ekle.</p>
+</article>
+<article class="kural" id="filterMeasure"><header><h3>Bütün işlem tablosunu satır satır süzen FILTER</h3><a class="kk" href="#filterMeasure"><code>filterMeasure</code></a></header>
+<p>Koşuldaki ölçü tablonun her satırı için ayrı hesaplanır; büyük tabloda yavaştır, sonuç da satır düzeyinde çıkar. Koşul müşteri ya da ürün içinse FILTER(VALUES(müşteri sütunu), …) yaz.</p>
+</article>
+<article class="kural" id="intersectRel"><header><h3>INTERSECT ile süzgeç aktarma</h3><a class="kk" href="#intersectRel"><code>intersectRel</code></a></header>
+<p>Aynı sonucu TREATAS daha az işle verir: CALCULATE([ölçü], TREATAS(VALUES(kaynak), hedef)).</p>
+</article>
+<article class="kural" id="summarizeExt"><header><h3>SUMMARIZE içinde hesap</h3><a class="kk" href="#summarizeExt"><code>summarizeExt</code></a></header>
+<p>Microsoft bu kullanımı önermiyor; bazı süzgeçlerde beklenmeyen sonuç verebilir. SUMMARIZECOLUMNS ya da ADDCOLUMNS(SUMMARIZE(…), …) kullan.</p>
+</article>
+<article class="kural" id="repeatRef"><header><h3>Aynı ölçü formülde dört kez ya da daha çok</h3><a class="kk" href="#repeatRef"><code>repeatRef</code></a></header>
+<p>Uzun formülde her kullanım yeniden hesaplanabilir ve okumak zorlaşır. Bir kez VAR ile al, sonra onu kullan.</p>
+</article>
+<article class="kural" id="formatMeasure"><header><h3>FORMAT ile metne çevrilen ölçü</h3><a class="kk" href="#formatMeasure"><code>formatMeasure</code></a></header>
+<p>Sonuç artık sayı değil: grafikte çizilmez, sıralama 100 &lt; 20 olur. Ölçünün biçim ayarını ya da dinamik biçimi kullan.</p>
+</article>
+<article class="kural" id="evalLog"><header><h3>EVALUATEANDLOG kalmış</h3><a class="kk" href="#evalLog"><code>evalLog</code></a></header>
+<p>Hata ayıklama işlevidir; yayımlanan modelde kalmamalı.</p>
+</article>
+<article class="kural" id="rlsText"><header><h3>Satır güvenliğinde metin işlevi</h3><a class="kk" href="#rlsText"><code>rlsText</code></a></header>
+<p>Koşul her sorguda çalışır; LOWER, LEFT gibi işlevler büyük tabloda her görseli yavaşlatır. DAX büyük küçük harf ayırmaz, LOWER gereksizdir. Ayrıştırma gerekiyorsa Power Query'de sütun yap.</p>
+</article>
+<article class="kural" id="dqTime"><header><h3>DirectQuery tablosunda tarih işlevi</h3><a class="kk" href="#dqTime"><code>dqTime</code></a></header>
+<p>Her görselde kaynağa uzun ve yavaş sorgular gider. Takvim tablosunun depolama kipini Çift (Dual) ya da İçeri Aktarma yap.</p>
+</article></section>
+<section class="kgrup"><h2>Boyut ve sadelik</h2>
+<article class="kural" id="autoDate"><header><h3>Otomatik tarih tabloları açık</h3><a class="kk" href="#autoDate"><code>autoDate</code></a></header>
+<p>Her tarih sütunu için gizli bir tablo oluşur ve dosyayı büyütür. Kendi takvim tablon varsa Seçenekler › Veri Yükleme'den kapat.</p>
+</article>
+<article class="kural" id="relatedCol"><header><h3>RELATED ile kopyalanan sütun</h3><a class="kk" href="#relatedCol"><code>relatedCol</code></a></header>
+<p>Öbür tablodaki değer her satıra yazılır ve yer kaplar. Görselde öbür tablonun sütununu kullanabilirsin.</p>
+</article>
+<article class="kural" id="calcColMeasure"><header><h3>Ölçü kullanan hesaplanmış sütun</h3><a class="kk" href="#calcColMeasure"><code>calcColMeasure</code></a></header>
+<p>Ölçü her satır için bir kez hesaplanıp saklanır; dilimleyici değişince değişmez ve yenilemeyi uzatır. Dilimleyiciye göre değişmesi gerekiyorsa ölçü yap.</p>
+</article>
+<article class="kural" id="sameColumn"><header><h3>İki bağlı tabloda da kullanılan aynı bilgi</h3><a class="kk" href="#sameColumn"><code>sameColumn</code></a></header>
+<p>Raporun bir yerinde biri, başka yerinde öteki kullanılıyor; biri süzülünce öteki listede kalan değerler farklı olabilir. Yalnız boyut tablosundaki sütunu kullan, öbürünü sil.</p>
+</article>
+<article class="kural" id="bidiLarge"><header><h3>Çok değerli sütunda iki yönlü ilişki</h3><a class="kk" href="#bidiLarge"><code>bidiLarge</code></a></header>
+<p>Süzgeç her seçimde bu kadar değer için ters yönde taşınır; rapor yavaşlar. Tek yöne çevir, gereken ölçüde CROSSFILTER kullan.</p>
+</article>
+<article class="kural" id="longText"><header><h3>Çok sayıda uzun metin</h3><a class="kk" href="#longText"><code>longText</code></a></header>
+<p>Her satırda başka bir uzun metin sıkıştırılamaz ve dosyayı büyütür. Raporda gerekmiyorsa Power Query'de kaldır.</p>
+</article>
+<article class="kural" id="dateAndTime"><header><h3>Saatiyle saklanan tarih</h3><a class="kk" href="#dateAndTime"><code>dateAndTime</code></a></header>
+<p>Her saniye ayrı değer sayılır, sütun büyür ve takvimle eşleşmez. Power Query'de tarih ve saat diye iki sütuna ayır.</p>
+</article>
+<article class="kural" id="wildDate"><header><h3>Tarih sütununda çok uzak bir tarih var</h3><a class="kk" href="#wildDate"><code>wildDate</code></a></header>
+<p>Otomatik tarih tablosu en erken ve en geç tarih arasındaki her gün için satır üretir; 1015 ya da 9999 gibi bir tarih onu şişirir. Hatalı tarihi düzelt ya da otomatik tarihi kapat.</p>
+</article>
+<article class="kural" id="bigTable"><header><h3>Tek parça hâlinde yenilenen çok büyük tablo</h3><a class="kk" href="#bigTable"><code>bigTable</code></a></header>
+<p>Her yenilemede bütün satırlar baştan okunur. Artımlı yenileme ayarlarsan yalnız son dönem yenilenir.</p>
+</article>
+<article class="kural" id="textKey"><header><h3>Metin sütunuyla kurulan büyük ilişki</h3><a class="kk" href="#textKey"><code>textKey</code></a></header>
+<p>Metin anahtar daha çok yer tutar ve büyük tabloda süzmeyi yavaşlatır. Mümkünse sayı anahtar kullan.</p>
+</article>
+<article class="kural" id="manyCalcCols"><header><h3>Çok sayıda hesaplanmış sütun</h3><a class="kk" href="#manyCalcCols"><code>manyCalcCols</code></a></header>
+<p>Hesaplanmış sütun yenilemeyi uzatır ve kaynaktan gelen sütundan daha az sıkışır. Mümkün olanları Power Query'ye ya da kaynağa taşı.</p>
+</article>
+<article class="kural" id="dqNoAgg"><header><h3>DirectQuery işlem tablosu, özet tablosu yok</h3><a class="kk" href="#dqNoAgg"><code>dqNoAgg</code></a></header>
+<p>Her görsel ayrıntı satırlarına sorgu atar. Tablo çok büyükse özet (aggregation) tablosu ekle; küçükse sorun yok.</p>
+</article>
+<article class="kural" id="sameQuery"><header><h3>Aynı sorguyu yükleyen tablolar</h3><a class="kk" href="#sameQuery"><code>sameQuery</code></a></header>
+<p>İki tablo birebir aynı veriyi çekiyor. Biri kopyalanıp kaynağı değiştirilmediyse rapor yanlış dosyayı gösteriyordur. Bilerek iki kez yüklendiyse (çıkış ve varış şehri gibi) ikinciyi ilkine başvuran sorgu yap, veri bir kez okunsun.</p>
+<div class="ikili"><div><h4>Uyarı çıkar</h4><pre>let
+    Source = Csv.Document(File.Contents(&quot;//srv/data/sales_2025.csv&quot;)),
+    Typed = Table.PromoteHeaders(Source)
+in
+    Typed</pre></div><div><h4>Uyarı çıkmaz</h4><pre>let
+    Source = Csv.Document(File.Contents(&quot;//srv/data/sales_2026.csv&quot;)),
+    Typed = Table.PromoteHeaders(Source)
+in
+    Typed</pre></div></div>
+</article></section>
+<section class="kgrup"><h2>Rapor</h2>
+<article class="kural" id="deadButton"><header><h3>Basınca bir yere gitmeyen düğme</h3><a class="kk" href="#deadButton"><code>deadButton</code></a></header>
+<p>Düğmenin eylemi açık ama hedefi boş ya da silinmiş. Biçim → Eylem bölümünden hedefi seç, gerekmiyorsa eylemi kapat.</p>
+</article>
+<article class="kural" id="deadBookmark"><header><h3>Silinmiş sayfayı ya da görselleri arayan yer imi</h3><a class="kk" href="#deadBookmark"><code>deadBookmark</code></a></header>
+<p>Yer imi açılınca beklenen görünüm gelmez. Yer imini güncelle ya da sil.</p>
+</article>
+<article class="kural" id="openPage"><header><h3>Rapor gizli ya da silinmiş bir sayfayla açılıyor</h3><a class="kk" href="#openPage"><code>openPage</code></a></header>
+<p>Rapor en son hangi sayfadayken kaydedildiyse onunla açılır. Okuyucunun görmesi gereken sayfaya geçip yeniden kaydet.</p>
+</article>
+<article class="kural" id="pinnedYear"><header><h3>Yılı elle sabitlenmiş süzgeç</h3><a class="kk" href="#pinnedYear"><code>pinnedYear</code></a></header>
+<p>Yeni yıl başlayınca rapor eski yılda kalır. Göreli tarih süzgeci ya da takvimde &quot;bu yıl&quot; sütunu kullan. Yıl bilerek seçildiyse sorun yok.</p>
+</article>
+<article class="kural" id="emptyVisual"><header><h3>Alanı olmayan görsel</h3><a class="kk" href="#emptyVisual"><code>emptyVisual</code></a></header>
+<p>Okuyucu boş bir çerçeve görür. Alan ekle ya da görseli sil.</p>
+</article>
+<article class="kural" id="slicerSearch"><header><h3>Dilimleyicide unutulan arama</h3><a class="kk" href="#slicerSearch"><code>slicerSearch</code></a></header>
+<p>Rapor, arama kutusunda bir sözcük yazılı olarak kaydedilmiş. Okuyucu listenin yalnız bir bölümünü görür ve eksik değerlerin olmadığını sanır. Aramayı temizleyip raporu yeniden kaydet.</p>
+</article>
+<article class="kural" id="lowContrast"><header><h3>Zor okunan yazı</h3><a class="kk" href="#lowContrast"><code>lowContrast</code></a></header>
+<p>Yazı rengi zemine çok yakın. Küçük yazıda en az 4,5, büyük yazıda en az 3 karşıtlık gerekir (WCAG 2.2). Renk görselden, kuruluşun temasından ya da Power BI temasından okunur; zemin kesin bilinmiyorsa (resim, üst üste görsel, koşullu renk) görsel sayılmaz. Yazı rengini zeminden uzaklaştır.</p>
+</article>
+<article class="kural" id="cutVisual"><header><h3>Sayfanın kenarından taşan görsel</h3><a class="kk" href="#cutVisual"><code>cutVisual</code></a></header>
+<p>Taşan kısım okuyucuya görünmez. Görseli sayfanın içine al ya da küçült.</p>
+</article>
+<article class="kural" id="manyVisuals"><header><h3>20'den çok görselli sayfa</h3><a class="kk" href="#manyVisuals"><code>manyVisuals</code></a></header>
+<p>Her görsel ayrı sorgu gönderir ve sayfa geç açılır. Ayrıntıları ikinci sayfaya ya da araç ipucuna taşı. Metin kutusu, resim ve düğme sayılmadı.</p>
+</article>
+<article class="kural" id="offPage"><header><h3>Sayfanın dışında kalan görsel</h3><a class="kk" href="#offPage"><code>offPage</code></a></header>
+<p>Okuyucu görmez ama rapor onu yükler. Yedek olarak bırakıldıysa sil.</p>
+</article>
+<article class="kural" id="popupPage"><header><h3>Sekmelerde görünen ipucu ya da detay sayfası</h3><a class="kk" href="#popupPage"><code>popupPage</code></a></header>
+<p>Okuyucu sekmeden açarsa süzgeçsiz, bütün verinin sonucunu görür. Sayfaya sağ tıklayıp gizle. Bilerek ayrı sayfa olarak da kullanılıyorsa sorun yok.</p>
+</article>
+<article class="kural" id="noData"><header><h3>&quot;Verisi olmayan öğeleri göster&quot; açık görsel</h3><a class="kk" href="#noData"><code>noData</code></a></header>
+<p>Boş satırlar için de hesap yapılır; görsel yavaşlar ve uzar. Boş ayı ya da ürünü bilerek göstermiyorsan alanın menüsünden kapat.</p>
+</article>
+<article class="kural" id="unusedVisual"><header><h3>Raporda kullanılmayan özel görsel</h3><a class="kk" href="#unusedVisual"><code>unusedVisual</code></a></header>
+<p>Hiçbir sayfada yok ama dosyayla birlikte yükleniyor. Görselleştirmeler bölmesinde simgesine sağ tıklayıp kaldır.</p>
+</article>
+<article class="kural" id="noFormat"><header><h3>Biçimi olmayan oran ya da ortalama</h3><a class="kk" href="#noFormat"><code>noFormat</code></a></header>
+<p>Görselde 0,1834527 gibi çıkar. Ölçüyü seçip Ölçü araçları'ndan yüzde ya da ondalık basamak ver.</p>
+</article>
+<article class="kural" id="noCalendar"><header><h3>Tarih kullanılıyor ama takvim tablosu yok</h3><a class="kk" href="#noCalendar"><code>noCalendar</code></a></header>
+<p>Geçen yıl, yıl başından bugüne gibi hesaplar yapılamaz ve işlem olmayan günler görünmez. Bir takvim tablosu ekleyip bu sütuna bağla.</p>
+</article></section>
+<section class="kgrup"><h2>Düzen (önceliği düşük)</h2>
+<article class="kural" id="unusedVar"><header><h3>Kullanılmayan değişken</h3><a class="kk" href="#unusedVar"><code>unusedVar</code></a></header>
+<p>Değişken tanımlanmış ama hiçbir yerde geçmiyor. Okuyanı yanıltır; silinebilir.</p>
+<div class="ikili"><div><h4>Uyarı çıkar</h4><pre>VAR Eski = [Maliyet]
+RETURN
+    [Ciro] * 2</pre></div><div><h4>Uyarı çıkmaz</h4><pre>[Ciro] * 2</pre></div></div>
+</article>
+<article class="kural" id="countRows"><header><h3>SUMX ile satır sayılıyor</h3><a class="kk" href="#countRows"><code>countRows</code></a></header>
+<p>SUMX ( VALUES ( … ), 1 ) satır saymanın uzun yoludur. COUNTROWS ( VALUES ( … ) ) aynı sonucu verir ve okuyan ne yapıldığını hemen anlar.</p>
+<div class="ikili"><div><h4>Uyarı çıkar</h4><pre>SUMX ( VALUES ( Satış[Kanal] ), 1 )</pre></div><div><h4>Uyarı çıkmaz</h4><pre>COUNTROWS ( VALUES ( Satış[Kanal] ) )</pre></div></div>
+</article>
+<article class="kural" id="refStyle"><header><h3>Tablosuz sütun ya da tablolu ölçü yazımı</h3><a class="kk" href="#refStyle"><code>refStyle</code></a></header>
+<p>Sütun Satış[Tutar], ölçü [Ciro] diye yazılırsa okuyan hangisinin ölçü olduğunu bir bakışta ayırır; aynı adlı bir ölçü eklenince formül de bozulmaz.</p>
+<div class="ikili"><div><h4>Uyarı çıkar</h4><pre>AVERAGE ( [Fiyat] )</pre></div><div><h4>Uyarı çıkmaz</h4><pre>AVERAGE ( Satış[Fiyat] )</pre></div></div>
+</article>
+<article class="kural" id="unusedFunc"><header><h3>Çağrılmayan kullanıcı işlevi</h3><a class="kk" href="#unusedFunc"><code>unusedFunc</code></a></header>
+<p>Modelde tanımlı ama hiçbir ölçü, sütun, hesaplama öğesi, rol ya da işlev çağırmıyor. Bırakılacaksa neden durduğunu açıklamasına yaz, yoksa sil.</p>
+</article>
+<article class="kural" id="doubleCol"><header><h3>Yaklaşık ondalık (double) sütun</h3><a class="kk" href="#doubleCol"><code>doubleCol</code></a></header>
+<p>Yaklaşık saklanır; toplamda kuruş farkı çıkabilir ve daha çok yer tutar. Para tutarında &quot;Sabit ondalık sayı&quot; kullan. Oran ve ölçüm değerinde sorun değildir.</p>
+</article>
+<article class="kural" id="wrapper"><header><h3>Yalnız başka ölçüyü tekrarlayan ölçü</h3><a class="kk" href="#wrapper"><code>wrapper</code></a></header>
+<p>Aynı sayının iki adı olur. Bilerek farklı ad ya da biçim verilmediyse birini bırak.</p>
+</article>
+<article class="kural" id="plusZero"><header><h3>Sonuna &quot;+ 0&quot; eklenmiş ölçü</h3><a class="kk" href="#plusZero"><code>plusZero</code></a></header>
+<p>Boş yerine sıfır döner; veri olmayan ürün ve müşteriler de tabloya dolar, görsel yavaşlar. Yalnız kart için gerekiyorsa ayrı ölçü yap.</p>
+</article>
+<article class="kural" id="visibleKey"><header><h3>Alan listesinde görünen bağlantı sütunu</h3><a class="kk" href="#visibleKey"><code>visibleKey</code></a></header>
+<p>Raporu yapan kişi bu sütunu sürüklerse öbür tabloda satışı olmayanlar görünmez, süzgeç de öbür tablolara geçmez. Gizle, karşı tablodaki sütun kullanılsın.</p>
+</article>
+<article class="kural" id="hiddenSpace"><header><h3>Adın başında ya da sonunda görünmeyen boşluk</h3><a class="kk" href="#hiddenSpace"><code>hiddenSpace</code></a></header>
+<p>Aynı adlı iki öğe varmış gibi görünür; formülde ve kaynak eşleştirmede ad tutmaz. Adı yeniden yaz.</p>
+</article>
+<article class="kural" id="sameFormula"><header><h3>Formülü ve biçimi birebir aynı ölçüler</h3><a class="kk" href="#sameFormula"><code>sameFormula</code></a></header>
+<p>Biri değişip öteki unutulunca aynı ad iki farklı sayı gösterir. Birini tut, ötekini kullananları ona bağla.</p>
+</article>
+<article class="kural" id="extCase"><header><h3>Uzantıya bakan süzgeç büyük harfi atlar</h3><a class="kk" href="#extCase"><code>extCase</code></a></header>
+<p>Power Query büyük küçük harf ayırır: &quot;.csv&quot; yazınca RAPOR.CSV okunmaz ve uyarı çıkmaz. Text.Lower([Extension]) = &quot;.csv&quot; yaz.</p>
+</article>
+<article class="kural" id="snowflake"><header><h3>Basamaklı bağlanan tablo</h3><a class="kk" href="#snowflake"><code>snowflake</code></a></header>
+<p>Süzgeç iki ilişkiden geçer, alan listesi dağılır. Küçük tabloyu bağlı olduğu tabloyla Power Query'de birleştirebilirsin.</p>
+</article>
+<article class="kural" id="emptyCalcGroup"><header><h3>Öğesi olmayan hesaplama grubu</h3><a class="kk" href="#emptyCalcGroup"><code>emptyCalcGroup</code></a></header>
+<p>Hiçbir işe yaramaz ama ölçülerin otomatik toplanmasını kapatır. Öğe ekle ya da sil.</p>
+</article>
+<article class="kural" id="noDesc"><header><h3>Açıklaması olmayan ölçü</h3><a class="kk" href="#noDesc"><code>noDesc</code></a></header>
+<p>Raporu devralan kişi ve Copilot açıklamadan yararlanır. Önce en çok kullanılanlara yaz.</p>
+</article>
+<article class="kural" id="noAlt"><header><h3>Alternatif metni olmayan görsel</h3><a class="kk" href="#noAlt"><code>noAlt</code></a></header>
+<p>Ekran okuyucu kullanan kişi görselin ne anlattığını bu metinden öğrenir. Biçim → Genel → Alternatif metin bölümüne bir cümle yaz.</p>
+</article>
+<article class="kural" id="manyPages"><header><h3>10'dan çok sayfalı rapor</h3><a class="kk" href="#manyPages"><code>manyPages</code></a></header>
+<p>Okuyucu aradığını bulmakta zorlanır ve rapor birden çok işe bölünmüş demektir. Konularına göre ayrı raporlara böl ya da ayrıntıları detaya inme sayfasına taşı. Gizli sayfalar sayılmadı.</p>
+</article>
+<article class="kural" id="crowdedVisual"><header><h3>6'dan çok alanlı grafik</h3><a class="kk" href="#crowdedVisual"><code>crowdedVisual</code></a></header>
+<p>Çok alan grafiği okunmaz yapar ve sorguyu ağırlaştırır. Alanları iki görsele böl ya da araç ipucuna taşı. Tablo ve matris sayılmadı.</p>
+</article>
+<article class="kural" id="manyTopN"><header><h3>Dörtten çok görselde ilk N süzgeci olan sayfa</h3><a class="kk" href="#manyTopN"><code>manyTopN</code></a></header>
+<p>İlk N süzgeci her görselde ek sorgu çalıştırır. Sıralamayı bir ölçüde yap ya da görsel sayısını azalt.</p>
+</article>
+<article class="kural" id="manyAdvanced"><header><h3>Dörtten çok görselde gelişmiş süzgeç olan sayfa</h3><a class="kk" href="#manyAdvanced"><code>manyAdvanced</code></a></header>
+<p>Aynı koşul her görselde ayrı yazılıysa biri değişince ötekiler eskide kalır. Ortak koşulu sayfa süzgecine taşı.</p>
+</article>
+<article class="kural" id="tallPage"><header><h3>Ekrana sığmayan yüksek sayfa</h3><a class="kk" href="#tallPage"><code>tallPage</code></a></header>
+<p>Alttaki görseller ilk bakışta görünmez ya da sayfa küçülüp okunmaz. Sayfayı ikiye böl.</p>
+</article>
+<article class="kural" id="ownColor"><header><h3>Tema yerine elle yazılmış renk</h3><a class="kk" href="#ownColor"><code>ownColor</code></a></header>
+<p>Tema değişince bu görseller eski renginde kalır. Biçim bölümünde tema renklerinden birini seç.</p>
+</article>
+<article class="kural" id="hiddenData"><header><h3>Gizli kalan veri görseli</h3><a class="kk" href="#hiddenData"><code>hiddenData</code></a></header>
+<p>Görsel gizli ve onu açan bir yer imi yok; okuyucu hiç göremez. Alanları modelde kullanılıyor sayılır, raporu okuyan kişiyi de yanıltır. Gerekmiyorsa sil.</p>
+</article>
+<article class="kural" id="tabOrder"><header><h3>Klavye sırası sayfa düzenine uymuyor</h3><a class="kk" href="#tabOrder"><code>tabOrder</code></a></header>
+<p>Tab tuşuyla gezen okuyucu sayfaya en üstteki görselden değil, aşağıdaki ya da sağdaki birinden başlıyor. Seçim bölmesindeki sekme sırasını düzelt.</p>
+</article>
+<article class="kural" id="savedPage"><header><h3>Rapor ilk sayfada açılmıyor</h3><a class="kk" href="#savedPage"><code>savedPage</code></a></header>
+<p>Rapor, kaydedilirken açık olan sayfayla açılır. Bilerek seçilmediyse ilk sayfaya geçip yeniden kaydet.</p>
+</article>
+<article class="kural" id="savedPick"><header><h3>Dilimleyici seçili kaydedilmiş</h3><a class="kk" href="#savedPick"><code>savedPick</code></a></header>
+<p>Rapor herkese bu seçimlerle açılır; okuyucu rakamların süzülü olduğunu fark etmeyebilir. Bilerek bırakılmadıysa seçimi temizleyip yeniden kaydet.</p>
+</article>
+<article class="kural" id="pageName"><header><h3>Sayfaya ad verilmemiş</h3><a class="kk" href="#pageName"><code>pageName</code></a></header>
+<p>Power BI'ın kendi verdiği ad duruyor. Okuyucunun sekmede göreceği ada çevir.</p>
+</article>
+<article class="kural" id="reportMeasure"><header><h3>Ölçü modelde değil raporda yazılı</h3><a class="kk" href="#reportMeasure"><code>reportMeasure</code></a></header>
+<p>Bu ölçüleri başka raporlar göremez; aynı hesap orada yeniden yazılır ve zamanla ayrışır. Ortak olanları modele taşı.</p>
+</article>
+<article class="kural" id="fixedServer"><header><h3>Sunucu adı birçok sorguda elle yazılı</h3><a class="kk" href="#fixedServer"><code>fixedServer</code></a></header>
+<p>Sunucu değişince her sorgu ayrı ayrı düzeltilir, biri unutulursa tablo eski sunucudan okumayı sürdürür. Adı bir parametreye taşı.</p>
+</article></section>
+</main>
+<section class="kekip"><h2>Kuralı kapatma, bulguyu kabul etme</h2><p>Modelin yanına measure-sieve.json koy. Kapattığın kural hiçbir yerde çıkmaz; bilerek bırakılan bulgu nedeniyle birlikte ayrı listede durur. <a href="https://github.com/ysfdurak/measure-sieve/blob/main/docs/EKIP_AYARLARI.md">Ekip ayarları</a></p>
+<pre>{ "off": ["noDesc"], "accepted": [{ "rule": "bidi", "item": "*", "reason": "Sözleşme gereği iki yön gerekli" }] }</pre></section>
+<footer class="bar"><a href="https://github.com/ysfdurak/measure-sieve">GitHub</a><a href="https://ysfdurak.com">ysfdurak.com</a></footer>
+</div><script src="js/kurallar.js" type="module"></script></body></html>

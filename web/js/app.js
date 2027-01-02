@@ -6,9 +6,11 @@ import { sampleEntries, sampleName } from './sample.js';
 import { cleanupPlan, buildCleanFiles, verifyCopy, packCopy } from './clean.js';
 import { buildLineage } from './lineage.js';
 import { explainAll } from './explain.js';
-import { docHeadHtml, docTabsHtml, docBodyHtml, exportHtml, defaultStart, DOC_TABS, sampleByStatus, cleanResultHtml, listed, sieveHtml, mapStep, docFileName, mbText, sameExtraction, missingNames, resultTsv, scriptWarning, pendingEdits } from './docview.js';
+import { proofHtml, docHeadHtml, docTabsHtml, docBodyHtml, exportHtml, defaultStart, DOC_TABS, sampleByStatus, cleanResultHtml, listed, sieveHtml, mapStep, docFileName, mbText, sameExtraction, missingNames, resultTsv, scriptWarning, pendingEdits } from './docview.js';
 import { proposeFixes } from './fixes.js';
 import { bpaList } from './bpa.js';
+import { MS_NAME, MS_RULES } from './bpa-microsoft.js';
+import { breakdowns, stepQuery, testQuery, readSteps, runStepQuery, runTestQuery, visualQueries } from './sorgu-uret.js';
 import { parseSettings, mergeSettings, settingsText, emptySettings, checkedHealth, acceptedFor, nodeKeys, itemKey, problemNote, isSettingsPath, SETTINGS_FILE } from './settings.js';
 import { editable } from './edit.js';
 import { handoverMarkdown, handoverHtml } from './docgen.js';
@@ -63,7 +65,7 @@ const selectCandidates = () => state.res.items.filter(n => n.kind === 'measure' 
 function readSettings() {
   const ek = state.setBpa, files = [...state.extractions.flatMap(x => x.settings || []), ...state.setLoose, ...(ek.length ? [{ name: '', text: JSON.stringify({ bpaFiles: ek.map(b => b.name) }) }] : [])].map(f => ({ name: f.name, ...parseSettings(f.text, f.name, [...(f.files || []), ...ek]) }));
   { const son = files[files.length - 1]; if (ek.length && files.slice(0, -1).some(f => (f.settings.raw && f.settings.raw.bpaFiles || []).some(n => ek.some(b => b.name === n)))) { son.problems = []; son.settings.rules = son.settings.rules.filter(r => !files.slice(0, -1).some(f => f.settings.rules.some(q => q.id === r.id))); } }
-  state.setProblems = files.flatMap(f => f.problems); state.setNames = [...files.filter(f => !f.failed && f.name).map(f => f.name), ...ek.map(b => b.name)];
+  state.setProblems = files.flatMap(f => f.problems); state.setNames = [...files.filter(f => !f.failed && f.name).map(f => f.name), ...ek.map(b => b.name).filter(n => n !== MS_NAME)];
   const s = files.some(f => !f.failed) || state.setOps.length ? mergeSettings(files.map(f => f.settings)) : null, eq = (a, b) => ['rule', 'item', 'model', 'until'].every(k => (a[k] || '') === (b[k] || ''));
   if (s) state.setOps.forEach(o => { if (o.add) { if (!s.accepted.some(a => eq(a, o.add))) s.accepted.push(o.add); } else s.accepted = s.accepted.filter(a => !eq(a, o.del)); });
   state.settings = s;
@@ -344,7 +346,8 @@ if (host) host.addEventListener('message', e => onHost(e.data).catch(x => { stat
 async function onHost(m) {
   if (!m || typeof m !== 'object') return;
   const L = state.live;
-  if (m.is === 'veri') { L.busy = ''; L.ask = false; L.fix = ''; L.undo = m.geri || 0; L.undoKind = m.geriTur || 'sil'; L.err = ''; state.edit = { ...yeniEdit(), q: state.edit.q }; L.msg = m.silinen ? t('live.done', { n: m.silinen }) : m.duzelen ? t('fix.done', { n: m.duzelen }) : m.dondu ? t(m.donen === 'duzelt' ? 'fix.undone' : 'live.undone', { n: m.dondu }) : ''; await loadDesktop(m.veri); if (m.silinen || m.dondu) $('#panel').focus({ preventScroll: true }); }
+  if (m.is === 'sonuc') { const f = waiting.get(m.no); waiting.delete(m.no); if (f) f(m); return; }
+  if (m.is === 'veri') { L.busy = ''; state.doc.run = state.doc.times = state.doc.tests = state.doc.step = null; L.ask = false; L.fix = ''; L.undo = m.geri || 0; L.undoKind = m.geriTur || 'sil'; L.err = ''; state.edit = { ...yeniEdit(), q: state.edit.q }; L.msg = m.silinen ? t('live.done', { n: m.silinen }) : m.duzelen ? t('fix.done', { n: m.duzelen }) : m.dondu ? t(m.donen === 'duzelt' ? 'fix.undone' : 'live.undone', { n: m.dondu }) : ''; await loadDesktop(m.veri); if (m.silinen || m.dondu) $('#panel').focus({ preventScroll: true }); }
   if (m.is === 'ayar') {
     L.busy = ''; const U = state.setUi; U.msg = U.err = ''; state.desk.ayar = m.metin == null ? null : m.metin;
     if (state.deskX) state.deskX.settings = m.metin == null ? [] : [{ name: m.ad, text: m.metin, files: [...(state.desk.files || []), ...state.setBpa] }];
@@ -541,7 +544,7 @@ function diagramHint() { const w = document.querySelector('.diagramwrap'), h = $
 window.addEventListener('resize', diagramHint);
 const yeniEdit = () => ({ ask: '', id: null, name: '', sel: new Set(), q: '', folder: '', format: '', description: '', hidden: '' });
 state.edit = yeniEdit();
-function docLive() { state.doc.live = host ? { ...state.live, ask: state.live.fix || '' } : null; state.doc.edit = state.edit; state.doc.set = { ...state.setUi, dirty: state.setOps.length, names: state.setNames || [], host: !!host }; state.doc.liveRes = host ? state.res : null; if (!host && state.doc.tab === 'edit') state.doc.tab = 'lineage'; }
+function docLive() { state.doc.live = host ? { ...state.live, ask: state.live.fix || '' } : null; state.doc.edit = state.edit; state.doc.set = { ...state.setUi, dirty: state.setOps.length, names: state.setNames || [], host: !!host, ms: msOn() }; state.doc.liveRes = host ? state.res : null; if (!host && state.doc.tab === 'edit') state.doc.tab = 'lineage'; }
 // Yazılan değer çizimler arasında durur; alan değişince eski plan ekrandan kalkar (gösterilenden başkası uygulanmasın)
 document.addEventListener('input', e => {
   const el = e.target, ed = state.edit, alan = { edId: 'id', edName: 'name', edFolder: 'folder', edFormat: 'format', edDesc: 'description', edHidden: 'hidden' }[el.id];
@@ -579,6 +582,15 @@ document.addEventListener('click', e => {
   if (el.id === 'setLoad') { $('#setInput').click(); return; }
   if (el.id === 'setSave' && host && !state.live.busy) { U.msg = U.err = ''; state.setSent = settingsText(state.settings || emptySettings()); liveBusy('save'); send({ is: 'ayar', metin: state.setSent, onceki: state.desk ? state.desk.ayar : null }); }
 });
+// Sağlık: formülü bulgunun altında aç, konuya git, bulgularda ara
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-fx],[data-hg]'); if (!b || !state.view) return;
+  if (b.dataset.hg) { const h = document.getElementById('hg-' + b.dataset.hg); if (h) { h.focus({ preventScroll: true }); h.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); } return; }
+  const li = b.closest('li'), eski = li.querySelector('pre.hfx'), n = state.view.nodes[+b.dataset.fx]; b.setAttribute('aria-expanded', String(!eski)); b.textContent = t(eski ? 'hl.fx' : 'hl.fxHide');
+  if (eski) { eski.remove(); return; } const pre = document.createElement('pre'); pre.className = 'dax hfx'; pre.tabIndex = 0; pre.innerHTML = proofHtml(n && n.expr, b.dataset.p); li.append(pre); const m = pre.querySelector('mark'); if (m) pre.scrollTop = Math.max(0, m.offsetTop - pre.offsetTop - 40);
+});
+let hFindWait = 0;
+document.addEventListener('input', e => { if (e.target.id !== 'hFind') return; const v = e.target.value; clearTimeout(hFindWait); hFindWait = setTimeout(() => { const at = $('#hFind') ? $('#hFind').selectionStart : v.length; state.setUi.q = v; renderDocBody(); const i = $('#hFind'); if (i) { i.focus(); i.setSelectionRange(at, at); } }, 180); });
 document.addEventListener('submit', e => {
   const f = e.target.closest('#okForm'); if (!f) return; e.preventDefault();
   const bul = checkedHealth(state.view).found.find(x => x.code === f.dataset.code); if (!bul) return;
@@ -586,6 +598,62 @@ document.addEventListener('submit', e => {
   state.setUi.open = bul.code; renderDocBody(); const b = document.querySelector(`[data-ok="${CSS.escape(bul.code)}"]`) || $('#setDone summary'); if (b) b.focus();
 });
 $('#setInput').addEventListener('change', async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; if (f.size > 5e6 || !addSettingsText(f.name, await f.text())) { state.setUi.err = f.size > 5e6 ? noteText(t, { code: 'tooLarge', args: { name: f.name } }).title : noteText(t, state.loadNotes[0]).title; state.loadNotes = []; } render(); renderPanel(); });
+/** Microsoft'un hazır kuralları: kutu işaretlenince ayar dosyasına "bpaFiles": ["microsoft"] olarak yazılır */
+const msOn = () => state.setBpa.some(b => b.name === MS_NAME) || !!(state.settings && state.settings.raw && (state.settings.raw.bpaFiles || []).some(b => String(b).toLowerCase() === MS_NAME));
+document.addEventListener('change', e => {
+  if (e.target.id === 'msRules') { const on = e.target.checked, dosyada = !on && !state.setBpa.some(b => b.name === MS_NAME); if (dosyada) state.setUi.err = t('set.msInFile'); else state.setBpa = on ? [...state.setBpa, { name: MS_NAME, text: MS_RULES }] : state.setBpa.filter(b => b.name !== MS_NAME); if (!dosyada) Object.assign(state.setUi, { msg: t(on ? 'set.msOn' : 'set.msOff'), err: '' }); readSettings(); applySettings(); renderDocBody(); const b = $('#msRules'); if (b) b.focus(); }
+  if (e.target.id === 'stepBy') { state.doc.stepBy = +e.target.value; state.doc.run = state.doc.run ? { ...state.doc.run, total: null, by: null, says: [], times: null } : null; renderDocBody(); const b = $('#stepBy'); if (b) b.focus(); }
+});
+/** Kopyalanan sorgu maskelenmemiş formülden kurulur; ekrandaki maskeli olabilir */
+async function copyQuery(text, msg, pre) {
+  const m = $(msg); try { await navigator.clipboard.writeText(text); m.textContent = t('dbg.copied'); }
+  catch { m.textContent = t('dbg.select'); const p = pre && $(pre); if (p) { p.textContent = text; getSelection().selectAllChildren(p); p.focus(); } }
+}
+/* Power BI penceresinde açık raporda sorgu: yalnız okur. Sorgular sırayla gider, pencere aynı anda tek iş yapar. */
+const waiting = new Map(); let askNo = 0;
+const ask = (dax, o = {}) => new Promise(r => { const no = ++askNo; waiting.set(no, r); send({ is: 'sorgu', no, dax, rol: o.role || '', kullanici: o.user || '', soguk: !!o.cold }); });
+function working(on) { state.live.busy = on ? 'run' : ''; renderDesk(); if (state.mode === 'doc') renderDocBody(); }
+/** Ekrandaki kutunun sorgusu. Çalışan ve kopyalanan sorgu maskelenmemiş formülden kurulur. */
+function stepNow(id, skip) { const D = state.doc, o = D.run && D.run.id === id ? D.run : {}, N = state.res.nodes; return { o, q: stepQuery(state.res, id, t, breakdowns(state.res, id)[D.stepBy || 0] || [], { deep: o.deep ? 3 : 0, filters: (o.cell || []).map(([c, v]) => [N[c.id], v]), skip: skip || (o.skip ? new Set(o.skip.map(b => b.no)) : null) }) }; }
+async function runSteps(id) {
+  if (!host || state.live.busy) return; const D = state.doc; if (!D.run || D.run.id !== id) D.run = { id }; const o = D.run, ben = D.run; Object.assign(o, { total: null, by: null, says: [], err: '', times: null, skip: null }); working(true);
+  const r = await runStepQuery(async dax => { const k = await ask(dax, ben); return { error: k.hata || '', rows: k.satirlar || [] }; }, skip => stepNow(id, skip).q);
+  ben.err = r.error; ben.skip = r.bad.length ? r.bad : null; ben.total = r.total; ben.by = r.by; ben.says = [...(r.total ? readSteps(r.q, r.total, t) : []), ...r.bad.map(b => t('dbg.r.bad', { x: b.name, why: b.why }))];
+  working(false); const x = $('#stepRun'); if (x) x.focus();
+}
+async function timeSteps(id) {
+  if (!host || state.live.busy) return; const { q } = stepNow(id), ben = state.doc.run; ben.times = []; working(true);
+  for (const dax of q.each.slice(0, 30)) { const r = await ask(dax, { ...ben, cold: true }); if (state.doc.run !== ben) break; ben.times.push(r.hata ? '!' : r.ms); renderDocBody(); }
+  working(false);
+}
+async function timeVisuals() {
+  if (!host || state.live.busy) return; const l = visualQueries(state.res).slice(0, 200), T = state.doc.times = { n: l.length, rows: [], busy: true }; working(true);
+  for (const v of l) { if (!T.busy || state.doc.times !== T) break; const r = await ask(v.dax, { cold: true }); T.rows.push({ page: v.page, visual: v.visual, meas: v.meas.map(m => m.name), ms: r.ms, err: r.hata }); if (state.mode === 'doc' && state.doc.tab === 'pages') renderDocBody(); }
+  T.busy = false; working(false);
+}
+async function runTests() {
+  if (!host || state.live.busy) return; const q = testQuery(state.res, state.settings.tests, t), kotu = q.bad.length ? ' ' + t('tst.bad', { list: q.bad.map(b => `${b.name}: ${b.why}`).join(', ') }) : ''; if (!q.rows.length) { state.doc.tests = { msg: kotu }; renderDocBody(); return; }
+  working(true); const r = await runTestQuery(async dax => { const k = await ask(dax); return { error: k.hata || '', rows: k.satirlar || [] }; }, state.res, q, t); state.doc.tests = r.error ? { msg: t('dbg.err', { why: r.error }) } : { rows: r.rows, msg: t('tst.sum', { ok: r.rows.filter(k => k[4] === t('tst.ok')).length, n: r.rows.length + q.bad.length }) + kotu + r.failed.map(b => ' ' + t('dbg.err', { why: `${b.name}: ${b.why}` })).join('') }; working(false);
+}
+const runOpt = (id, o) => { const D = state.doc, eski = D.run && D.run.id === id ? D.run : { id }; D.run = { ...eski, total: null, by: null, says: [], err: '', times: null, skip: null, ...o }; };
+document.addEventListener('change', e => {
+  const k = e.target.id, id = state.doc.step; if (id == null || !['stepDeep', 'stepRole', 'stepUser'].includes(k)) return;
+  runOpt(id, k === 'stepDeep' ? { deep: e.target.checked } : k === 'stepRole' ? { role: e.target.value } : { user: e.target.value.trim() }); renderDocBody(); const b = $('#' + k); if (b && k !== 'stepUser') b.focus();
+});
+document.addEventListener('click', e => {
+  const hit = x => e.target.closest(x), s = hit('[data-step]'), c = hit('#stepCopy'), q = hit('#testCopy'), h = hit('[data-cell]'); if (!state.res) return;
+  if (s) { const id = +s.dataset.step; state.doc.step = state.doc.step === id ? null : id; state.doc.stepBy = 0; state.doc.run = null; renderDocBody(); const b = document.querySelector(`[data-step="${id}"]`); if (b) b.focus(); }
+  if (c) copyQuery(stepNow(+c.dataset.id).q.dax, '#stepMsg', '#stepDax');
+  if (hit('#stepRun')) runSteps(+hit('#stepRun').dataset.id);
+  if (hit('#stepTime')) timeSteps(+hit('#stepTime').dataset.id);
+  if (hit('#timesRun')) timeVisuals();
+  if (hit('#timesStop') && state.doc.times) state.doc.times.busy = false;
+  if (hit('#testRun')) runTests();
+  // Kırılımdaki bir satır: görselin o hücresi açılır, çağrılan ölçülere kadar inilir
+  if (h && state.doc.run && state.doc.run.by) { const id = state.doc.step, cols = breakdowns(state.res, id)[state.doc.stepBy || 0] || [], r = state.doc.run.by[+h.dataset.cell]; runOpt(id, { cell: cols.map((x, i) => [x, r[i]]), deep: true }); runSteps(id); }
+  if (hit('#cellNo')) { runOpt(state.doc.step, { cell: [] }); renderDocBody(); const b = $('#stepRun') || $('#stepCopy'); if (b) b.focus(); }
+  if (q) { const r = testQuery(state.res, state.settings.tests, t); if (r.rows.length) copyQuery(r.dax, '#testMsg').then(() => { if (r.bad.length) $('#testMsg').textContent += ' ' + t('tst.bad', { list: r.bad.map(b => `${b.name}: ${b.why}`).join(', ') }); }); else $('#testMsg').textContent = t('tst.bad', { list: r.bad.map(b => `${b.name}: ${b.why}`).join(', ') }); }
+});
 /* ---------- Devir belgesi ---------- */
 function exportDoc(kind) {
   const d = docData(); if (!d || !d.R.hasModel) return;

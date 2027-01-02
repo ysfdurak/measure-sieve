@@ -4,8 +4,53 @@
 
 - MCP `soyagaci` boş ad verilince rastgele bir tablonun zincirini döndürmez, ad ister.
 - 20.000'den fazla dosyalı klasörde komut satırı ve MCP çökmez; klasörün neden okunmadığını ve ne seçileceğini yazar.
+- Power Query kaynağı `source =` satırından bir düzey içeride yazılmış modeller artık tam okunur. Microsoft'un TMDL belgesindeki örnek de böyledir; önceden "model tam okunamadı" denip kullanım sonucu bekletiliyordu.
+- **English.** Models whose Power Query source is indented one level below `source =`, as in Microsoft's TMDL documentation, are now read in full.
 - **English.** The MCP `soyagaci` tool asks for a name instead of returning the chain of a random table.
 - **English.** In a folder with more than 20,000 files the command line and the MCP server no longer crash; they say why the folder was not read.
+## 1.12.0 · 2 Ocak 2027
+
+**Ölçüyü Power BI Desktop penceresinden, açık raporda adım adım hesaplat.**
+
+- **Çalıştır düğmesi.** Power BI Desktop'taki Measure Sieve penceresinde Belgele › Ölçüler › **Adım adım sına** artık sorguyu kendisi çalıştırır. Her değişken, pay, payda ve süzgeçsiz sonuç değeriyle görünür; değerin ilk nerede boşaldığı yazıyla söylenir. Yalnız okunur, model değişmez.
+- **Bir hücreyi aç.** Kırılımdaki satırı seç: o hücre tek başına hesaplanır ve çağrılan ölçülerin adımlarına kadar inilir.
+- **Rol adına dene.** Satır güvenliği rolünü ve kullanıcı adını seç, ölçü o kişinin göreceği değeri versin.
+- **Yavaş olanı bul.** Belgele › Sayfalar'da bütün görsellerin sorgu süresi ölçülür, en yavaşı başa gelir. Ölçüde her adımın süresi ayrı ayrı ölçülür. Çizim süresi, görsel ve sayfa süzgeçleri sayılmaz.
+- **Ölçü sınamaları** pencerede tek düğmeyle çalışır.
+- **Claude ile.** `olcu_adimlari` aracına hücre, rol, süre ve çağrılan ölçülere inme eklendi; yeni araç `gorsel_sureleri`.
+- **Daha az gereksiz uyarı.** Üzerinde yazı olmayan düğme "okunmuyor" diye gösterilmiyor. Düğmenin fare üzerindeyken ve basılıyken aldığı renge de bakılır.
+- **English.** The Power BI Desktop window now runs the step-by-step debugger itself: every part of a measure with its value, the first step that goes blank, one cell of a visual opened down to the measures it calls, and the same measure seen as a security role. It also times the query of every visual and every step of a measure. All of it is read only. Buttons without text are no longer reported as hard to read.
+
+Paket: `measure-sieve-1.12.0-desktop.zip` → çıkar, `Kur.cmd`.
+
+## 1.11.0 · 2 Ocak 2027
+
+**Formül çalışıyor ama sonuç yanlış: iş hayatında en sık yapılan hataları bulan 36 yeni kural (91 → 127) ve ölçüyü adım adım sınama.**
+
+- **Kopyalanıp değiştirilmemiş yerler.** Aynı koşul iki kez yazılmış dal, başka seçeneğin sonucunu veren dal, kendisine bölünen ya da kendisinden çıkarılan ölçü, kaynağı değiştirilmemiş kopya tablo.
+- **Hiç sağlanmayan ya da her satırı geçiren koşul.** `Kanal = "A"` ile `Kanal = "B"` birlikte; `<> … || <> …`; kendisiyle karşılaştırılan sütun. Ölçüde, Power Query süzgecinde ve satır güvenliğinde.
+- **Yanlış hesap.** Önceki dönem yerine bu döneme bölünen artış oranı, CALCULATE içinde süzülmeyen değişken, SUMX içinde genel toplam, satır satır çarpmak yerine toplamların çarpımı, iki kez uygulanan yüzde, RETURN'de unutulan deneme değişkeni.
+- **Adı ile hesabı uyuşmayan ölçü.** YTD adıyla ay başından bugüne, önceki yıl adıyla bir yıl ileri, "müşteri sayısı" adıyla işlem satırı.
+- **Power Query'de işi kaybolan adım.** Süzme adımı duruyor ama sonraki adım ondan öncekini okuyor.
+- **Formül bulgunun yanında.** "Formül" düğmesi ölçüyü açar, hatalı yer boyalıdır. Büyük modelde bulgularda arama ve konu özeti.
+- **Kural sayfası.** 127 kuralın tamamı, nedeni ve örnekleriyle: [Türkçe](https://measure-sieve.ysfdurak.com/kurallar), [English](https://measure-sieve.ysfdurak.com/rules).
+- **Gün adı da sıralanmalı.** Ay adı kuralı artık "Pazartesi, Salı…" sütununu da söylüyor.
+- **Tarih ve LOOKUPVALUE tuzakları.** 29 Şubat'ta kayan geçen yıl hesabı, çift yönlü ilişki yüzünden boş dönen LOOKUPVALUE, DirectQuery'de desteklenmeyen kullanım.
+- **Ölçüyü adım adım sına.** Belgele › Ölçüler'deki düğme, ölçünün her parçasını ayrı sütunda gösteren bir DAX sorgusu verir: değişkenler, pay, payda, her süzgeç çıkarılınca çıkan sonuç. Değerin nerede boşaldığı görülür. Sorguyu Power BI Desktop'ın DAX sorgu görünümüne yapıştırırsın; Claude ile kullanıyorsan MCP açık Desktop'ta kendisi çalıştırır ve yeni bir formülün aynı sayıyı verip vermediğine de bakar. Model değişmez.
+- **Ölçü sınamaları.** `measure-sieve.json` içine beklenen değeri yaz, hepsi tek sorguyla sınansın ([nasıl yazılır](docs/EKIP_AYARLARI.md)).
+- **Microsoft'un 71 kuralı programın içinde.** Dosya aramadan tek kutuyla açılır; bizim aynı öğede söylediğimiz iki kez yazılmaz. Komut satırında `--bpa microsoft`.
+- **Yalnız rapor dosyası da denetlenir.** Modele canlı bağlı raporda artık 25 rapor kuralı çalışıyor; eskiden sağlık ekranı boş kalıyordu.
+- **Okunmayan yazı.** Renk kuruluşun temasından, Power BI temasından ve sayfa zemininden de okunur; düğme, tablo, kart ve dilimleyici yazılarına bakılır. Zemin kesin bilinmiyorsa söylenmez.
+- **Rapor düzeni.** Klavye sırası, ilk sayfada açılmayan rapor, seçili kaydedilmiş dilimleyici, adı verilmemiş sayfa, raporda yazılı kalan ölçü ve birçok sorguda elle yazılmış sunucu adı.
+- **Rapor.** Dilimleyicide unutulmuş arama, hiçbir yer iminin açmadığı gizli görsel, sayfadan taşan metin kutusu.
+- **Daha az gereksiz uyarı.** Paydası sıfır olamayan bölme (`IF ( x > 0, a / x )`, `MAX ( x, 1 )`, sabit değişken) ve sütun süzgeciyle aynı olmayan `FILTER ( tablo )` artık söylenmiyor.
+- **Düzeltme.** Açık Desktop'ta değer ölçerken bir ölçü hesaplanırken hata verirse bütün ölçüm düşüyordu; artık yalnız o ölçü "çalışmadı" diye yazılır. `RETURN [Ciro]` yazımında RETURN tablo adı sanılıyordu. Aynı kuralda ölçü ile sorgu birlikte çıkınca ölçü adıyla verilen "bilerek böyle" kararı tutmuyordu.
+
+Öteki araçların kendi test dosyalarında: bir DAX denetleyicisinin 51 örneğinden 47'si bulundu (ilk koşuda 16), uyarılmaması gereken 61 yerin hepsinde susuldu (ilk koşuda 54). Daha önce bakılmamış 90 karmaşık gerçek modele 3.273 hata yerleştirildi; 1.10.1 %43'ünü, bu sürüm %92'sini buldu. Kalıpları biz seçtik; ayrıntı ve öteki araçlar: [docs/KURAL_KARSILASTIRMASI.md](docs/KURAL_KARSILASTIRMASI.md).
+
+- **English.** 36 new rules (91 → 127) for formulas that run but return the wrong number: branches copied and not changed, conditions that are never met or let every row through, growth divided by the wrong period, a variable inside CALCULATE that is not filtered, a grand total inside SUMX, a percentage applied twice, a measure whose name and period differ, and a Power Query step whose work is lost. A new button builds a DAX query that debugs a measure step by step (every variable, numerator, denominator and the result without each filter), expected values can be written in the settings file and tested with one query, Microsoft's 71 rules are built in, reports without a model are checked too, and hard-to-read text is found through theme colours. Each finding now opens the formula with the wrong part highlighted, findings can be searched, and every rule has its own [page](https://measure-sieve.ysfdurak.com/rules). We planted 3,273 mistakes in 90 complex real models we had not looked at before: 1.10.1 found 43% of them, this version 92%. We chose the patterns ourselves.
+
+Paket: `measure-sieve-1.11.0-desktop.zip` → çıkar, `Kur.cmd`.
 
 ## 1.10.1 · 1 Ocak 2027
 

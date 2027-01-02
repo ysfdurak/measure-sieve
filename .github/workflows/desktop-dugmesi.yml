@@ -4,7 +4,7 @@ name: Power BI Desktop düğmesi
 on:
   workflow_dispatch:
   pull_request:
-    paths: ['desktop-dugmesi/**', 'tools/build-artifact.mjs', '.github/workflows/desktop-dugmesi.yml']
+    paths: ['desktop-dugmesi/**', 'web/js/sorgu-uret.js', 'mcp/desktop.ps1', 'tools/build-artifact.mjs', '.github/workflows/desktop-dugmesi.yml']
 concurrency:
   group: desktop-dugmesi-${{ github.ref }}
   cancel-in-progress: true
@@ -13,7 +13,7 @@ permissions:
 jobs:
   windows:
     runs-on: windows-latest
-    timeout-minutes: 50   # neden: Power BI Desktop indirme ve ilk açılış 10 dakikayı buluyor, ardından sekiz ağır rapor açılıyor
+    timeout-minutes: 70   # neden: Power BI Desktop indirme ve ilk açılış 10 dakikayı buluyor, ardından sekiz ağır raporda her ölçünün adım sorgusu çalışıyor
     steps:
       - uses: actions/checkout@v7
         with:
@@ -52,7 +52,7 @@ jobs:
         run: node desktop-dugmesi/test/karsilastir.mjs C:/deneme/cikti/sayfa.html "C:/deneme/Store Sales.pbix"
       - name: Ağır ve karmaşık sekiz gerçek rapor
         shell: powershell
-        timeout-minutes: 22   # neden: rapor başına açılış bir dakikayı bulabiliyor
+        timeout-minutes: 40   # neden: rapor başına açılış bir dakikayı, adım sorgularının tamamı iki buçuk dakikayı bulabiliyor
         run: powershell -NoProfile -ExecutionPolicy Bypass -File desktop-dugmesi\test\zor-raporlar.ps1 -Klasor C:\deneme\cikti\zor
       - uses: actions/upload-artifact@v7
         if: always()

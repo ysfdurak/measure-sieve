@@ -12,7 +12,7 @@ Bu belge, projeyi anlatabilmen ve sorulara cevap verebilmen için yazıldı. Kod
 | Depo | github.com/ysfdurak/measure-sieve · Apache-2.0 |
 | Durum | 1.5.0 (28 Aralık 2026); güncel durum `DURUM.md`'de |
 | Sunucu | Yok. Dosya tarayıcıda okunur, hiçbir yere gönderilmez |
-| Claude ile | Bilgisayarda çalışan MCP sunucusu, 9 araç |
+| Claude ile | Bilgisayarda çalışan MCP sunucusu, 12 araç |
 
 ## 1. Problem ve çözüm, bir cümlede
 
@@ -186,7 +186,7 @@ Soru: *"Silinen şeyler hiçbir görsele ulaşmıyorsa rakam neden değişsin?"*
 
 ## 10. MCP sunucusu
 
-`mcp/server.mjs`, aynı çekirdeği Claude'a dokuz araçla açar: `modeli_tara`, `oge_detayi`, `soyagaci`, `devir_belgesi`, `silme_plani`, `temiz_kopya_olustur`, `desktop_listele`, `degerleri_olc`, `degerleri_karsilastir`. Kurulum: [MCP.md](MCP.md).
+`mcp/server.mjs`, aynı çekirdeği Claude'a on iki araçla açar: `modeli_tara`, `oge_detayi`, `soyagaci`, `devir_belgesi`, `silme_plani`, `olcu_adimlari` (ölçüyü adım adım sınar), `olcu_testleri` (beklenen değerler), `gorsel_sureleri` (en yavaş görsel), `temiz_kopya_olustur`, `desktop_listele`, `degerleri_olc`, `degerleri_karsilastir`. Kurulum: [MCP.md](MCP.md).
 
 - **Neden yerel (stdio)?** Power BI dosyaları şirket verisi taşıyabilir. Sunucu kullanıcının bilgisayarında çalışır, ağa çıkmaz. VPS gerekmez.
 - **Neden yazma sınırlı?** Yapay zekânın asıl dosyayı değiştirmesini istemiyoruz. Tek yazan araç yeni bir kopya oluşturur, var olan dosyanın üzerine yazmaz.
@@ -411,6 +411,25 @@ Web ve MCP aynı modülleri kullanır; bu yüzden MCP'nin `devir_belgesi` aracı
 
 ### Değişiklik günlüğü
 
+- **2 Ocak 2027 · 1.12.0:** Adım adım sınama Power BI Desktop penceresinde açık raporda çalışır.
+  - **Nasıl?** Sayfa (`web/js/app.js` → `ask`) sorguyu pencere betiğine yollar, betik (`desktop-dugmesi/measure-sieve.ps1` → `Invoke-Dax`) Desktop'ın kendi motorunda çalıştırıp satırları geri verir. Sorgular sırayla gider; betik aynı anda tek iş yapar.
+  - **Neden yalnız EVALUATE?** Pencere modeli değiştirebilen bir bağlantıya sahip. Sorgu kapısından yalnız okuma geçsin diye metnin başı denetlenir; rol ve kullanıcı adı bağlantı metnine girdiği için `;` ve `=` taşıyan ad reddedilir.
+  - **Hücre.** Görselin kendi sorgusu (`SUMMARIZECOLUMNS`) çalışır, sonra tek satıra süzülür. `CALCULATETABLE` ile taklit denendi: ALLSELECTED ve yıl başından beri hesaplarında beş ölçü başka sayı verdi. Boşalan adım bir ölçüyse onun adımlarına inilir; "ilk nerede boşaldı" sorusunun cevabı böyle derinden gelir.
+  - **Süre neye denk?** Yalnız sorgu süresi: önbellek boşaltılır, motorun cevabı ölçülür. Çizim ve görsel süzgeci yoktur; sıralama için doğru, kullanıcının beklediği süre için değil.
+  - **Bir adım çalışmazsa.** Bütün adımlar tek sorgudadır; motor birinin hatasında hepsini bırakır. `runStepQuery` o zaman adımları tek tek dener, çalışmayanı nedeniyle yazar, kalanını gösterir. Ölçü sınamalarında `runTestQuery` aynısını yapar.
+  - **Büyük modelde sınama.** `.github/workflows/buyuk-model.yml` beş açık modeli (38–235 tablo) 8,5–10,3 milyon üretilmiş satırla gerçek motorda dener. Küçük modellerin göstermediği iki hatayı buldu; düzeltmeden sonra 1.556 ölçüde 13.018 adım ve 1.395 hücre hatasız. Satırlar üretilmiştir; gerçek verinin dağılımını taklit etmez.
+  - **Ders.** 1.11.0'da okunmayan yazı için "öteki aracın 2.082 görselinden 1.846'sı" yazıldı. 761'i üzerinde yazı olmayan düğmeydi: iki araç aynı yanlışı yapınca örtüşme başarı gibi görünür. Karşılaştırmadan önce öteki aracın bulgusu da doğru mu diye bakılır.
+- **2 Ocak 2027 · 1.11.0:** İş hatası kuralları (`web/js/is-hatasi.js`, 20 kural). Formül çalışır ama sayı yanlıştır.
+  - **Nasıl bulundu?** Önce sınav yazıldı, sonra kural: gerçek modellere hata yerleştiren araç (`tools/hata-kaliplari.mjs`) bizim okuyucumuzu bilerek kullanmaz. Kullansaydı, yanlış okuduğumuz yerde sınav da aynı yanlışı yapardı.
+  - **Çelişki nasıl anlaşılıyor?** Koşul, ayraç ve virgüle göre parçalara ayrılır; aynı sol taraf için sabitler karşılaştırılır. `x > 5 && x < 3` gibi aralıkların kesişimi boşsa koşul hiç sağlanmaz.
+  - **Kanıt ilkesi.** "Kopya dal başka seçeneğin sonucunu veriyor" kuralı ancak öteki dallarda seçenek adı ölçü adında geçiyorsa ve kastedilen ölçü modelde varsa konuşur. Yoksa aynı ölçüyü iki adla göstermek (Ciro, Hasılat) uyarı olurdu.
+  - **Zor girdi dersi.** 3.000 iç içe ayraçta tarama dakikalarca sürdü: iç parça hem kendi başına hem dıştakinin içinde işleniyordu. Her parça artık bir kez işlenir; test süre sınırıyla kalıcı.
+  - **Öteki araçların sahası.** Kendi seçtiğimiz kalıplarda %92 alınca bir de onların test dosyalarında koşuldu: 51 örnekten yalnız 16'sı bulundu. Kaçanlardan 10 kural daha çıktı (`web/js/formul-riski.js`). Ders: kendi sınavını kendin yazarsan iyi görünürsün; başkasının örneği eksikleri gösterir.
+  - **Bölme kuralı neden yeniden yazıldı?** "Payda sınandı mı" sorusu yere bağlıdır: `IF ( x > 0, 1, a / x )` yanlış daldadır, `CALCULATE` içindeki ölçü dışarıda sınanan değer değildir. Artık her dalın bildiği koşullar taşınır.
+  - **Hata ayıklayıcı nasıl kuruldu?** (`web/js/sorgu-uret.js`) Ölçünün ara değeri dışarıdan okunamaz; onun yerine her parça için `DEFINE MEASURE` ile yalnız o sorguda yaşayan bir ölçü yazılır. VAR bölümü aynen durur, yalnız RETURN değişir. CALCULATE'te her süzgeç sırayla çıkarılır: hangisi çıkınca değer geliyorsa boşluğu o yapıyordur. Alternatif, modele bağlanan bir ayıklayıcıydı; tarayıcıda çalışan, model değiştirmeyen araca uymazdı.
+  - **Sorgu doğru mu, nasıl bilindi?** CI'daki gerçek Power BI Desktop'ta sekiz ağır raporun ölçülerinde sorgular çalıştırılır (`desktop-dugmesi/test/adimlar.mjs`): adımlı sorgunun sonucu ölçünün tek başına sonucuyla aynı, pay bölü payda sonuca eşit, aynı formül kendisiyle farksız olmalı. İlk koşuda birim testlerin göremediği üç hata çıktı: satır okurken çöken ölçü bütün sonucu bozuyordu, girinti çok satırlı metnin içine giriyordu, büyük sayıda izin verilen fark 28 bin liraydı.
+  - **Okunmayan yazı.** (`web/js/okunurluk.js`) Renk üç yerde yazılabilir: görsel, kuruluş teması, ana tema. Zemin de saydamlıkla alttakine karışır. Zemin kesin değilse susulur. İlk sürüm gerçek raporlarda 352 görseli yalnız başına gösteriyordu; öteki araçla tek tek karşılaştırınca boş alt başlık ve bilinmeyen yazı boyutu gibi yersizler ayıklandı.
+  - **Ekran.** Bulgunun yanındaki "Formül" düğmesi ölçüyü açar, hatalı yer boyalıdır (`proofHtml`). Büyük modelde arama ve konu özeti. Kurallar sayfası testteki örneklerden üretilir (`tools/kural-sayfasi.mjs`).
 - **1 Ocak 2027 · 1.10.1:** Ortak model dosyası (raporunda veri gösteren görsel yok) rapor yok sayılır. Önceden MCP bütün ölçüleri silinmiş bir kopya yazabiliyordu.
 - **1 Ocak 2027 · 1.10.0:** Rakiplerin kendi cevaplarıyla sınama. Tabular Editor'ın 9 modelde verdiği 911 bulgudan 894'ü aynıydı, 3'ü fazlaydı; şimdi 896 aynı, fazla yok. Perspektif ve çeviri dosyaları (`YAN_TMDL`) okunmadığı için hazır kural sessizce temiz görünüyordu. Rapor sınırları (`gorselSinir`, `sayfaBilgi`) PBI Inspector'ın eşikleriyle eklendi; tercih oldukları için düzen başlığında. Ders: "kural çalıştı, bulgu yok" ile "kuralın baktığı dosya okunmadı" ayrı şeydir.
 - **1 Ocak 2027 · 1.9.0:** Ekip ayarları (`web/js/settings.js`) ve rapor bağlantıları denetleniyor (`web/js/core.js` → `navProblems`, `pinnedYear`; `web/js/health.js`).

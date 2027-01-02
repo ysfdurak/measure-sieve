@@ -1,28 +1,34 @@
-// Measure Sieve · Model sağlığı: modelin tanımından kesin anlaşılan ve ne yapılacağı belli olan 91 kural.
+// Measure Sieve · Model sağlığı: modelin tanımından kesin anlaşılan ve ne yapılacağı belli olan 121 kural.
 // Kural eklerken: yargı isteyen (ad biçimi, sayı biçimi) kural girmez; bulgu "şu öğede şunu yap" diye bitmelidir.
 // Veri satırı okunmaz. Metinler i18n.js'de: hl.<kod> (ne), hl.<kod>.why (neden, ne yapmalı).
 import { norm, tokenizeDax, scanM, stripM } from './core.js';
 import { isSecretName, MASK } from './redact.js';
+import { daxMistakes, conditions, queryMistakes } from './is-hatasi.js';
+import { zeroDivide, dateMistakes, lookupMistakes, refStyle, countsRows } from './formul-riski.js';
 
 export const HEALTH_GROUPS = ['number', 'source', 'dax', 'size', 'report', 'tidy'];
 export const HEALTH_RULES = [
   ['relType', 'number'], ['inactiveNever', 'number'], ['userelRls', 'number'], ['sumId', 'number'], ['monthSort', 'number'],
   ['switchOrder', 'number'], ['sameBranch', 'number'], ['rankTable', 'number'], ['eqBlank', 'number'], ['avgRatio', 'number'], ['tiFactDate', 'number'], ['hardYear', 'number'], ['dateText', 'number'], ['todayCol', 'number'], ['m2m', 'number'], ['bidi', 'number'], ['rlsUser', 'number'],
+  // İş hatası grubu (1.11.0): is-hatasi.js
+  ['neverTrue', 'number'], ['alwaysTrue', 'number'], ['deadBranch', 'number'], ['sameResult', 'number'], ['sameSides', 'number'], ['growthBase', 'number'], ['varInCalc', 'number'], ['sumInIter', 'number'], ['sumProduct', 'number'], ['wrongReturn', 'number'], ['periodName', 'number'], ['countFact', 'number'], ['pctTwice', 'number'], ['rangeGap', 'number'], ['sortWrong', 'number'], ['fixedDays', 'number'], ['leapDay', 'number'], ['lookupBidi', 'number'],
   ['oneMinus', 'number'], ['dateMark', 'number'], ['deadSlicer', 'number'], ['mapCategory', 'number'], ['missingKey', 'number'], ['m2mRls', 'number'],
   ['sortDistinct', 'number'], ['refreshRange', 'number'], ['fixedDate', 'number'],
-  ['mSecret', 'source'], ['dynSource', 'source'], ['scriptQuery', 'source'], ['oldExcel', 'source'], ['firstN', 'source'], ['dropErrors', 'source'], ['localPath', 'source'], ['devSource', 'source'], ['privacyOff', 'source'], ['unusedQuery', 'source'], ['pivotMonths', 'source'],
-  ['divide', 'dax'], ['iferror', 'dax'], ['searchNoAlt', 'dax'], ['filterTable', 'dax'], ['filterMeasure', 'dax'], ['intersectRel', 'dax'], ['summarizeExt', 'dax'], ['repeatRef', 'dax'], ['formatMeasure', 'dax'], ['evalLog', 'dax'], ['rlsText', 'dax'], ['dqTime', 'dax'],
-  ['autoDate', 'size'], ['relatedCol', 'size'], ['calcColMeasure', 'size'], ['sameColumn', 'size'], ['bidiLarge', 'size'], ['longText', 'size'], ['dateAndTime', 'size'], ['wildDate', 'size'], ['bigTable', 'size'], ['textKey', 'size'], ['manyCalcCols', 'size'], ['dqNoAgg', 'size'],
-  ['deadButton', 'report'], ['deadBookmark', 'report'], ['openPage', 'report'], ['pinnedYear', 'report'], ['emptyVisual', 'report'], ['cutVisual', 'report'], ['manyVisuals', 'report'], ['offPage', 'report'], ['popupPage', 'report'], ['noData', 'report'], ['unusedVisual', 'report'], ['noFormat', 'report'], ['noCalendar', 'report'],
+  ['mSecret', 'source'], ['dynSource', 'source'], ['scriptQuery', 'source'], ['oldExcel', 'source'], ['firstN', 'source'], ['dropErrors', 'source'], ['localPath', 'source'], ['devSource', 'source'], ['privacyOff', 'source'], ['unusedQuery', 'source'], ['pivotMonths', 'source'], ['skippedStep', 'source'],
+  ['divide', 'dax'], ['iferror', 'dax'], ['searchNoAlt', 'dax'], ['lookupRel', 'dax'], ['lookupIferror', 'dax'], ['lookupDq', 'dax'], ['filterTable', 'dax'], ['filterMeasure', 'dax'], ['intersectRel', 'dax'], ['summarizeExt', 'dax'], ['repeatRef', 'dax'], ['formatMeasure', 'dax'], ['evalLog', 'dax'], ['rlsText', 'dax'], ['dqTime', 'dax'],
+  ['autoDate', 'size'], ['relatedCol', 'size'], ['calcColMeasure', 'size'], ['sameColumn', 'size'], ['bidiLarge', 'size'], ['longText', 'size'], ['dateAndTime', 'size'], ['wildDate', 'size'], ['bigTable', 'size'], ['textKey', 'size'], ['manyCalcCols', 'size'], ['dqNoAgg', 'size'], ['sameQuery', 'size'],
+  ['deadButton', 'report'], ['deadBookmark', 'report'], ['openPage', 'report'], ['pinnedYear', 'report'], ['emptyVisual', 'report'], ['slicerSearch', 'report'], ['lowContrast', 'report'], ['cutVisual', 'report'], ['manyVisuals', 'report'], ['offPage', 'report'], ['popupPage', 'report'], ['noData', 'report'], ['unusedVisual', 'report'], ['noFormat', 'report'], ['noCalendar', 'report'],
   // Düzen: önceliği düşük, en sona yazılır (1.217 gerçek modelde bulguların çoğu buradaydı ve asıl riski gizliyordu)
-  ['doubleCol', 'tidy'], ['wrapper', 'tidy'], ['plusZero', 'tidy'], ['visibleKey', 'tidy'], ['hiddenSpace', 'tidy'], ['sameFormula', 'tidy'], ['extCase', 'tidy'], ['snowflake', 'tidy'], ['emptyCalcGroup', 'tidy'], ['noDesc', 'tidy'], ['noAlt', 'tidy'],
+  ['unusedVar', 'tidy'], ['countRows', 'tidy'], ['refStyle', 'tidy'], ['unusedFunc', 'tidy'], ['doubleCol', 'tidy'], ['wrapper', 'tidy'], ['plusZero', 'tidy'], ['visibleKey', 'tidy'], ['hiddenSpace', 'tidy'], ['sameFormula', 'tidy'], ['extCase', 'tidy'], ['snowflake', 'tidy'], ['emptyCalcGroup', 'tidy'], ['noDesc', 'tidy'], ['noAlt', 'tidy'],
   // Rapor sınırları (1.10.0): PBI Inspector'ın varsayılan eşikleri; tercih olduğu için düzen başlığında, sayfa başına tek satır
-  ['manyPages', 'tidy'], ['crowdedVisual', 'tidy'], ['manyTopN', 'tidy'], ['manyAdvanced', 'tidy'], ['tallPage', 'tidy'], ['ownColor', 'tidy']
+  ['manyPages', 'tidy'], ['crowdedVisual', 'tidy'], ['manyTopN', 'tidy'], ['manyAdvanced', 'tidy'], ['tallPage', 'tidy'], ['ownColor', 'tidy'], ['hiddenData', 'tidy'], ['tabOrder', 'tidy'], ['savedPage', 'tidy'], ['savedPick', 'tidy'], ['pageName', 'tidy'], ['reportMeasure', 'tidy'], ['fixedServer', 'tidy']
 ];
 const NUMERIC = new Set(['int64', 'double', 'decimal']);
 // Son sözcüğü bunlardan biri olan sayı bir kimlik ya da dönemdir: toplamı anlamsızdır
 const ID_WORD = /^(?:id|key|no|nr|number|code|zip|postcode|year|month|quarter|week|yıl|yil|ay|çeyrek|hafta|kod|kodu|numara|numarası|anahtar)$/i;
-const MONTH = /^(?:(?:calendar|fiscal|order|short|long)\s+)?month(?:\s*(?:name|short|long))?$|^ay(?:\s*ad[ıi])?$/i;
+const MONTH = /^(?:(?:calendar|fiscal|order|short|long)\s+)?month(?:\s*(?:name|short|long)){0,2}$|^(?:short\s*)?(?:day|week\s?day)\s*(?:name|short)(?:\s*(?:name|short))?$|^day\s*of\s*week(?:\s*name)?$|^(?:ay|gün)\s*ad[ıi]$|^ay$/i;
+// FORMAT ( tarih, "mmm yyyy" ): ay adıyla başlayan metin alfabetik sıralanır
+const NAME_FIRST = /^\s*(?:mmmm?|dddd?)(?![a-z])/i;
 const ALWAYS_TRUE = /^(?:TRUE\s*(?:\(\s*\))?|1\s*=\s*1)$/i;
 const words = s => String(s).replace(/(\p{Ll})(\p{Lu})/gu, '$1 $2').split(/[\s_\-.]+/).filter(Boolean);
 const label = n => (n.kind === 'column' ? `${n.table}[${n.name}]` : n.name);
@@ -134,6 +140,8 @@ const HIDDEN_CHAR = /^\s|\s$|[\u0000-\u001f\u00a0\u200b-\u200f\ufeff]/;
 function atoms(expr) {
   const out = [];
   for (const k of code(expr)) {
+    // RETURN [Ciro]: RETURN bir tablo adı değildir
+    if (k.t === 'ref' && !k.quoted && /^(?:RETURN|IN|NOT|AND|OR)$/i.test(k.table || '')) { out.push({ k: 'word', v: k.table, u: k.table.toUpperCase() }, { k: 'ref', v: `[${k.name}]`, table: null, name: k.name }); continue; }
     if (k.t !== 'text') { out.push({ k: k.t, v: k.v, val: k.val, table: k.table, name: k.name }); continue; }
     for (const m of k.v.matchAll(/([\p{L}_][\p{L}\p{N}_.]*)|(\d+(?:\.\d+)?)|(<>|<=|>=|==|&&|\|\||[^\s])/gu)) out.push(m[1] ? { k: 'word', v: m[1], u: m[1].toUpperCase() } : m[2] ? { k: 'num', v: m[2] } : { k: 'op', v: m[3] });
   }
@@ -151,19 +159,6 @@ function argsOf(a, i) {
     if (d === 1 && isOp(x, ',')) out.push([]); else out[out.length - 1].push(x);
   }
   return null;
-}
-/**
- * Sıfır olabilecek bir değere "/" ile bölme. Güvenli sayılanlar: sayıya bölmek, takvim işlevleri (MONTH … sıfır vermez),
- * formülün kendisinin sıfıra karşı sınadığı değer (IF ( t = 0, BLANK(), a / t )).
- */
-function dividesByValue(a) {
-  const key = x => x && (x.k === 'word' || x.k === 'ref') ? norm(x.v) : null, checked = new Set();
-  a.forEach((x, i) => { if (x.k === 'num' && +x.v === 0 && a[i - 1] && /^(?:=|==|<>|>|<=)$/.test(a[i - 1].v) && key(a[i - 2])) checked.add(key(a[i - 2])); });
-  return a.some((x, i) => {
-    if (!isOp(x, '/')) return false; const b = a[i + 1]; if (!b || b.k === 'num') return false;
-    if (b.k === 'word' && isOp(a[i + 2], '(')) return !/^(?:MONTH|YEAR|DAY|QUARTER|WEEKNUM|WEEKDAY|PI|EXP)$/.test(b.u);
-    return !checked.has(key(b));
-  });
 }
 const textOf = a => a.map(x => (x.k === 'string' ? x.v : x.v.toLowerCase())).join(' ');
 /** FIND("_", x & "_"): aranan parça metnin sonuna eklenmiş, bulunamama hatası olamaz */
@@ -184,13 +179,17 @@ function unreachable(args) {
   return null;
 }
 
+/** Yalnız rapora bakan kurallar: model yokken (ince rapor, canlı bağlantı) de çalışır */
+export const REPORT_ONLY = new Set(['deadButton', 'deadBookmark', 'openPage', 'pinnedYear', 'emptyVisual', 'slicerSearch', 'lowContrast', 'cutVisual', 'manyVisuals', 'offPage', 'popupPage', 'noData', 'unusedVisual', 'noAlt', 'manyPages', 'crowdedVisual', 'manyTopN', 'manyAdvanced', 'tallPage', 'ownColor', 'hiddenData', 'tabOrder', 'savedPage', 'savedPick', 'pageName']);
+/** Power BI'ın yeni ya da kopyalanan sayfaya kendi verdiği ad */
+const DEFAULT_PAGE = /^(?:(?:page|sayfa|seite|página|pagina|strona|страница)\s+\d+|duplicate of .+|.+ (?:yinelemesi|kopyası))$/iu;
 /**
- * R: analyze() sonucu. Dönüş: [{ code, group, n, items: [metin], nodes: [kimlik] }], yalnız bulgusu olan kurallar, HEALTH_RULES sırasıyla.
+ * R: analyze() sonucu. Dönüş: [{ code, group, n, items: [metin], nodes: [kimlik], at: [satırın öğesi ya da null] }], yalnız bulgusu olan kurallar, HEALTH_RULES sırasıyla.
  * Silme adayı olan öğeler formül ve açıklama kurallarına girmez: önce silinip silinmeyeceğine karar verilir.
  */
 export function modelHealth(R) {
-  if (!R || !R.hasModel) return [];
-  const got = new Map(), add = (c, text, node) => { if (!got.has(c)) got.set(c, { items: [], nodes: [] }); const g = got.get(c); g.items.push(text); if (node != null) g.nodes.push(node); };
+  if (!R || (!R.hasModel && !(R.reports || []).length)) return [];
+  const got = new Map(), add = (c, text, node) => { if (!got.has(c)) got.set(c, { items: [], nodes: [], at: [] }); const g = got.get(c); g.items.push(text); g.at.push(node ?? null); if (node != null) g.nodes.push(node); };
   const user = R.tables.filter(t => !t.system), sys = new Set(R.tables.filter(t => t.system).map(t => norm(t.name)));
   const keep = n => n.status !== 'unused' && n.status !== 'chain';
   const nodes = R.nodes.filter(n => n.origin !== 'reportOnly' && !(n.tableId != null && R.tables[n.tableId].system));
@@ -209,10 +208,11 @@ export function modelHealth(R) {
   const secured = new Set((R.roles || []).filter(r => r.table && !ALWAYS_TRUE.test(String(r.expr || '').trim())).map(r => norm(r.table)));
   dax.forEach(d => { if (d.n && d.n.kind === 'measure' && keep(d.n) && d.pairs.some(p => p.some(x => x.table && secured.has(norm(x.table))))) add('userelRls', label(d.n), d.n.id); });
 
+  const nameFirst = x => { const a = atoms(x), p = a[0] && a[0].k === 'word' && a[0].u === 'FORMAT' ? argsOf(a, 0) : null; return !!p && p.end === a.length - 1 && p.args.length > 1 && p.args[1].length === 1 && p.args[1][0].k === 'string' && NAME_FIRST.test(p.args[1][0].val || ''); };
   columns.forEach(c => {
     if (!keep(c)) return;
     if (!c.hidden && NUMERIC.has(c.dataType) && c.summarizeBy && norm(c.summarizeBy) !== 'none' && ID_WORD.test(words(c.name).pop() || '')) add('sumId', label(c), c.id);
-    if (c.dataType === 'string' && !c.sortByName && MONTH.test(words(c.name).join(' ')) && (c.usages.length || (!R.hasReport && !c.hidden))) add('monthSort', label(c), c.id);
+    if (c.dataType === 'string' && !c.sortByName && (MONTH.test(words(c.name).join(' ')) || (c.calculated && nameFirst(c.expr))) && (c.usages.length || (!R.hasReport && !c.hidden))) add('monthSort', label(c), c.id);
     if (c.calculated && calls(code(c.expr), /\bRELATED\s*\(\s*$/i)) add('relatedCol', label(c), c.id);
     if (c.dataType === 'double' && !c.calculated && !R.tables[c.tableId].calculated) add('doubleCol', label(c), c.id);
   });
@@ -291,6 +291,16 @@ export function modelHealth(R) {
     && !rels.some(r => /period|year|month|quarter|week|fiscal|dönem|donem|yıl|hafta/i.test(r.toTable) || /^(?:fy|ay|yil)$/i.test(r.toTable)))
     columns.filter(c => c.dataType === 'dateTime' && c.usages.some(u => u.kind === 'field') && [...many].some(k => k.startsWith(norm(c.table) + '\u0001'))).forEach(c => add('noCalendar', label(c), c.id));
   (R.roles || []).forEach(r => { const a = atoms(r.expr); if (a.some((x, i) => { if (!(x.k === 'word' && /^(?:LEFT|RIGHT|MID|UPPER|LOWER|FIND|SEARCH|SUBSTITUTE|CONTAINSSTRING)$/.test(x.u))) return false; const p = argsOf(a, i); return !!p && p.args.some(g => g.some(z => z.k === 'ref')); })) add('rlsText', r.name); });
+  // ---- İş hatası grubu: ölçü, hesaplanan sütun, hesaplama öğesi, hesaplanan tablo ve satır güvenliği koşulu
+  const parsed = new Map(), measureExpr = ad => { const k = norm(ad); if (!parsed.has(k)) { const m = nodes.find(o => o.kind === 'measure' && norm(o.name) === k); parsed.set(k, m ? atoms(m.expr) : null); } return parsed.get(k); };
+  const colNames = new Set(nodes.filter(n => n.kind === 'column').map(n => norm(n.name)));
+  const allNames = () => nodes.filter(n => n.kind === 'measure').map(n => n.name);
+  const dimOf = (t, c) => { const r = on.find(q => q.fromCard === 'many' && q.toCard === 'one' && norm(q.fromTable) === norm(t) && norm(q.fromColumn) === norm(c)); return r ? r.toTable : null; };
+  const proof = (who, v) => `${who}: ${typeof v === 'string' ? v : v.f ? `${v.n} ≠ ${v.f}` : `${v.a} → ${v.b}`}`;
+  user.forEach(t => [...(t.calcItems || []).map(c => [`${t.name}[${c.name}]`, c.expr]), ...(t.calculated && t.expr ? [[t.name, t.expr]] : [])].forEach(([who, x]) => { const once = new Set(); daxMistakes(atoms(x), { name: '', format: '', isMeasure: false, measureExpr, dimOf, measures: allNames }, (k, v) => { if (!once.has(k)) { once.add(k); add(k, proof(who, v)); } }); }));
+  (R.roles || []).forEach(r => { const once = new Set(); if (r.expr) conditions(atoms(r.expr), (k, v) => { if (!once.has(k)) { once.add(k); add(k, proof(r.name, v)); } }); });
+  // Ay ya da gün adı yıla göre sıralanmış: aynı yılın ayları kendi arasında sırasız kalır
+  columns.forEach(c => { if (keep(c) && c.sortByName && /month|(?:^|\s)ay(?:\s|$)|day|gün|week|hafta/i.test(words(c.name).join(' ')) && /^(?:(?:calendar|fiscal)\s)?(?:year|yıl|yil|quarter|çeyrek|ceyrek|qtr)(?:\s(?:no|number))?$/i.test(words(c.sortByName).join(' '))) add('sortWrong', `${label(c)}: ${c.sortByName}`, c.id); });
   const formulas = [...measures, ...columns.filter(c => c.calculated && keep(c))];
   formulas.forEach(n => {
     const a = atoms(n.expr); if (!a.length) return;
@@ -308,6 +318,8 @@ export function modelHealth(R) {
         if (/^CALCULATE(?:TABLE)?$/.test(f)) g.slice(1).forEach(y => {
           if (!(y[0] && y[0].k === 'word' && y[0].u === 'FILTER')) return;
           const q = argsOf(y, 0), t = q && q.args.length === 2 && q.end === y.length - 1 ? tableOnly(q.args[0], tables) : null; if (!t) return;
+          // Hesaplanan başka bir tablo: FILTER(Satış, …) ilişkideki tabloları da süzer, sütun süzgeci süzmez; aynı şey değildir
+          const own = (g[0] || []).filter(z => (z.k === 'ref' && z.table && tables.has(norm(z.table))) || z.k === 'table' || (z.k === 'word' && tables.has(norm(z.v)))).map(z => norm(z.table || z.v)); if (own.length && own.every(z => z !== norm(t.name))) return;
           const refs = q.args[1].filter(z => z.k === 'ref'); if (refs.length && refs.every(z => z.table && norm(z.table) === norm(t.name) && !nodes.some(o => o.kind === 'measure' && norm(o.name) === norm(z.name))) && !q.args[1].some(z => z.k === 'word' && /^(?:CALCULATE|MAX|MIN|SUM|EARLIER|RELATED|COUNTROWS)$/.test(z.u))) say('filterTable');
         });
         if (isM && TI.test(f) && directNames.size) { const c = ((/^TOTAL/.test(f) ? g[1] : g[0]) || [])[0]; if (c && c.k === 'ref' && c.table && directNames.has(norm(c.table))) say('dqTime', { m: label(n), c: `${c.table}[${c.name}]` }); }
@@ -327,6 +339,9 @@ export function modelHealth(R) {
       if (x.k === 'op' && (x.v === '=' || x.v === '<>') && a[i + 1] && a[i + 1].k === 'word' && a[i + 1].u === 'BLANK' && a[i - 1] && a[i - 1].k === 'ref' && numeric(a[i - 1]) && !a.some((z, q) => z.k === 'num' && +z.v === 0 && a[q - 1] && /^(?:=|==|<>|>)$/.test(a[q - 1].v) && a[q - 2] && a[q - 2].k === 'ref' && norm(a[q - 2].name) === norm(a[i - 1].name))) say('eqBlank');
       if (isM && x.k === 'ref' && YEAR.test(words(x.name).pop() || '') && a[i + 1] && /^==?$/.test(a[i + 1].v) && a[i + 2] && a[i + 2].k === 'num' && /^20\d\d$/.test(a[i + 2].v) && !new RegExp(`${a[i + 2].v}|(?<!\\d)${a[i + 2].v.slice(2)}(?!\\d)`).test(n.name)) say('hardYear', { m: label(n), y: a[i + 2].v });
     });
+    lookupMistakes(a, { own: isM ? null : n.table, direct: !isM && directNames.has(norm(n.table)), rels: on }, (k, v) => say(k, v ? proof(label(n), v) : label(n)));
+    dateMistakes(a, { isDate: x => { const c = x.table || !isM ? col(x.table || n.table, x.name) : null; return !!c && c.dataType === 'dateTime'; } }, (k, v) => say(k, proof(label(n), v)));
+    daxMistakes(a, { name: n.name, format: n.format, isMeasure: isM, measureExpr, dimOf, measures: allNames }, (k, v) => say(k, proof(label(n), v)));
     if (!isM) return;
     const f0 = a[0].k === 'word' && a[0].u === 'FORMAT' ? argsOf(a, 0) : null; if (f0 && f0.end === a.length - 1 && !LABEL.test(n.name) && !DATE_FORMAT.test(((f0.args[1] || [])[0] || {}).val || '')) say('formatMeasure');
     // 1 - DIVIDE(a, b): a ve b boşken sonuç 1, yani %100
@@ -334,22 +349,29 @@ export function modelHealth(R) {
     // Oran ya da ortalama, biçimi yazılmamış ve görselde: 0,1834527 diye çıkar
     if (n.origin === 'model' && !n.format && !(n.more && n.more.format) && n.usages.some(u => u.kind === 'field') && !textual(n) && !a.some(x => x.k === 'word' && /^(?:FORMAT|ROUND|ROUNDUP|ROUNDDOWN|INT|MROUND|CONCATENATEX|SELECTEDVALUE|LASTDATE|FIRSTDATE)$/.test(x.u)) && (a.some(x => isOp(x, '/')) || a.some(x => x.k === 'word' && /^(?:DIVIDE|AVERAGE|AVERAGEX)$/.test(x.u)))) say('noFormat');
     if (a.length > 2 && a[a.length - 1].k === 'num' && +a[a.length - 1].v === 0 && isOp(a[a.length - 2], '+')) say('plusZero');
+    if (countsRows(a)) say('countRows');
+    { const s = refStyle(a, { isColumn: x => colNames.has(norm(x)), isMeasure: x => !!measureExpr(x), hasColumn: (t, x) => !!col(t, x) }); if (s.length) say('refStyle', proof(label(n), s.slice(0, 3).join(', '))); }
     const count = new Map(), other = new Set(); // CALCULATE ve satır gezen işlevlerin içi başka bağlamda hesaplanır, tekrar değildir
     a.forEach((x, i) => { if (x.k === 'word' && PER_ROW.test(x.u)) { const p = argsOf(a, i); if (p) for (let j = i; j < p.end; j++) other.add(j); } });
     a.forEach((x, i) => { if (x.k === 'ref' && !other.has(i) && measureOf(x)) count.set(norm(x.name), (count.get(norm(x.name)) || 0) + 1); });
     const top = [...count.values()].sort((p, q) => q - p)[0]; if (top >= 4) say('repeatRef');
   });
   // Power Query: satır kaybettiren adım, kişiye özel yol, deneme sunucusu
-  const quer = [...user.flatMap(t => (t.queries || []).map(q => ({ name: t.name, expr: q.expr }))), ...(R.expressions || [])], once = new Set();
+  const quer = [...user.flatMap(t => (t.queries || []).map(q => ({ name: t.name, expr: q.expr }))), ...(R.expressions || [])], once = new Set(), sunucu = new Map();
   quer.forEach(q => {
     const x = String(q.expr || ''), bare = stripM(x), say = c => { if (!once.has(c + q.name)) { once.add(c + q.name); add(c, q.name); } };
     if (/(?:^|=|\bin\b)\s*Table\.FirstN\s*\([^()]*,\s*(?:[2-9]|\d{2,})\s*\)/.test(bare)) say('firstN'); // 0 boş tablo, 1 tek değer almak içindir
     if (/\bTable\.RemoveRowsWithErrors\s*\(/.test(bare)) say('dropErrors');
     if (/"[A-Za-z]:[\\/](?![\\/])[^"]*"/.test(bare)) say('localPath');
+    { const a = tokenizeM(bare); queryMistakes(a, mSteps(a), (k, v) => { if (!once.has(k + q.name)) { once.add(k + q.name); add(k, proof(q.name, v)); } }); }
     queryRisks(q, bare).forEach(([c, item]) => (item ? add(c, { q: q.name, k: item }) : say(c)));
     const src = [...x.matchAll(/\b(?:Sql\.Databases?|PostgreSQL\.Database|MySQL\.Database|Oracle\.Database|Odbc\.DataSource|Web\.Contents|OData\.Feed)\s*\(\s*"([^"]*)"/gi)].map(m => (/^https?:\/\/([^/?#]*)/i.exec(m[1]) || [0, m[1]])[1]); // adresin yalnız sunucu adı: yoldaki "dev1_" kullanıcı adıdır
+    for (const m of x.matchAll(/\b(?:Sql\.Databases?|PostgreSQL\.Database|MySQL\.Database|Oracle\.Database|Snowflake\.Databases|Databricks\.Catalogs|AnalysisServices\.Databases?)\s*\(\s*"([^"]+)"/gi)) { const k = norm(m[1]); if (!sunucu.has(k)) sunucu.set(k, { ad: m[1], q: new Set() }); sunucu.get(k).q.add(q.name); }
     if (src.some(v => /^(?:.*[/=;@.-])?(?:localhost|127\.0\.0\.1|\.|\(local\)|test|dev|uat|staging)(?:[-./;\\:\d].*)?$/i.test(v))) say('devSource');
   });
+  sunucu.forEach(x => { if (x.q.size > 2) add('fixedServer', { k: x.ad, n: x.q.size }); });
+  // Kopyalanan tablo: sorgusu ötekinin birebir aynısı, kaynağı değiştirilmemiş. Takvim ve kaynağı olmayan tablo sayılmaz
+  { const byText = new Map(); user.forEach(t => { if (isDate(t) || (t.queries || []).length !== 1) return; const a = tokenizeM(stripM(String(t.queries[0].expr || ''))), k = a.map(x => x.t + x.v).join('\u0001'); if (k.length < 80 || a.some(x => x.t === 'id' && /^(?:Binary\.FromText|Table\.FromRows|Table\.FromRecords|Table\.FromList|#table|List\.(?:Dates|Numbers))$/.test(x.v))) return; if (!byText.has(k)) byText.set(k, []); byText.get(k).push(t.name); }); byText.forEach(l => { if (l.length > 1) add('sameQuery', l.join(' = ')); }); }
   (R.reports || []).forEach(r => Object.entries(r.pageVisuals || {}).forEach(([page, n]) => { if (n > PAGE_LIMIT) add('manyVisuals', { page, n }); }));
   if (R.fastCombine) add('privacyOff', '');
   if (R.autoDate) got.set('autoDate', { items: [], nodes: [], n: R.autoDate });
@@ -361,13 +383,20 @@ export function modelHealth(R) {
   ex.forEach(e => { const own = scanM(e.expr || '').refs; own.forEach(v => { if (v !== e.name) refs.add(v); }); });
   ex.forEach(e => { if (!refs.has(e.name) && !e.valuesColumn && !/^Range(?:Start|End)$/.test(e.name)) add('unusedQuery', e.name); });
 
+  // Modelde tanımlı ama hiçbir formülün, hesaplama öğesinin, rolün ya da başka işlevin çağırmadığı kullanıcı işlevi
+  if ((R.functions || []).length && !(R.modelUnread || []).length) {
+    const calledIn = (x, own) => code(String(x || '')).filter(k => k.t === 'text').map(k => k.v).join(' ').match(/[\p{L}_][\p{L}\p{N}_.]*(?=\s*\()/gu)?.filter(v => norm(v) !== own).map(norm) || [], called = new Set();
+    nodes.forEach(n => calledIn(n.expr).concat(calledIn(n.extras)).forEach(v => called.add(v))); user.forEach(t => [t.expr, ...(t.calcItems || []).flatMap(c => [c.expr, c.format])].forEach(x => calledIn(x).forEach(v => called.add(v)))); (R.roles || []).forEach(r => calledIn(r.expr).forEach(v => called.add(v)));
+    R.functions.forEach(f => calledIn(f.expr, norm(f.name)).forEach(v => called.add(v))); R.functions.forEach(f => { if (!called.has(norm(f.name))) add('unusedFunc', f.name); });
+  }
+
   (R.duplicates || []).forEach(g => add('sameFormula', g.map(i => label(R.nodes[i])).join(' = '), g[0]));
 
   measures.forEach(m => {
     if (!m.expr) return;
     const t = code(m.expr);
-    if (dividesByValue(atoms(m.expr))) add('divide', label(m), m.id);
-    if (calls(t, /\bIFERROR\s*\(/i)) add('iferror', label(m), m.id);
+    if (zeroDivide(atoms(m.expr))) add('divide', label(m), m.id);
+    if (calls(t, /\bIF?S?ERROR\s*\(/i)) add('iferror', label(m), m.id);
     if (calls(t, /\bEVALUATEANDLOG\s*\(/i)) add('evalLog', label(m), m.id);
     const solid = t.filter(k => k.t !== 'text' || k.v.trim());
     if (solid.length === 1 && solid[0].t === 'ref' && [...m.uses].some(i => R.nodes[i].kind === 'measure')) add('wrapper', `${label(m)} = [${solid[0].name}]`, m.id);
@@ -376,6 +405,9 @@ export function modelHealth(R) {
     (r.navBad || []).forEach(o => add(o.code, o.code === 'deadButton' ? { page: o.page, title: (o.visual && o.visual.title) || '', type: o.type, why: o.why } : { title: o.title || '', page: o.page || '', why: o.why }));
     { const Y = new Date().getFullYear(); (r.pinned || []).filter(o => o.year <= Y && o.year >= Y - 2).forEach(o => add('pinnedYear', { page: o.page, col: o.col, year: String(o.year), why: o.page ? 'page' : 'report' })); }
     (r.bare || []).forEach(o => add('emptyVisual', { page: o.page, type: o.type, title: o.title }));
+    (r.search || []).forEach(o => add('slicerSearch', { page: o.page, type: o.type, title: o.title }));
+    (r.faint || []).forEach(o => add('lowContrast', { page: o.page, type: o.type, title: o.title, r: o.r, c: o.c }));
+    (r.hid || []).forEach(o => add('hiddenData', { page: o.page, type: o.type, title: o.title }));
     (r.cut || []).forEach(o => add('cutVisual', { page: o.page, type: o.type, title: o.title, pct: o.pct }));
     // Alternatif metin: hiç yazılmamış raporda tek satır, yazılmaya başlanmış raporda eksik kalan sayfalar
     { const s = Object.entries(r.alt || {}), n = s.reduce((a, [, x]) => a + x.n, 0), ok = s.reduce((a, [, x]) => a + x.ok, 0); if (n && !ok) add('noAlt', { why: 'none', report: r.name, n }); else s.filter(([, x]) => x.ok < x.n).forEach(([page, x]) => add('noAlt', { why: 'page', page, n: x.n - x.ok })); }
@@ -386,6 +418,11 @@ export function modelHealth(R) {
       if (x.topN > 4) add('manyTopN', { page, n: x.topN }); if (x.adv > 4) add('manyAdvanced', { page, n: x.adv }); if (x.renk) add('ownColor', { page, n: x.renk });
       if (x.gizli === false && x.h > 720 && (!x.sigar || x.h >= x.w)) add('tallPage', { why: x.sigar ? 'shrink' : 'scroll', page, h: x.h });
     });
+    if ((r.tabs || []).length) add('tabOrder', { report: r.name, n: r.tabs.length, pages: r.tabs.slice(0, 3).join(', ') + (r.tabs.length > 3 ? ' …' : '') });
+    if (r.opens) add('savedPage', { page: r.opens, report: r.name });
+    if ((r.picked || []).length) add('savedPick', { report: r.name, n: r.picked.length, pages: r.picked.slice(0, 3).join(', ') + (r.picked.length > 3 ? ' …' : '') });
+    if ((r.ext || []).length) add('reportMeasure', { report: r.name, n: r.ext.length, pages: r.ext.slice(0, 3).map(x => `[${x}]`).join(', ') + (r.ext.length > 3 ? ' …' : '') });
+    (r.pageOrder || []).filter(p => DEFAULT_PAGE.test(p)).forEach(page => add('pageName', { page }));
     (r.popups || []).forEach(o => add('popupPage', { page: o.page }));
     (r.noData || []).forEach(o => add('noData', { page: o.page, type: o.type, title: o.title }));
     const used = new Set((r.types || []).map(norm)); (r.custom || []).forEach(v => { if (!used.has(norm(v))) add('unusedVisual', v.replace(/[0-9A-F]{16,}$/i, '').replace(/_CV_[0-9A-F_]+$/i, '') || v); });
@@ -393,7 +430,7 @@ export function modelHealth(R) {
   (R.reports || []).forEach(r => (r.offPage || []).forEach(o => add('offPage', { page: o.page, type: o.type, title: o.title })));
   measures.filter(m => m.origin === 'model' && !m.hidden && !String(m.description || '').trim()).forEach(m => add('noDesc', label(m), m.id));
 
-  return HEALTH_RULES.filter(([c]) => got.has(c)).map(([c, group]) => { const g = got.get(c); return { code: c, group, n: g.n || g.items.length, items: g.items, nodes: g.nodes }; });
+  return HEALTH_RULES.filter(([c]) => got.has(c) && (R.hasModel || REPORT_ONLY.has(c))).map(([c, group]) => { const g = got.get(c); return { code: c, group, n: g.n || g.items.length, items: g.items, nodes: g.nodes, at: g.at || [] }; });
 }
 
 /** PBIX'te sütunların boyutu. Yoksa null. Yuvarlama ekranda yapılır; bayt döner. */

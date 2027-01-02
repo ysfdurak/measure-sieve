@@ -30,6 +30,7 @@ jobs:
       - name: Çevrimdışı önbellek listesi ve adı
         run: |
           node tools/sw-liste.mjs
+          node tools/kural-sayfasi.mjs   # kurallar.html ve rules.html kuralın kendi metniyle aynı mı
           node --test tools/sw-kontrol.test.mjs
           node tools/sw-kontrol.mjs "${{ github.event.pull_request.base.sha || github.event.before }}"
       - name: Tek dosyalık sürüm derlenir

@@ -179,6 +179,35 @@ function Get-Stats($proc) {
   } catch { $script:statError = $_.Exception.Message; return '' }
 }
 
+# ---------- Salt okunur DAX sorgusu (adım adım sınama, ölçü sınamaları, görsel süreleri) ----------
+# Yalnız EVALUATE, başında en çok o sorguya özgü DEFINE MEASURE. Modele yazan hiçbir komut buradan geçmez.
+function Value-Json($v) {
+  $inv = [System.Globalization.CultureInfo]::InvariantCulture
+  if ($null -eq $v -or $v -is [System.DBNull]) { return 'null' }
+  if ($v -is [bool]) { return $v.ToString().ToLowerInvariant() }
+  if ($v -is [datetime]) { return '"' + $v.ToString('yyyy-MM-ddTHH:mm:ss', $inv) + '"' }
+  if ($v -is [ValueType]) { try { $d = [double]$v; if (-not [double]::IsNaN($d) -and -not [double]::IsInfinity($d)) { return $d.ToString('R', $inv) } } catch { } }
+  return (Json ([string]$v))
+}
+function Invoke-Dax($q) {
+  try {
+    if ([string]$q.dax -notmatch '^\s*(?:DEFINE\s+MEASURE\b[\s\S]*?\n)?EVALUATE\b') { throw 'EVALUATE' }
+    foreach ($x in [string]$q.rol, [string]$q.kullanici) { if ($x -match '[;="'']|[\x00-\x1f]') { throw (Say "Rol ya da kullanıcı adı bu işaretleri taşıyamaz: ; = `" '" "A role or user name cannot contain these characters: ; = `" '") } }
+    $dll = $null; foreach ($n in 'Microsoft.PowerBI.AdomdClient.dll', 'Microsoft.AnalysisServices.AdomdClient.dll') { $c = Join-Path (Load-Tom $proc).dir $n; if (-not $dll -and (Test-Path -LiteralPath $c)) { $dll = $c } }
+    if (-not $dll) { throw 'AdomdClient' }
+    $ct = [System.Reflection.Assembly]::LoadFrom($dll).GetExportedTypes() | Where-Object { $_.Name -eq 'AdomdConnection' } | Select-Object -First 1
+    $cs = "Data Source=$Server"; if ($q.rol) { $cs += ";Roles=$($q.rol)" }; if ($q.kullanici) { $cs += ";EffectiveUserName=$($q.kullanici)" }
+    $cn = [Activator]::CreateInstance($ct, [object[]]@([string]$cs)); $cn.Open()
+    try {
+      if ($q.soguk) { try { $k = $cn.CreateCommand(); $k.CommandText = '<Batch xmlns="http://schemas.microsoft.com/analysisservices/2003/engine"><ClearCache><Object><DatabaseID>' + [System.Security.SecurityElement]::Escape($cn.Database) + '</DatabaseID></Object></ClearCache></Batch>'; [void]$k.ExecuteNonQuery() } catch { } }
+      $cmd = $cn.CreateCommand(); $cmd.CommandText = [string]$q.dax; $cmd.CommandTimeout = 60; $sw = [System.Diagnostics.Stopwatch]::StartNew(); $rd = $cmd.ExecuteReader()
+      $rows = New-Object System.Collections.ArrayList
+      while ($rd.Read() -and $rows.Count -lt 1000) { $v = @(for ($i = 0; $i -lt $rd.FieldCount; $i++) { Value-Json $rd.GetValue($i) }); [void]$rows.Add('[' + ($v -join ',') + ']') }
+      $ms = $sw.ElapsedMilliseconds; $rd.Close(); return '{"is":"sonuc","no":' + [int]$q.no + ',"ms":' + $ms + ',"satirlar":[' + ($rows -join ',') + ']}'
+    } finally { $cn.Close() }
+  } catch { return '{"is":"sonuc","no":' + [int]$q.no + ',"hata":' + (Json (Get-Message $_)) + '}' }
+}
+
 # ---------- Raporun kayıtlı dosyası ----------
 $SKIP = '(^|/)(DataModel|DataMashup|SecurityBindings|\[Content_Types\]\.xml)$|\.(png|jpe?g|gif|svg|bmp|ico|webp|js|css|pbiviz)$'
 function Add-Entry($list, [string]$path, [byte[]]$bytes) { [void]$list.Add('{"path":' + (Json $path) + ',"b64":"' + [Convert]::ToBase64String($bytes) + '"}') }
@@ -375,6 +404,7 @@ function Get-Message($err) { $e = $err.Exception; while ($e.InnerException) { $e
 # Sayfadan gelen isteği yapar, sayfaya gidecek yanıtı döndürür
 function Invoke-Request([string]$json) {
   $q = $json | ConvertFrom-Json; $extra = ''
+  if ($q.is -eq 'sorgu') { if (-not $proc) { $script:proc = Get-DesktopProcess }; return (Invoke-Dax $q) }   # salt okunur; model yeniden okunmaz
   if ($q.is -eq 'ayar') { return (Save-Settings ([string]$q.metin) $q.onceki) }   # model yeniden okunmaz
   try {
     switch ($q.is) {

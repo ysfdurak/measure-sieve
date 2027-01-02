@@ -1,5 +1,65 @@
 # Kural karşılaştırması: açık kaynak iki listeye göre neyimiz eksik
 
+## Öteki araçların sahasında: kendi test dosyaları ve örnekleri (2 Ocak 2027, 1.11.0)
+
+Aşağıdaki iş hatası sınavında kalıpları biz seçtik. Burada tersi: dosyaları ve "bunu bulurum" denen örnekleri öteki araçlar yazdı. İlk koşu, o dosyalara bakılarak kural yazılmadan önceki sonuçtur.
+
+| Kimin dosyası | Ölçülen | İlk koşu | 1.11.0 |
+|---|---|---|---|
+| DAX denetleyicisinin kendi testleri (modele uygulanan kurallar) | uyarılması gereken 51 yazım | 16 | **47** |
+| | uyarılmaması gereken 61 yazım | 54 | **61** |
+| Öteki araç (0.3.4): 17 test projesi ve gösteri raporu | hata türündeki 101 bulgusu | 91 | **92** |
+| | 2.187 bulgusunun tamamı, yalnız bizim kurallarla | 699 | **752 (%34)** |
+| | tamamı, yerleşik Microsoft kuralları da açıkken | 1.803 | **1.856 (%85)** |
+| | okunmayan yazı: 30 bulgusu | 1 | **30** |
+| Öteki araç, 357 gerçek raporda | okunmayan yazı: üzerinde yazı olan 1.321 görselin | 1.085 (1.11.0) | **1.150 (%87, 1.12.0)** |
+| PBI Inspector: "fails" raporundaki 11 temel kural | | 10 | **10** |
+
+- **Sonradan iyileşen sayı bağımsız değildir:** 16 → 47, kaçanlar görülüp kural yazıldıktan sonraki sonuçtur. Bağımsız olan ilk sayıdır.
+- **Bilerek almadıklarımız (4):** tarihe 30 ya da 90 gün eklemek (vade hesabı da böyle yazılır), iki katlı IF, `COALESCE ( x, 0 )`. Sonuncusu denendi, gerçek modellerde 425 uyarı getirdi ve geri alındı; öteki araçta da varsayılan kapalıdır.
+- **%32 neden düşük?** Öteki aracın 2.187 bulgusunun 553'ü eksik açıklama, 467'si biçim. Biz açıklamayı yalnız rapordaki ölçülerde ararız, otomatik tarih tablolarını ve gizli nesneleri saymayız. Biçim kurallarını isteyen ekip Microsoft kurallarını tek kutuyla açar.
+- **Düzeltme (2 Ocak 2027):** 1.11.0'da bu satır "2.082 görselin 1.846'sı" diyordu. Görsellerin 761'i, üzerinde hiç yazı olmayan düğmeydi: iki araç da aynı yersiz uyarıyı veriyordu, biz onu başarı saymıştık. Boş düğmeler çıkarıldı; 1.12.0 onları söylemiyor.
+- **Okunmayan yazıda kalan fark:** öteki araç veri etiketine, satıra göre değişen renge ve Power BI'ın varsayılan rengine de bakıyor. Yalnız bizim söylediğimiz 139 görselin çoğu dolgulu düğme, alt başlık ve eksen yazısı.
+- **Hata ayıklama ve ölçü sınaması:** DAX denetleyicisinde modele bağlanan bir hata ayıklayıcı var. Bizde sorgu üretilir; Desktop'ın sorgu görünümünde ya da MCP ile çalışır. Gerçek Power BI Desktop'ta sekiz ağır raporun 400 ölçüsünde 668 adım çalıştırıldı, hata yok; 40 bölmede pay ve payda sonuca eşit çıktı.
+- **Büyük modellerde (2 Ocak 2027, 1.12.0):** beş açık model (38–235 tablo, 206–1.714 ölçü) 8,5–10,3 milyon üretilmiş satırla Power BI Desktop'ın kendi motorunda denendi: 1.556 ölçü, 13.018 adım, 1.395 hücre, yanlış ya da çalışmayan sonuç yok. Satırlar üretilmiştir, gerçek verinin dağılımını taklit etmez. Süre sınırı yüzünden iki büyük modelde ölçülerin bir bölümü denendi (1.712'den 328, 1.146'dan 165).
+- **1.12.0'da kapananlar:** rol ve kullanıcı adına çalıştırma, görsel ve adım süresi, görselin bir hücresinden başlayıp çağrılan ölçülere inme.
+- **Hâlâ bizde olmayan:** buluttaki (Fabric) modele bağlanma, motorun iç süreleri (formül ve depolama motoru ayrı), dosyadaki görsel süzgecini hücreye kendiliğinden uygulama.
+
+**Gerçek dosyalarda:** 2.430 model ve rapor grubunda bölme kuralından 49, FILTER kuralından 58 gereksiz uyarı kalktı. Yeni kurallardan en çok konuşan "tablosuz sütun yazımı" (1.108) düzen başlığındadır; yanlış sayı başlığındaki yeniler toplam 33 kez konuştu.
+
+## İş hatası sınavı: aynı zor modellerde dört denetim (2 Ocak 2027, 1.11.0)
+
+Soru: gerçek ve karmaşık bir modelde biri iş hayatında yapılan bir hatayı yaparsa araç söylüyor mu?
+
+- **Modeller:** GitHub'da bulunan, daha önce hiç bakmadığımız 90 depodan birer model. Ortancası 15 tablo, 11 ilişki, 90 ölçü, 103 sütun. En büyükleri 100 tablonun ve 37.000 karakterlik ölçülerin üzerinde.
+- **Hatalar:** 37 kalıp, 3.273 hata (`tools/hata-kaliplari.mjs`). Kopyalanan dalın koşulu değişmemiş, artış oranı yanlış döneme bölünmüş, `&&` yerine `||` yazılmış, sorguda bir adım atlanmış gibi. Yerleştirici bizim okuyucumuzu kullanmaz.
+- **Sıra:** Kurallar yalnız eski 60 modele bakılarak yazıldı; 90 model o sırada kapalıydı. Aşağıdaki sayı ilk koşunun sayısıdır (ilk koşu 3.024, bu tablo 3.019; sonraki kurallarla 3.031).
+- **Sayma:** Her araçta, hata yerleştirilince aynı öğe için çıkan **her** yeni bulgu yakalandı sayıldı; bulgunun konuyu doğru söyleyip söylemediğine bakılmadı. Yalnız biçim ve açıklama uyarıları sayılmadı.
+
+| Hata türü | Yerleştirilen | 1.10.1 | **1.11.0** | Öteki araç (0.3.4, 123 kural) | Microsoft'un 71 kuralı |
+|---|---|---|---|---|---|
+| Kopyalanıp değiştirilmemiş (dal, sonuç, payda, tablo) | 798 | 181 | **717** | 9 | 9 |
+| Çelişen ya da hep doğru koşul (ölçü ve sorgu) | 549 | 73 | **549** | 58 | 53 |
+| Yanlış hesap (büyüme paydası, VAR, SUMX, yüzde, RETURN) | 431 | 7 | **428** | 4 | 4 |
+| Adı ile hesabı farklı (dönem, yön, sayım) | 112 | 5 | **64** | 4 | 4 |
+| Formül alışkanlığı (`/`, IFERROR, `= BLANK()`) | 445 | 349 | **351** | 316 | 316 |
+| Model (ilişki, sıralama, kendiliğinden toplama) | 639 | 558 | **611** | 578 | 580 |
+| Power Query (kayıp adım, sabit tarih, ilk N, atılan satır) | 299 | 223 | **299** | 184 | 54 |
+| **Toplam** | **3.273** | **1.396 (%43)** | **3.019 (%92)** | **1.153 (%35)** | **1.020 (%31)** |
+
+**Bu tabloyu okurken:**
+
+- Hata kalıplarını **biz seçtik** ve eksik olanlar için kural yazdık; sınav bize yakındır. Öteki araçların amacı da bu değildir: onlar modeli en iyi uygulama listesine göre denetler. Tablo "hangi araç daha iyi" değil, "bu hataları kim söylüyor" sorusunun cevabıdır.
+- Microsoft'un kuralları Tabular Editor'da değil, bizim kural motorumuzda koştu (aşağıda: 911 bulgunun 896'sı aynı).
+- Kaçırdıklarımızın çoğu dosyadan anlaşılmaz: tekrar eden bir sütunu saymak bilerek de yapılabilir, metin döndüren ölçüde `= BLANK()` zararsızdır, gizli sütunun sıralaması kimseye görünmez.
+- Yeni bir açık kaynak DAX denetleyicisi (36 kurallı, Aralık 2026) çalıştırılmadı; yayımlanan listesine göre bu kalıplardan kullanılmayan değişkeni, CALCULATE içindeki değişkeni, `/`, IFERROR ve ilişki türünü söyler. `LOOKUPVALUE` yerine ilişki kuralını onun listesinden öğrendik.
+
+### Gereksiz uyarı: dokunulmamış 1.797 model, 76.643 ölçü
+
+İş hatası grubundaki ilk 20 kural toplam 872 kez konuştu; 710'u düzen başlığındaki "kullanılmayan değişken". Kalan 162 bulgudan, her kural ve depo için en çok üçü tek tek okundu. 45'i tek depoda aynı satır güvenliği koşulunun tekrarı: koşul gerçekten herkese her şeyi gösteriyor, ama bilerek mi yazıldığı bilinemez. Ötekiler arasında açık hatalar var: bir yıl ileri giden "Order PY", CALCULATE içinde süzülmeyen haziran satışı, yüzde biçimiyle birlikte 100 ile çarpılan kâr oranı, kendisine bölünen pay. Gereksiz görünenler: aynı şehir listesini kalkış ve varış için iki kez yükleyen tablolar, resim çizen ölçüde `DIVIDE(x, x)`.
+
+Bu sayım üç hatamızı da buldu (uç değerde yanlış çelişki, ölçü tutucu boş tabloların "aynı sorgu" sayılması, adı döndürülen değişkenle aynı olan ölçü); hepsi yayından önce düzeltildi ve teste girdi.
+
 ## Rakibin kendi cevabıyla (1 Ocak 2027, 1.10.0)
 
 Cevap anahtarı onların: açık kaynak bir araç, deposunda Tabular Editor'ın ve PBI Inspector'ın ürettiği sonuçları saklıyor. Aynı dosyalar bizim programdan geçirildi.

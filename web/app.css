@@ -247,6 +247,10 @@ ul.plain code { font: 13px var(--f-mono); background: var(--code); padding: 1px 
 .mexp { margin: 0; font-size: 14.5px }
 .by { display: inline-block; font-size: 11px; font-weight: 600; letter-spacing: .02em; border-radius: 3px; padding: 0 6px; margin-right: 8px; vertical-align: 1px; border: 1px solid var(--line); color: var(--muted) }
 .by.author { color: var(--used); border-color: var(--used) }
+.stepbox { display: grid; gap: 8px; margin-top: 6px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 4px }
+.stepbox select { max-width: 100% }
+.stepopts { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center }
+.stepbox .lv1 { padding-left: 14px } .stepbox .lv2 { padding-left: 28px } .stepbox .lv3 { padding-left: 42px }
 .btns.sm .btn { padding: 4px 10px; font-size: 13px }
 .pagebox { background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 10px 14px; display: grid; gap: 6px }
 .pagebox .jump { font-weight: 500 }
@@ -379,3 +383,11 @@ html.pencere:not(.hazir) .work, html.pencere:not(.hazir) .vhead, html.pencere:no
 .okform { display: grid; gap: 8px; margin: 8px 0 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 6px; max-width: 560px }
 .okform label { display: grid; gap: 4px; font-size: 13px }
 .okform input { width: 100%; min-width: 0; min-height: 38px; padding: 6px 10px; font: inherit; color: inherit; background: var(--surface, transparent); border: 1px solid var(--line); border-radius: 4px }
+
+.hbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 12px 0 4px }
+.hbar nav { display: flex; flex-wrap: wrap; gap: 6px }
+label.hfind .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
+.hfind { flex: 1 1 240px }
+.hfind input { width: 100%; box-sizing: border-box; min-height: 36px; padding: 6px 10px; font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 8px }
+pre.hfx { max-height: 320px; overflow: auto; margin: 6px 0 10px; white-space: pre-wrap; overflow-wrap: anywhere }
+pre.hfx mark { background: var(--mark, #ffe08a); color: #1d1a10; border-radius: 3px; padding: 0 1px }
